@@ -12,8 +12,7 @@ import com.google.inject.{Provides, Singleton}
 import com.twitter.inject.TwitterModule
 import org.nutz.ssdb4j.SSDBs
 import org.nutz.ssdb4j.spi.SSDB
-import org.testcontainers.containers.DockerComposeContainer
-import org.testcontainers.containers.wait.strategy.Wait
+import org.testcontainers.containers.ComposeContainer
 
 import java.io.File
 import java.nio.charset.StandardCharsets
@@ -38,25 +37,21 @@ object TestContainerModule extends TwitterModule {
 //  private val redshiftServiceName: String = "redshift"
 //  private val redshiftServicePort: Int = 5439
 
-  private val verticaServiceName: String = ZConfig.getString("test_db.vertica.service_name")
-  private val verticaServicePort: Int = ZConfig.getInt("test_db.vertica.service_port")
   private val openSshServiceName: String = ZConfig.getString("test_environment.openssh.service_name")
   private val openSshServicePort: Int = ZConfig.getInt("test_environment.openssh.port")
 
   private val dockerComposeFile = new File(getClass.getClassLoader.getResource("docker/docker-compose.yml").getPath)
 
-  private val dockerContainer = new DockerComposeContainer(dockerComposeFile)
+  private val dockerContainer = new ComposeContainer(dockerComposeFile).withLocalCompose(true)
 
   dockerContainer.withExposedService(clickhouseServiceName, clickhouseHttpInterfacePort)
   dockerContainer.withExposedService(clickhouseServiceName, clickhouseNativeInterfacePort)
   dockerContainer.withExposedService(ssdbServiceName, ssdbServicePort)
   dockerContainer.withExposedService(mysqlServiceName, mysqlServicePort)
   dockerContainer.withExposedService(postgresServiceName, postgresServicePort)
-  dockerContainer.withExposedService(verticaServiceName, verticaServicePort)
 //  dockerContainer.withExposedService(redshiftServiceName, redshiftServicePort)
   dockerContainer.withExposedService(openSshServiceName, openSshServicePort)
 
-  dockerContainer.waitingFor(verticaServiceName, Wait.forLogMessage(".*is now running.*", 1))
   dockerContainer.start()
 
   @Provides
@@ -188,25 +183,14 @@ object TestContainerModule extends TwitterModule {
     SSDBs.pool(host, port, timeout, null)
   }
 
+  // The vertica test service was dropped: vertica/vertica-ce is no longer pullable from Docker Hub.
+  // The binding is kept so that injectors still compile; it fails lazily when a Vertica test asks for it.
   @Singleton
   @Provides
   def providesVerticaConnection(): VerticaConnection = {
-    VerticaConnection(
-      orgId = 3,
-      host = dockerContainer.getServiceHost(verticaServiceName, verticaServicePort),
-      port = dockerContainer.getServicePort(verticaServiceName, verticaServicePort),
-      username = ZConfig.getString("test_db.vertica.username"),
-      password = ZConfig.getString("test_db.vertica.password"),
-      catalog = ZConfig.getString("test_db.vertica.catalog", "")
+    throw new UnsupportedOperationException(
+      "Vertica test container is unavailable (vertica/vertica-ce image can no longer be pulled)"
     )
-//    VerticaConnection(
-//      orgId = 3,
-//      host = "localhost",
-//      port = 5433,
-//      username = ZConfig.getString("test_db.vertica.username"),
-//      password = ZConfig.getString("test_db.vertica.password"),
-//      catalog = ZConfig.getString("test_db.vertica.catalog", "")
-//    )
   }
 
   @Singleton

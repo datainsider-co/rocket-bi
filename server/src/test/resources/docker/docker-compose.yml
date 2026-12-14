@@ -1,4 +1,3 @@
-version: '3.5'
 services:
 
   clickhouse:
@@ -8,7 +7,7 @@ services:
       - 9000
 
   ssdb:
-    image: wendal/ssdb:latest
+    image: tsl0922/ssdb:latest
     expose:
       - 8888
     restart: on-failure
@@ -33,16 +32,6 @@ services:
       POSTGRES_PASSWORD: di@123456
     expose:
       - 5432
-
-  vertica:
-    environment:
-      APP_DB_USER: "vertica"
-      APP_DB_PASSWORD: "di@2020!"
-      TZ: "UTC"
-    build: vertica
-    expose:
-      - 5433
-      - 5444
 
 #  redshift:
 #    image: guildeducation/docker-amazon-redshift
