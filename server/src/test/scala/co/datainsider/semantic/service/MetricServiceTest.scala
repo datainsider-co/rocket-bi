@@ -1,0 +1,165 @@
+package co.datainsider.semantic.service
+
+import co.datainsider.common.client.exception.{BadRequestError, NotFoundError}
+import co.datainsider.semantic.controller.request.{CreateMetricRequest, UpdateMetricRequest}
+import co.datainsider.bi.domain.query.{And, Equal, TableField}
+import co.datainsider.semantic.domain._
+import com.twitter.util.{Await, Future}
+import org.scalatest.FunSuite
+
+class MetricServiceTest extends FunSuite {
+  private val org = 1L
+
+  private class StubFinder(var usages: Seq[MetricUsage] = Seq.empty) extends MetricUsageFinder {
+    override def find(orgId: Long, metricId: Long): Future[Seq[MetricUsage]] = Future.value(usages)
+  }
+
+  private def simple(column: String = "amount"): SimpleDefinition =
+    SimpleDefinition("db", "orders", ColumnRef(column), "SUM", Seq.empty, None)
+
+  private def req(name: String = "revenue", definition: MetricDefinition = simple()) =
+    CreateMetricRequest(name = name, displayName = "Revenue", definition = definition)
+
+  private def fixture(finder: StubFinder = new StubFinder()) = {
+    val repo = new InMemoryMetricRepository
+    (repo, new MetricServiceImpl(repo, finder))
+  }
+
+  private def await[T](f: Future[T]): T = Await.result(f)
+
+  private def failure(f: Future[_]): Throwable = intercept[Throwable](Await.result(f))
+
+  test("create makes a draft with its definition in draftDefinition") {
+    val (_, svc) = fixture()
+    val m = await(svc.create(org, "u", req()))
+    assert(m.status == "draft")
+    assert(m.draftDefinition.exists(d => d == simple()))
+    assert(m.publishedVersionId.isEmpty && m.pendingVersionId.isEmpty)
+  }
+
+  test("create rejects invalid definitions, names, directions, grains and duplicates") {
+    val (_, svc) = fixture()
+    val bad = failure(svc.create(org, "u", req(definition = simple().copy(aggregation = "MEDIAN"))))
+    assert(bad.isInstanceOf[BadRequestError] && bad.getMessage.contains("MEDIAN"))
+    assert(failure(svc.create(org, "u", req(name = "Bad Name"))).isInstanceOf[BadRequestError])
+    assert(failure(svc.create(org, "u", req().copy(direction = "sideways"))).isInstanceOf[BadRequestError])
+    val grain = req().copy(targets = Seq(MetricTarget("decade", 1, None, None)))
+    assert(failure(svc.create(org, "u", grain)).isInstanceOf[BadRequestError])
+    await(svc.create(org, "u", req()))
+    val dup = failure(svc.create(org, "u", req()))
+    assert(dup.isInstanceOf[BadRequestError] && dup.getMessage.contains("revenue"))
+  }
+
+  test("certify a draft creates the published version and clears the draft") {
+    val (repo, svc) = fixture()
+    val m = await(svc.create(org, "u", req()))
+    val Seq(c) = await(svc.certify(org, "admin", Seq(m.id)))
+    assert(c.status == "certified" && c.certifiedBy.contains("admin"))
+    assert(c.draftDefinition.isEmpty && c.pendingVersionId.isEmpty)
+    val version = await(repo.getVersion(c.publishedVersionId.get)).get
+    assert(version.metricId == m.id && version.definition == simple())
+  }
+
+  test("editing a certified definition creates a pending version and keeps serving the published one") {
+    val (_, svc) = fixture()
+    val m = await(svc.create(org, "u", req()))
+    val published = await(svc.certify(org, "admin", Seq(m.id))).head
+    val edited = await(svc.update(org, "u", m.id, UpdateMetricRequest(definition = Some(simple("net")))))
+    assert(edited.status == "certified")
+    assert(edited.publishedVersionId == published.publishedVersionId)
+    assert(edited.pendingVersionId.isDefined)
+    assert(await(svc.effectiveDefinition(org, m.id))._2 == simple())
+  }
+
+  test("certify again promotes the pending version") {
+    val (_, svc) = fixture()
+    val m = await(svc.create(org, "u", req()))
+    await(svc.certify(org, "admin", Seq(m.id)))
+    val pending = await(svc.update(org, "u", m.id, UpdateMetricRequest(definition = Some(simple("net"))))).pendingVersionId
+    val c = await(svc.certify(org, "admin", Seq(m.id))).head
+    assert(c.publishedVersionId == pending && c.pendingVersionId.isEmpty)
+    assert(await(svc.effectiveDefinition(org, m.id))._2 == simple("net"))
+  }
+
+  test("an unchanged definition does not create a pending version, even with Array-based conditions") {
+    val (_, svc) = fixture()
+    def withAnd = simple().copy(filters = Seq(And(Array(Equal(TableField("db", "orders", "status", "String"), "paid")))))
+    val m = await(svc.create(org, "u", req(definition = withAnd)))
+    await(svc.certify(org, "admin", Seq(m.id)))
+    val same = await(svc.update(org, "u", m.id, UpdateMetricRequest(definition = Some(withAnd))))
+    assert(same.pendingVersionId.isEmpty)
+  }
+
+  test("editing metadata or targets of a certified metric applies immediately without a pending version") {
+    val (_, svc) = fixture()
+    val m = await(svc.create(org, "u", req()))
+    await(svc.certify(org, "admin", Seq(m.id)))
+    val target = MetricTarget("month", 100, None, None)
+    val e = await(svc.update(org, "u", m.id, UpdateMetricRequest(displayName = Some("Net revenue"), targets = Some(Seq(target)))))
+    assert(e.pendingVersionId.isEmpty && e.displayName == "Net revenue" && e.targets == Seq(target))
+    assert(e.description == m.description)
+  }
+
+  test("editing a draft replaces draftDefinition") {
+    val (_, svc) = fixture()
+    val m = await(svc.create(org, "u", req()))
+    val e = await(svc.update(org, "u", m.id, UpdateMetricRequest(definition = Some(simple("net")))))
+    assert(e.draftDefinition.contains(simple("net")) && e.pendingVersionId.isEmpty)
+  }
+
+  test("discardPending drops the pending version") {
+    val (_, svc) = fixture()
+    val m = await(svc.create(org, "u", req()))
+    await(svc.certify(org, "admin", Seq(m.id)))
+    await(svc.update(org, "u", m.id, UpdateMetricRequest(definition = Some(simple("net")))))
+    val d = await(svc.discardPending(org, m.id))
+    assert(d.pendingVersionId.isEmpty && d.publishedVersionId.isDefined)
+  }
+
+  test("certify with nothing to certify fails") {
+    val (_, svc) = fixture()
+    val m = await(svc.create(org, "u", req()))
+    await(svc.certify(org, "admin", Seq(m.id)))
+    assert(failure(svc.certify(org, "admin", Seq(m.id))).isInstanceOf[BadRequestError])
+  }
+
+  test("delete is refused while widgets use the metric unless forced") {
+    val usages = Seq(MetricUsage(1, "d", 1, "w1"), MetricUsage(1, "d", 2, "w2"))
+    val (_, svc) = fixture(new StubFinder(usages))
+    val m = await(svc.create(org, "u", req()))
+    val err = failure(svc.delete(org, m.id, force = false))
+    assert(err.isInstanceOf[BadRequestError] && err.getMessage.contains("2"))
+    assert(await(svc.delete(org, m.id, force = true)))
+    assert(failure(svc.get(org, m.id)).isInstanceOf[NotFoundError])
+  }
+
+  test("a metric of another org is not found and its versions are not reachable") {
+    val (_, svc) = fixture()
+    val m = await(svc.create(org, "u", req()))
+    await(svc.certify(org, "admin", Seq(m.id)))
+    assert(failure(svc.get(2L, m.id)).isInstanceOf[NotFoundError])
+    assert(failure(svc.effectiveDefinition(2L, m.id)).isInstanceOf[NotFoundError])
+    assert(failure(svc.update(2L, "u", m.id, UpdateMetricRequest(displayName = Some("x")))).isInstanceOf[NotFoundError])
+    assert(failure(svc.certify(2L, "u", Seq(m.id))).isInstanceOf[NotFoundError])
+    assert(failure(svc.discardPending(2L, m.id)).isInstanceOf[NotFoundError])
+    assert(failure(svc.delete(2L, m.id, force = true)).isInstanceOf[NotFoundError])
+  }
+
+  test("ratio metrics resolve their components within the org") {
+    val (_, svc) = fixture()
+    val a = await(svc.create(org, "u", req("a")))
+    val b = await(svc.create(org, "u", req("b")))
+    val ratio = await(svc.create(org, "u", req("r", RatioDefinition(a.id, b.id))))
+    assert(ratio.status == "draft")
+    val err = failure(svc.create(2L, "u", req("r", RatioDefinition(a.id, b.id))))
+    assert(err.isInstanceOf[BadRequestError])
+  }
+
+  test("effectiveDefinition of a broken metric names the metric") {
+    val (repo, svc) = fixture()
+    val m = await(svc.create(org, "u", req()))
+    await(repo.update(m.copy(status = "broken")))
+    val err = failure(svc.effectiveDefinition(org, m.id))
+    assert(err.getMessage.contains("revenue"))
+  }
+}

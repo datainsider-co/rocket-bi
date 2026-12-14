@@ -10,7 +10,7 @@ import co.datainsider.bi.util.Implicits.FutureEnhance
 import co.datainsider.bi.util.{Using, ZConfig}
 import co.datainsider.caas.user_profile.client.{MockOrgAuthorizationClientService, MockProfileClientServiceImpl}
 import co.datainsider.semantic.repository.{MetricRepository, MySqlMetricRepository}
-import co.datainsider.semantic.service.{MetricUsageFinder, MetricUsageFinderImpl}
+import co.datainsider.semantic.service.{MetricService, MetricServiceImpl, MetricUsageFinder, MetricUsageFinderImpl}
 import co.datainsider.share.service.{MockPermissionAssigner, MockShareService, PermissionAssigner}
 import com.google.inject.name.Named
 import com.google.inject.{Inject, Provides, Singleton}
@@ -155,6 +155,12 @@ object TestModule extends TwitterModule {
   @Provides
   def provideMetricUsageFinder(dashboardRepository: DashboardRepository): MetricUsageFinder = {
     new MetricUsageFinderImpl(dashboardRepository)
+  }
+
+  @Singleton
+  @Provides
+  def provideMetricService(repository: MetricRepository, usageFinder: MetricUsageFinder): MetricService = {
+    new MetricServiceImpl(repository, usageFinder)
   }
 
   @Singleton
