@@ -103,26 +103,33 @@ class MetricServiceImpl(repository: MetricRepository, usageFinder: MetricUsageFi
     newDefinition match {
       case None => Future.value(metric)
       case Some(definition) =>
-        for {
-          _ <- validateDefinition(orgId, definition)
-          current <- latestDefinition(metric)
-          changed = current.forall(c => Serializer.toJson(c) != Serializer.toJson(definition))
-          result <-
-            if (!changed) Future.value(metric)
-            else if (metric.publishedVersionId.isDefined) {
-              repository
-                .createVersion(MetricVersion(0, metric.id, definition, user, System.currentTimeMillis()))
-                .map(versionId => metric.copy(pendingVersionId = Some(versionId)))
-            } else Future.value(metric.copy(draftDefinition = Some(definition)))
-        } yield result
-    }
-  }
-
-  /** The newest definition: pending, else published, else draft. */
-  private def latestDefinition(metric: Metric): Future[Option[MetricDefinition]] = {
-    metric.pendingVersionId.orElse(metric.publishedVersionId) match {
-      case Some(versionId) => loadVersion(metric, versionId).map(v => Some(v.definition))
-      case None            => Future.value(metric.draftDefinition)
+        def same(a: MetricDefinition, b: MetricDefinition) = Serializer.toJson(a) == Serializer.toJson(b)
+        validateDefinition(orgId, definition).flatMap { _ =>
+          metric.publishedVersionId match {
+            case None =>
+              Future.value(
+                if (metric.draftDefinition.exists(same(_, definition))) metric
+                else metric.copy(draftDefinition = Some(definition))
+              )
+            case Some(publishedId) =>
+              for {
+                published <- loadVersion(metric, publishedId)
+                pending <- metric.pendingVersionId.map(loadVersion(metric, _).map(Some(_))).getOrElse(Future.None)
+                result <-
+                  if (same(published.definition, definition)) {
+                    // Reverting to the published definition leaves nothing pending.
+                    Future.value(metric.copy(pendingVersionId = None))
+                  } else if (pending.exists(p => same(p.definition, definition))) Future.value(metric)
+                  else {
+                    // Version rows are immutable history: a superseded pending row is no longer referenced by the
+                    // metric but stays in metric_version so listVersions shows every definition that was proposed.
+                    repository
+                      .createVersion(MetricVersion(0, metric.id, definition, user, System.currentTimeMillis()))
+                      .map(versionId => metric.copy(pendingVersionId = Some(versionId)))
+                  }
+              } yield result
+          }
+        }
     }
   }
 
@@ -239,7 +246,11 @@ class MetricServiceImpl(repository: MetricRepository, usageFinder: MetricUsageFi
     }
     Future
       .collect(componentIds.map { cid =>
-        effectiveDefinition(orgId, cid).map(r => Option(cid -> r._2)).handle { case _ => None }
+        // A missing or broken component is "unresolved" (reported by the validator); other failures propagate.
+        // A never-certified draft component is allowed: its effective definition is its draft definition.
+        effectiveDefinition(orgId, cid).map(r => Option(cid -> r._2)).handle {
+          case _: NotFoundError | _: BadRequestError => None
+        }
       })
       .flatMap { resolved =>
         val byId = resolved.flatten.toMap

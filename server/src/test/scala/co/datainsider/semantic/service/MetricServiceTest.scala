@@ -162,4 +162,59 @@ class MetricServiceTest extends FunSuite {
     val err = failure(svc.effectiveDefinition(org, m.id))
     assert(err.getMessage.contains("revenue"))
   }
+
+  test("reverting to the published definition drops the pending version") {
+    val (_, svc) = fixture()
+    val m = await(svc.create(org, "u", req()))
+    await(svc.certify(org, "admin", Seq(m.id)))
+    await(svc.update(org, "u", m.id, UpdateMetricRequest(definition = Some(simple("net")))))
+    val reverted = await(svc.update(org, "u", m.id, UpdateMetricRequest(definition = Some(simple()))))
+    assert(reverted.pendingVersionId.isEmpty && reverted.publishedVersionId.isDefined)
+  }
+
+  test("editing pending twice replaces the first pending; superseded rows stay as version history") {
+    val (repo, svc) = fixture()
+    val m = await(svc.create(org, "u", req()))
+    val published = await(svc.certify(org, "admin", Seq(m.id))).head
+    val first = await(svc.update(org, "u", m.id, UpdateMetricRequest(definition = Some(simple("a"))))).pendingVersionId
+    val second = await(svc.update(org, "u", m.id, UpdateMetricRequest(definition = Some(simple("b")))))
+    assert(second.pendingVersionId.isDefined && second.pendingVersionId != first)
+    assert(second.publishedVersionId == published.publishedVersionId)
+    assert(await(svc.effectiveDefinition(org, m.id))._2 == simple())
+    val history = await(repo.listVersions(m.id)).map(_.definition)
+    assert(history == Seq(simple(), simple("a"), simple("b")))
+    val again = await(svc.update(org, "u", m.id, UpdateMetricRequest(definition = Some(simple("b")))))
+    assert(again.pendingVersionId == second.pendingVersionId)
+  }
+
+  test("ratio components must be simple: self reference and ratio of ratios are rejected") {
+    val (_, svc) = fixture()
+    val a = await(svc.create(org, "u", req("a")))
+    val b = await(svc.create(org, "u", req("b")))
+    val r = await(svc.create(org, "u", req("r", RatioDefinition(a.id, b.id))))
+    val self = failure(svc.update(org, "u", r.id, UpdateMetricRequest(definition = Some(RatioDefinition(r.id, b.id)))))
+    assert(self.isInstanceOf[BadRequestError] && self.getMessage.contains("simple"))
+    val nested = failure(svc.create(org, "u", req("rr", RatioDefinition(r.id, b.id))))
+    assert(nested.isInstanceOf[BadRequestError] && nested.getMessage.contains("simple"))
+  }
+
+  test("a broken component is rejected; a never-certified draft component is allowed") {
+    val (repo, svc) = fixture()
+    val a = await(svc.create(org, "u", req("a")))
+    val b = await(svc.create(org, "u", req("b")))
+    assert(await(svc.create(org, "u", req("ok", RatioDefinition(a.id, b.id)))).status == "draft")
+    await(repo.update(await(svc.get(org, b.id)).copy(status = "broken")))
+    val err = failure(svc.create(org, "u", req("bad", RatioDefinition(a.id, b.id))))
+    assert(err.isInstanceOf[BadRequestError] && err.getMessage.contains(s"${b.id}"))
+  }
+
+  test("failures other than not found / bad request while resolving a component propagate") {
+    class FailingRepo extends InMemoryMetricRepository {
+      override def get(orgId: Long, id: Long) =
+        if (id == 99) Future.exception(new IllegalStateException("db down")) else super.get(orgId, id)
+    }
+    val svc = new MetricServiceImpl(new FailingRepo, new StubFinder())
+    val a = await(svc.create(org, "u", req("a")))
+    assert(failure(svc.create(org, "u", req("r", RatioDefinition(a.id, 99)))).isInstanceOf[IllegalStateException])
+  }
 }
