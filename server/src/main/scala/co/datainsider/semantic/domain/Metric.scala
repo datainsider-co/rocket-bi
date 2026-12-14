@@ -1,0 +1,95 @@
+package co.datainsider.semantic.domain
+
+import co.datainsider.bi.domain.query.Condition
+import com.fasterxml.jackson.annotation.JsonSubTypes.Type
+import com.fasterxml.jackson.annotation.{JsonSubTypes, JsonTypeInfo}
+
+/** Expression tree of a measure: columns, constants and + - * / over a single base table. */
+@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property = "class_name")
+@JsonSubTypes(
+  Array(
+    new Type(value = classOf[ColumnRef], name = "column"),
+    new Type(value = classOf[NumberLit], name = "number"),
+    new Type(value = classOf[BinaryOp], name = "binary")
+  )
+)
+sealed trait MeasureExpr
+
+case class ColumnRef(column: String) extends MeasureExpr
+
+case class NumberLit(value: BigDecimal) extends MeasureExpr
+
+/** @param op one of + - * / */
+case class BinaryOp(op: String, left: MeasureExpr, right: MeasureExpr) extends MeasureExpr
+
+@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property = "class_name")
+@JsonSubTypes(
+  Array(
+    new Type(value = classOf[SimpleDefinition], name = "simple"),
+    new Type(value = classOf[RatioDefinition], name = "ratio")
+  )
+)
+sealed trait MetricDefinition
+
+case class SimpleDefinition(
+    dbName: String,
+    tblName: String,
+    measure: MeasureExpr,
+    aggregation: String,
+    filters: Seq[Condition],
+    timeField: Option[String]
+) extends MetricDefinition
+
+case class RatioDefinition(numeratorId: Long, denominatorId: Long) extends MetricDefinition
+
+case class MetricTarget(grain: String, value: Double, validFrom: Option[String], validTo: Option[String])
+
+case class MetricVersion(
+    id: Long,
+    metricId: Long,
+    definition: MetricDefinition,
+    createdBy: String,
+    createdAt: Long
+)
+
+/** @param draftDefinition current definition of a metric that has never been certified */
+case class Metric(
+    id: Long,
+    orgId: Long,
+    name: String,
+    displayName: String,
+    description: String,
+    synonyms: Seq[String],
+    format: Option[String],
+    direction: String,
+    status: String,
+    publishedVersionId: Option[Long],
+    pendingVersionId: Option[Long],
+    draftDefinition: Option[MetricDefinition],
+    targets: Seq[MetricTarget],
+    source: String,
+    userModified: Boolean,
+    certifiedBy: Option[String],
+    certifiedAt: Option[Long],
+    updatedBy: String,
+    updatedAt: Long
+)
+
+object Aggregations {
+  val All = Set("SUM", "COUNT", "COUNT_DISTINCT", "AVG", "MIN", "MAX")
+}
+
+object MetricStatuses {
+  val Draft = "draft"
+  val Certified = "certified"
+  val Broken = "broken"
+  val All = Set(Draft, Certified, Broken)
+}
+
+object Directions {
+  val All = Set("up_is_good", "down_is_good", "neutral")
+}
+
+object Grains {
+  val All = Set("day", "week", "month", "quarter", "year")
+}
