@@ -12,6 +12,8 @@ import co.datainsider.semantic.service.{
   MetricServiceImpl,
   MetricUsageFinder,
   MetricUsageFinderImpl,
+  SemanticCatalogService,
+  SemanticCatalogServiceImpl,
   SemanticQueryService,
   SemanticQueryServiceImpl
 }
@@ -58,5 +60,15 @@ object SemanticModule extends TwitterModule {
       relationshipService: RelationshipService
   ): SemanticQueryService = {
     new SemanticQueryServiceImpl(queryService, metricService, metricExpander, relationshipService)
+  }
+
+  @Singleton
+  @Provides
+  def provideSemanticCatalogService(
+      metricService: MetricService,
+      relationshipService: RelationshipService,
+      schemaClientService: SchemaClientService
+  ): SemanticCatalogService = {
+    new SemanticCatalogServiceImpl(metricService, relationshipService, schemaClientService)
   }
 }

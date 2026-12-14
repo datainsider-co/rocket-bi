@@ -93,3 +93,7 @@ object Directions {
 object Grains {
   val All = Set("day", "week", "month", "quarter", "year")
 }
+
+object Cardinalities {
+  val All = Set("many_to_one", "one_to_many", "one_to_one", "many_to_many")
+}

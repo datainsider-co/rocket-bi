@@ -19,6 +19,7 @@ import co.datainsider.license.LicenseFilter
 import co.datainsider.license.module.MockLicenseClientModule
 import co.datainsider.schema.controller.http.{IngestionController, SchemaController, SchemaShareController}
 import co.datainsider.schema.module._
+import co.datainsider.semantic.controller.SemanticController
 import co.datainsider.semantic.module.SemanticModule
 import co.datainsider.share.controller.{PermissionTokenController, ShareController}
 import co.datainsider.share.module.{MockShareModule, ShareModule}
@@ -73,6 +74,7 @@ class Server extends HttpServer {
       .add[ShareTokenParser, LicenseFilter, DirectoryController]
       .add[LicenseFilter, RelationshipController]
       .add[LicenseFilter, RlsPolicyController]
+      .add[LicenseFilter, SemanticController]
       .add[PermissionTokenController]
       .add[GeolocationController]
       .add[UserActivityController]

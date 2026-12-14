@@ -1,0 +1,229 @@
+package co.datainsider.semantic.controller
+
+import co.datainsider.bi.client.JdbcClient
+import co.datainsider.bi.controller.ClickhouseTestServer
+import co.datainsider.bi.domain.query.{TableField, TableView}
+import co.datainsider.bi.domain.{FieldPair, Relationship, RelationshipInfo}
+import co.datainsider.bi.service.RelationshipService
+import co.datainsider.bi.util.Serializer
+import co.datainsider.bi.utils.DbTestUtils
+import co.datainsider.caas.user_profile.client.{CaasClientService, MockCaasClientServiceImpl}
+import co.datainsider.caas.user_profile.controller.http.filter.parser.{MockUserSessionResolver, UserSessionResolver}
+import co.datainsider.caas.user_profile.domain.user.LoginResponse
+import co.datainsider.semantic.domain.{ColumnRef, SimpleDefinition}
+import com.fasterxml.jackson.databind.JsonNode
+import com.google.inject.Key
+import com.google.inject.name.Names
+import com.twitter.finagle.http.{Request, Response, Status}
+import com.twitter.finatra.http.EmbeddedHttpServer
+import com.twitter.inject.TwitterModule
+import com.twitter.inject.server.FeatureTest
+import com.twitter.util.{Await, Future}
+
+import scala.collection.JavaConverters._
+
+/**
+  * The caas mocks make every caller an admin. A request with the header `X-Test-User: member@gmail.com` is resolved
+  * to that user instead, and the mock caas answers false to "has role" for it. The production filter is untouched.
+  */
+object MemberUser {
+  val Header = "X-Test-User"
+  val Name = "member@gmail.com"
+}
+
+class MemberAwareSessionResolver extends UserSessionResolver {
+  private val admin = MockUserSessionResolver()
+
+  override def resolveUser(request: Request): Future[Option[LoginResponse]] = {
+    admin.resolveUser(request).map { login =>
+      request.headerMap.get(MemberUser.Header).flatMap(name => login.map(l => l.copy(userInfo = l.userInfo.copy(username = name))))
+        .orElse(login)
+    }
+  }
+}
+
+class MemberAwareCaasClient extends MockCaasClientServiceImpl {
+  override def hasAllOrgRoles(organizationId: Long, username: String, roles: Seq[String]): Future[Boolean] =
+    Future.value(username != MemberUser.Name)
+}
+
+object MemberAwareModule extends TwitterModule {
+  override def configure(): Unit = {
+    super.configure()
+    bind[UserSessionResolver].to[MemberAwareSessionResolver].asEagerSingleton()
+    bind[CaasClientService].to[MemberAwareCaasClient].asEagerSingleton()
+  }
+}
+
+class MemberAwareTestServer extends ClickhouseTestServer {
+  override def modules: Seq[com.google.inject.Module] = Seq(overrideModule(super.modules :+ MemberAwareModule: _*))
+}
+
+class SemanticControllerTest extends FeatureTest {
+
+  override val server = new EmbeddedHttpServer(new MemberAwareTestServer)
+
+  // The mock session logs every request in as organization 1.
+  private val orgId = 1L
+  private val db = DbTestUtils.dbName
+  private val products = DbTestUtils.tblProducts
+  private val member = Map(MemberUser.Header -> MemberUser.Name)
+  private val suffix = System.currentTimeMillis()
+  private val certifiedName = s"semctl_total_$suffix"
+  private val draftName = s"semctl_draft_$suffix"
+
+  private lazy val clickhouse: JdbcClient = injector.instance(Key.get(classOf[JdbcClient], Names.named("clickhouse")))
+  private lazy val relationshipService = injector.instance[RelationshipService]
+  private var originalRelationships: RelationshipInfo = _
+  private var certifiedId = 0L
+  private var draftId = 0L
+
+  private def definition(column: String = "price") =
+    SimpleDefinition(db, products, ColumnRef(column), "SUM", Seq.empty, None)
+
+  private def createBody(name: String, direction: String = "neutral", column: String = "price"): String =
+    s"""{"name":"$name","display_name":"Total","direction":"$direction","definition":${Serializer.toJson(definition(column))}}"""
+
+  private def json(r: Response): JsonNode = Serializer.mapper.underlying.readTree(r.contentString)
+
+  private def create(name: String): Long =
+    json(server.httpPost("/semantic/metrics", createBody(name), andExpect = Status.Ok)).path("id").asLong()
+
+  override def beforeAll(): Unit = {
+    super.beforeAll()
+    DbTestUtils.setUpTestDb(clickhouse)
+    DbTestUtils.insertFakeData(clickhouse)
+    originalRelationships = Await.result(relationshipService.getGlobal(orgId))
+  }
+
+  override def afterAll(): Unit = {
+    Seq(certifiedId, draftId).filter(_ != 0).foreach { id =>
+      server.httpDelete(s"/semantic/metrics/$id?force=true")
+    }
+    Await.result(relationshipService.createOrUpdateGlobal(orgId, originalRelationships))
+    DbTestUtils.cleanUpTestDb(clickhouse)
+    super.afterAll()
+  }
+
+  test("admin creates a metric, certifies it, and the catalog lists it with reachable tables and columns") {
+    certifiedId = create(certifiedName)
+    draftId = create(draftName)
+    server.httpPost("/semantic/metrics/certify", s"""{"ids":[$certifiedId]}""", andExpect = Status.Ok)
+
+    val catalog = json(server.httpGet("/semantic/catalog", andExpect = Status.Ok))
+    val entry = catalog.elements().asScala.find(_.path("name").asText() == certifiedName).get
+    assert(entry.path("id").asLong() == certifiedId)
+    val table = entry.path("tables").elements().asScala.find(_.path("tbl_name").asText() == products).get
+    assert(table.path("db_name").asText() == db)
+    val column = table.path("columns").get(0)
+    assert(column.has("name") && column.has("type") && column.has("description"))
+  }
+
+  test("a regular user reads the catalog and it has no draft metric") {
+    val catalog = json(server.httpGet("/semantic/catalog", headers = member, andExpect = Status.Ok))
+    val names = catalog.elements().asScala.map(_.path("name").asText()).toSet
+    assert(names.contains(certifiedName))
+    assert(!names.contains(draftName))
+  }
+
+  test("a regular user cannot call any write route") {
+    val body = createBody(s"semctl_denied_$suffix")
+    server.httpPost("/semantic/metrics", body, headers = member, andExpect = Status.Forbidden)
+    server.httpPut(s"/semantic/metrics/$certifiedId", """{"display_name":"x"}""", headers = member, andExpect = Status.Forbidden)
+    server.httpDelete(s"/semantic/metrics/$draftId", headers = member, andExpect = Status.Forbidden)
+    server.httpPost("/semantic/metrics/certify", s"""{"ids":[$draftId]}""", headers = member, andExpect = Status.Forbidden)
+    server.httpPost(s"/semantic/metrics/$certifiedId/discard_pending", "", headers = member, andExpect = Status.Forbidden)
+    server.httpPut("/semantic/relationships/cardinality", """{"relationships":[]}""", headers = member, andExpect = Status.Forbidden)
+  }
+
+  test("a regular user can list, read and query metrics") {
+    server.httpGet("/semantic/metrics", headers = member, andExpect = Status.Ok)
+    server.httpGet(s"/semantic/metrics/$certifiedId", headers = member, andExpect = Status.Ok)
+    server.httpGet(s"/semantic/metrics/$certifiedId/usage", headers = member, andExpect = Status.Ok)
+  }
+
+  test("list filters by status and keyword, and rejects an unknown status") {
+    val certified = json(server.httpGet("/semantic/metrics?status=certified&keyword=semctl_total", andExpect = Status.Ok))
+    assert(certified.path("data").elements().asScala.map(_.path("id").asLong()).toSeq == Seq(certifiedId))
+
+    server.httpGet("/semantic/metrics?status=published", andExpect = Status.BadRequest)
+  }
+
+  test("get returns the metric with its versions") {
+    val detail = json(server.httpGet(s"/semantic/metrics/$certifiedId", andExpect = Status.Ok))
+    assert(detail.path("metric").path("name").asText() == certifiedName)
+    assert(detail.path("versions").size() == 1)
+  }
+
+  test("errors map to 400 and 404") {
+    server.httpPost("/semantic/metrics", createBody(s"semctl_bad_$suffix", direction = "sideways"), andExpect = Status.BadRequest)
+    server.httpPost("/semantic/metrics", createBody("Bad-Name"), andExpect = Status.BadRequest)
+    server.httpGet("/semantic/metrics/987654321", andExpect = Status.NotFound)
+  }
+
+  test("an edit of a certified metric becomes a pending version that can be discarded") {
+    val body = s"""{"definition":${Serializer.toJson(definition("cost"))}}"""
+    val edited = json(server.httpPut(s"/semantic/metrics/$certifiedId", body, andExpect = Status.Ok))
+    assert(edited.path("pending_version_id").isNumber)
+
+    val discarded = json(server.httpPost(s"/semantic/metrics/$certifiedId/discard_pending", "", andExpect = Status.Ok))
+    assert(discarded.path("pending_version_id").isMissingNode || discarded.path("pending_version_id").isNull)
+  }
+
+  test("query returns headers named after the dimension and the metric") {
+    val dimension = Serializer.toJson(TableField(db, products, "country", "String"))
+    val body = s"""{"metric_ids":[$certifiedId],"dimensions":[{"field":$dimension}],"filters":[]}"""
+
+    val r = json(server.httpPost("/semantic/query", body, headers = member, andExpect = Status.Ok))
+
+    assert(r.path("headers").elements().asScala.map(_.asText()).toSeq == Seq("country", certifiedName))
+    assert(r.path("records").size() > 0)
+  }
+
+  test("cardinality is merged into the global relationships") {
+    val first = TableField(db, "orders", "customer_id", "UInt32")
+    val second = TableField(db, "customers", "id", "UInt32")
+    val relationship = Relationship(TableView(db, "orders"), TableView(db, "customers"), Seq(FieldPair(first, second)))
+    val other = Relationship(
+      TableView(db, "orders"),
+      TableView(db, "products"),
+      Seq(FieldPair(first, TableField(db, "products", "id", "UInt32")))
+    )
+    Await.result(
+      relationshipService.createOrUpdateGlobal(
+        orgId,
+        RelationshipInfo(Seq(relationship.firstView, relationship.secondView, other.secondView), Seq(relationship, other))
+      )
+    )
+    def put(cardinality: String, expect: Status) =
+      server.httpPut(
+        "/semantic/relationships/cardinality",
+        s"""{"relationships":[${Serializer.toJson(relationship.copy(cardinality = Some(cardinality)))}]}""",
+        andExpect = expect
+      )
+
+    put("many_to_one", Status.Ok)
+
+    val saved = Await.result(relationshipService.getGlobal(orgId)).relationships
+    assert(saved.map(r => r.secondView -> r.cardinality).toMap == Map(
+      TableView(db, "customers") -> Some("many_to_one"),
+      TableView(db, "products") -> None
+    ))
+
+    put("MANY_TO_ONE", Status.BadRequest)
+    put("sideways", Status.BadRequest)
+    val unknown = relationship.copy(secondView = TableView(db, "nowhere"), cardinality = Some("one_to_one"))
+    server.httpPut(
+      "/semantic/relationships/cardinality",
+      s"""{"relationships":[${Serializer.toJson(unknown)}]}""",
+      andExpect = Status.BadRequest
+    )
+    assert(Await.result(relationshipService.getGlobal(orgId)).relationships.size == 2)
+  }
+
+  test("delete removes a metric") {
+    val id = create(s"semctl_gone_$suffix")
+    server.httpDelete(s"/semantic/metrics/$id", andExpect = Status.Ok)
+    server.httpGet(s"/semantic/metrics/$id", andExpect = Status.NotFound)
+  }
+}

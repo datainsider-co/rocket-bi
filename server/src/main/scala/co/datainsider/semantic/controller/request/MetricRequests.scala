@@ -1,6 +1,11 @@
 package co.datainsider.semantic.controller.request
 
+import co.datainsider.caas.user_profile.controller.http.filter.LoggedInRequest
 import co.datainsider.semantic.domain.{MetricDefinition, MetricTarget}
+import com.twitter.finagle.http.Request
+import com.twitter.finatra.http.annotations.RouteParam
+
+import javax.inject.Inject
 
 case class CreateMetricRequest(
     name: String,
@@ -11,8 +16,9 @@ case class CreateMetricRequest(
     direction: String = "neutral",
     definition: MetricDefinition,
     targets: Seq[MetricTarget] = Seq.empty,
-    source: String = "manual"
-)
+    source: String = "manual",
+    @Inject request: Request = null
+) extends LoggedInRequest
 
 /** Only the provided fields change. */
 case class UpdateMetricRequest(
@@ -22,5 +28,7 @@ case class UpdateMetricRequest(
     format: Option[String] = None,
     direction: Option[String] = None,
     definition: Option[MetricDefinition] = None,
-    targets: Option[Seq[MetricTarget]] = None
-)
+    targets: Option[Seq[MetricTarget]] = None,
+    @RouteParam id: Long = 0,
+    @Inject request: Request = null
+) extends LoggedInRequest
