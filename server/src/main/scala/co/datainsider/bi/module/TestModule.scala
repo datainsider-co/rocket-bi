@@ -12,7 +12,14 @@ import co.datainsider.caas.user_profile.client.{MockOrgAuthorizationClientServic
 import co.datainsider.schema.client.SchemaClientService
 import co.datainsider.semantic.compiler.{MetricExpander, MetricExpanderImpl}
 import co.datainsider.semantic.repository.{MetricRepository, MySqlMetricRepository}
-import co.datainsider.semantic.service.{MetricService, MetricServiceImpl, MetricUsageFinder, MetricUsageFinderImpl}
+import co.datainsider.semantic.service.{
+  MetricService,
+  MetricServiceImpl,
+  MetricUsageFinder,
+  MetricUsageFinderImpl,
+  SemanticQueryService,
+  SemanticQueryServiceImpl
+}
 import co.datainsider.share.service.{MockPermissionAssigner, MockShareService, PermissionAssigner}
 import com.google.inject.name.Named
 import com.google.inject.{Inject, Provides, Singleton}
@@ -169,6 +176,17 @@ object TestModule extends TwitterModule {
   @Provides
   def provideMetricExpander(metricService: MetricService, schemaClientService: SchemaClientService): MetricExpander = {
     new MetricExpanderImpl(metricService, schemaClientService)
+  }
+
+  @Singleton
+  @Provides
+  def provideSemanticQueryService(
+      queryService: QueryService,
+      metricService: MetricService,
+      metricExpander: MetricExpander,
+      relationshipService: RelationshipService
+  ): SemanticQueryService = {
+    new SemanticQueryServiceImpl(queryService, metricService, metricExpander, relationshipService)
   }
 
   @Singleton
