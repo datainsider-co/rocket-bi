@@ -16,12 +16,21 @@ object SemanticResultMerger {
 
   /**
     * Outer joins the groups on the dimension tuple and sorts rows by it.
+    * @param sortKeys per dimension, maps a non-null value to the value it sorts by (default: itself)
     * @return rows of dimension values followed by one value per column, null where a value is missing
     */
-  def merge(groups: Seq[Seq[GroupRow]], columns: Seq[OutputColumn]): Seq[Seq[Any]] = {
+  def merge(
+      groups: Seq[Seq[GroupRow]],
+      columns: Seq[OutputColumn],
+      sortKeys: Seq[String => String] = Seq.empty
+  ): Seq[Seq[Any]] = {
+    def key(dimensions: Seq[String]): Seq[String] = dimensions.zipWithIndex.map {
+      case (null, _) => null
+      case (v, i)    => sortKeys.lift(i).fold(v)(_(v))
+    }
     val byDimensions = groups.flatten.groupBy(_.dimensions).mapValues(_.map(_.values).reduce(_ ++ _))
     byDimensions.toSeq
-      .sortWith((a, b) => compareTuples(a._1, b._1) < 0)
+      .sortWith((a, b) => compareTuples(key(a._1), key(b._1)) < 0)
       .map {
         case (dimensions, values) => dimensions ++ columns.map(cell(values, _))
       }

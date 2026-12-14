@@ -6,6 +6,7 @@ import co.datainsider.bi.domain.query._
 import co.datainsider.bi.domain.request.ChartRequest
 import co.datainsider.bi.domain.response.JsonTableResponse
 import co.datainsider.bi.service.{QueryService, RelationshipService}
+import co.datainsider.bi.util.{MonthNumFormatter, QuarterNumFormatter, WeekNumFormatter}
 import co.datainsider.common.client.exception.{BadRequestError, InternalError}
 import co.datainsider.semantic.compiler.{DimensionResolver, MetricExpander}
 import co.datainsider.semantic.controller.request.{DimensionRequest, SemanticQueryRequest}
@@ -57,12 +58,13 @@ class SemanticQueryServiceImpl(
       _ = validateRequest(req)
       plans <- Future.collect(req.metricIds.distinct.map(plan(orgId, _)))
       info <- relationshipService.getGlobal(orgId)
-      _ = plans.foreach(p => checkDimensions(p, req.dimensions, info))
+      _ = plans.foreach(p => checkReachable(p, req, info))
       _ = if (req.timeRange.isDefined) plans.foreach(checkTimeField)
       groups = plans.flatMap(_.columns).groupBy(_.metric.id).values.map(_.head).toSeq.groupBy(_.base).values.toSeq
       rows <- Future.collect(groups.map(queryGroup(orgId, req, _)))
     } yield {
-      val records = SemanticResultMerger.merge(rows, plans.map(_.output))
+      // Groups are queried in full: a per-group limit would drop rows other groups still need.
+      val records = SemanticResultMerger.merge(rows, plans.map(_.output), req.dimensions.map(sortKey))
       val oneBaseTable = groups.size == 1 && plans.forall(_.output.isInstanceOf[ValueOf])
       SemanticQueryResponse(
         headers = req.dimensions.map(dimensionName) ++ plans.map(_.metric.name),
@@ -113,16 +115,37 @@ class SemanticQueryServiceImpl(
 
   private def table(d: SimpleDefinition): Table = (d.dbName, d.tblName)
 
-  private def checkDimensions(plan: Plan, dimensions: Seq[DimensionRequest], info: RelationshipInfo): Unit = {
+  /** Dimensions and filters may only use tables reached from every base table of the metric through many_to_one. */
+  private def checkReachable(plan: Plan, req: SemanticQueryRequest, info: RelationshipInfo): Unit = {
+    val uses = req.dimensions.map(d => ("grouped", fieldColumn(d.field))) ++
+      req.filters.flatMap(filterColumns).map(("filtered", _))
     plan.columns.map(_.base).distinct.foreach { base =>
       val reachable = DimensionResolver.reachableTables(base, info)
-      dimensions.map(_.field).filterNot(f => reachable.contains((f.dbName, f.tblName))).foreach { f =>
-        throw BadRequestError(
-          s"metric '${plan.metric.name}' cannot be grouped by ${f.dbName}.${f.tblName}.${f.fieldName}: " +
-            s"the table is not reachable from ${base._1}.${base._2} through many-to-one relationships"
-        )
+      uses.filterNot { case (_, (db, tbl, _)) => reachable.contains((db, tbl)) }.foreach {
+        case (verb, (db, tbl, column)) =>
+          throw BadRequestError(
+            s"metric '${plan.metric.name}' cannot be $verb by $db.$tbl.$column: " +
+              s"the table is not reachable from ${base._1}.${base._2} through many-to-one relationships"
+          )
       }
     }
+  }
+
+  /** @return (db, table, column) of every field a filter reads */
+  private def filterColumns(c: Condition): Seq[(String, String, String)] = c match {
+    case And(cs)                  => cs.toSeq.flatMap(filterColumns)
+    case Or(cs)                   => cs.toSeq.flatMap(filterColumns)
+    case f: FieldRelatedCondition => Seq(fieldColumn(f.field))
+    case f: EqualField            => Seq(fieldColumn(f.leftField), fieldColumn(f.rightField))
+    case f: NotEqualField         => Seq(fieldColumn(f.leftField), fieldColumn(f.rightField))
+    case other                    => throw BadRequestError(s"unsupported filter ${other.getClass.getSimpleName}")
+  }
+
+  private def fieldColumn(f: Field): (String, String, String) = f match {
+    case t: TableField      => (t.dbName, t.tblName, t.fieldName)
+    case e: ExpressionField => (e.dbName, e.tblName, e.fieldName)
+    case c: CalculatedField => (c.dbName, c.tblName, c.fieldName)
+    case other              => throw BadRequestError(s"unsupported field ${other.getClass.getSimpleName}")
   }
 
   private def checkTimeField(plan: Plan): Unit = {
@@ -145,8 +168,6 @@ class SemanticQueryServiceImpl(
           ChartRequest(
             querySetting = setting,
             dashboardId = Some(GlobalRelationshipsOnly),
-            from = if (req.limit.isDefined) 0 else -1,
-            size = req.limit.getOrElse(-1),
             request = req.request
           )
         )
@@ -167,11 +188,14 @@ class SemanticQueryServiceImpl(
       GroupRow(
         dimensions = (0 until dimensionCount).map(text(record, _).orNull),
         values = metricIds.zipWithIndex.flatMap {
-          case (id, j) => text(record, dimensionCount + j).flatMap(v => Try(v.toDouble).toOption).map(id -> _)
+          case (id, j) => text(record, dimensionCount + j).map(v => id -> number(v))
         }.toMap
       )
     }
   }
+
+  private def number(value: String): Double =
+    Try(value.toDouble).getOrElse(throw InternalError(s"metric value '$value' is not a number"))
 
   private def dimensionColumns(req: SemanticQueryRequest): Array[TableColumn] =
     req.dimensions.map(d => TableColumn(dimensionName(d), GroupBy(d.field, d.timeGrain.map(grainFunction)))).toArray
@@ -181,10 +205,18 @@ class SemanticQueryServiceImpl(
 
   private def grainFunction(grain: String): ScalarFunction = grain match {
     case "day"     => ToDate()
-    case "week"    => ToWeek()
-    case "month"   => ToMonth()
-    case "quarter" => ToQuarter()
+    case "week"    => ToWeekNum()
+    case "month"   => ToMonthNum()
+    case "quarter" => ToQuarterNum()
     case "year"    => ToYear()
+  }
+
+  /** Week, month and quarter come back as labels (2024-W1, 2024-Jan, 2024-Q1); sort them by period number. */
+  private def sortKey(d: DimensionRequest): String => String = d.timeGrain match {
+    case Some("week")    => WeekNumFormatter.deformat(_).toString
+    case Some("month")   => MonthNumFormatter.deformat(_).toString
+    case Some("quarter") => QuarterNumFormatter.deformat(_).toString
+    case _               => identity
   }
 
   /** TableChartSetting ORs its filters; the request's filters must all hold. */

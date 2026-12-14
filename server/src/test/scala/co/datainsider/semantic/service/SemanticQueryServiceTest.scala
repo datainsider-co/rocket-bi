@@ -2,7 +2,17 @@ package co.datainsider.semantic.service
 
 import co.datainsider.bi.client.JdbcClient
 import co.datainsider.bi.domain.chart.TableChartSetting
-import co.datainsider.bi.domain.query.{Condition, GroupBy, MetricFunction, NotEqual, TableField, TableView}
+import co.datainsider.bi.domain.query.{
+  And,
+  Condition,
+  Equal,
+  GreaterThan,
+  GroupBy,
+  MetricFunction,
+  NotEqual,
+  TableField,
+  TableView
+}
 import co.datainsider.bi.domain.{FieldPair, Relationship, RelationshipInfo}
 import co.datainsider.bi.module.{TestBIClientModule, TestCommonModule, TestContainerModule, TestModule}
 import co.datainsider.bi.repository.SchemaManager
@@ -40,6 +50,7 @@ class SemanticQueryServiceTest extends IntegrationTest {
   private var orderCount: Metric = _
   private var visitCount: Metric = _
   private var conversion: Metric = _
+  private var sales: Metric = _
 
   private val region = DimensionRequest(TableField(db, "customers", "region", "String"), None)
 
@@ -54,6 +65,9 @@ class SemanticQueryServiceTest extends IntegrationTest {
       s"insert into $db.customers values (1, 'north'), (2, 'south'), (3, 'east'), (4, 'west')",
       s"""insert into $db.orders values (1, 1, 100, '2024-01-05'), (2, 1, 50, '2024-02-10'),
          |(3, 2, 30, '2024-01-20'), (4, 4, 20, '2024-03-01')""".stripMargin,
+      s"create table $db.sales (id UInt32, amount Float64, sold_on Date) engine = MergeTree() order by id",
+      s"""insert into $db.sales values (1, 10, '2023-01-10'), (2, 7, '2023-12-31'), (3, 20, '2024-01-15'),
+         |(4, 5, '2024-02-01')""".stripMargin,
       s"""insert into $db.visits values (1, 1, '2024-01-03'), (2, 1, '2024-01-04'), (3, 1, '2024-02-01'),
          |(4, 1, '2024-02-02'), (5, 2, '2024-01-10'), (6, 3, '2024-01-11')""".stripMargin
     ).foreach(sql => clickhouse.executeUpdate(sql))
@@ -80,10 +94,11 @@ class SemanticQueryServiceTest extends IntegrationTest {
     visitCount =
       certified("visit_count", SimpleDefinition(db, "visits", ColumnRef("id"), "COUNT", Seq.empty, Some("visit_date")))
     conversion = certified("conversion", RatioDefinition(orderCount.id, visitCount.id))
+    sales = certified("sales", SimpleDefinition(db, "sales", ColumnRef("amount"), "SUM", Seq.empty, Some("sold_on")))
   }
 
   override def afterAll(): Unit = {
-    Seq(conversion, revenue, orderCount, visitCount).filter(_ != null).foreach { m =>
+    Seq(conversion, revenue, orderCount, visitCount, sales).filter(_ != null).foreach { m =>
       await(metricService.delete(orgId, m.id, force = true))
     }
     await(relationshipService.deleteGlobal(orgId))
@@ -99,9 +114,10 @@ class SemanticQueryServiceTest extends IntegrationTest {
       metrics: Seq[Metric],
       dimensions: Seq[DimensionRequest] = Seq(region),
       timeRange: Option[TimeRange] = None,
-      filters: Seq[Condition] = Seq.empty
+      filters: Seq[Condition] = Seq.empty,
+      limit: Option[Int] = None
   ): SemanticQueryResponse =
-    await(service.query(SemanticQueryRequest(metrics.map(_.id), dimensions, filters, timeRange, None, request)))
+    await(service.query(SemanticQueryRequest(metrics.map(_.id), dimensions, filters, timeRange, limit, request)))
 
   test("one metric grouped by a dimension of a many-to-one table") {
     val r = query(Seq(revenue))
@@ -191,8 +207,78 @@ class SemanticQueryServiceTest extends IntegrationTest {
     val r = query(Seq(revenue), dimensions = Seq(month))
 
     assert(r.headers == Seq("order_date_month", "revenue"))
-    assert(r.records.size == 3)
-    assert(r.records.map(_(1).asInstanceOf[Double]).sum == 200.0)
+    assert(r.records == Seq(Seq("2024-Jan", 130.0), Seq("2024-Feb", 50.0), Seq("2024-Mar", 20.0)))
+  }
+
+  private def soldOn(grain: String) = DimensionRequest(TableField(db, "sales", "sold_on", "Date"), Some(grain))
+
+  test("month and quarter grains keep the year and sort chronologically") {
+    assert(
+      query(Seq(sales), dimensions = Seq(soldOn("month"))).records == Seq(
+        Seq("2023-Jan", 10.0),
+        Seq("2023-Dec", 7.0),
+        Seq("2024-Jan", 20.0),
+        Seq("2024-Feb", 5.0)
+      )
+    )
+    assert(
+      query(Seq(sales), dimensions = Seq(soldOn("quarter"))).records == Seq(
+        Seq("2023-Q1", 10.0),
+        Seq("2023-Q4", 7.0),
+        Seq("2024-Q1", 25.0)
+      )
+    )
+  }
+
+  test("week grain keeps the year") {
+    val r = query(Seq(sales), dimensions = Seq(soldOn("week")))
+
+    // Labels are the aligned week of year of each week's Thursday (WeekNumFormatter).
+    assert(
+      r.records == Seq(
+        Seq("2023-W2", 10.0),
+        Seq("2023-W52", 7.0),
+        Seq("2024-W3", 20.0),
+        Seq("2024-W5", 5.0)
+      )
+    )
+  }
+
+  test("day and year grains") {
+    assert(
+      query(Seq(sales), dimensions = Seq(soldOn("year"))).records == Seq(Seq("2023", 17.0), Seq("2024", 25.0))
+    )
+    assert(
+      query(Seq(sales), dimensions = Seq(soldOn("day"))).records == Seq(
+        Seq("2023-01-10", 10.0),
+        Seq("2023-12-31", 7.0),
+        Seq("2024-01-15", 20.0),
+        Seq("2024-02-01", 5.0)
+      )
+    )
+  }
+
+  test("limit applies after the merge, so kept rows have every cell") {
+    // Each group has three regions; limiting each group to two before the merge would drop
+    // cells of the kept rows (or rows themselves) depending on which regions the engine returns.
+    val r = query(Seq(revenue, visitCount), limit = Some(2))
+
+    assert(r.records == Seq(Seq("east", null, 1.0), Seq("north", 150.0, 4.0)))
+  }
+
+  test("a filter on a table not reachable through many_to_one fails naming the metric and the column") {
+    val bigOrders = GreaterThan(TableField(db, "orders", "amount", "Float64"), "10")
+
+    val e = intercept[BadRequestError](query(Seq(visitCount), filters = Seq(And(Array(bigOrders)))))
+
+    assert(e.getMessage.contains("visit_count"))
+    assert(e.getMessage.contains("amount"))
+  }
+
+  test("a filter on a many_to_one table applies") {
+    val r = query(Seq(visitCount), filters = Seq(Equal(region.field, "north")))
+
+    assert(r.records == Seq(Seq("north", 4.0)))
   }
 
   test("an unknown time grain is rejected") {

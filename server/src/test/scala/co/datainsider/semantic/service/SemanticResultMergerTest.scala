@@ -48,4 +48,15 @@ class SemanticResultMergerTest extends FunSuite {
 
     assert(rows == Seq(Seq(5.0, 2.0, 2.5)))
   }
+
+  test("sort keys order labels by the period they stand for") {
+    val monthNumber = Map("2023-Dec" -> "1", "2024-Jan" -> "2")
+    val rows = SemanticResultMerger.merge(
+      Seq(Seq(GroupRow(Seq("2024-Jan"), Map(1L -> 1.0)), GroupRow(Seq("2023-Dec"), Map(1L -> 2.0)))),
+      Seq(ValueOf(1L)),
+      Seq(monthNumber)
+    )
+
+    assert(rows == Seq(Seq("2023-Dec", 2.0), Seq("2024-Jan", 1.0)))
+  }
 }
