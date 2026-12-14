@@ -15,6 +15,7 @@ import co.datainsider.bi.util._
 import co.datainsider.bi.util.profiler.Profiler
 import co.datainsider.caas.user_profile.domain.user.UserProfile
 import co.datainsider.schema.client.SchemaClientService
+import co.datainsider.semantic.compiler.MetricExpander
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.node.{ArrayNode, ObjectNode}
 import com.google.inject.Inject
@@ -45,7 +46,8 @@ class QueryServiceImpl @Inject() (
     geolocationService: GeolocationService,
     relationshipService: RelationshipService,
     rlsPolicyService: RlsPolicyService,
-    schemaClientService: SchemaClientService
+    schemaClientService: SchemaClientService,
+    metricExpander: MetricExpander
 ) extends QueryService
     with Logging {
 
@@ -67,22 +69,31 @@ class QueryServiceImpl @Inject() (
 
   override def query(request: ChartRequest): Future[ChartResponse] =
     Profiler(s"[Builder] ${this.getClass.getSimpleName}::ChartRequest") {
-      buildQueryAndExecute(request, None)
+      expandMetrics(request).flatMap(buildQueryAndExecute(_, None))
     }
 
   override def query(request: QueryViewAsRequest): Future[ChartResponse] =
     Profiler(s"[Builder] ${this.getClass.getSimpleName}::queryViewAs") {
       require(request.userProfile.isDefined, "a target is required for querying as View As")
-      buildQueryAndExecute(request.queryRequest, request.userProfile)
+      expandMetrics(request.queryRequest).flatMap(buildQueryAndExecute(_, request.userProfile))
     }
 
   override def exportToFile(request: ChartRequest, fileType: FileType): Future[String] =
     Profiler(s"[Builder] ${this.getClass.getSimpleName}::exportToFile") {
       for {
-        prepareResp <- prepareQuery(request, None, None)
+        expandedRequest <- expandMetrics(request)
+        prepareResp <- prepareQuery(expandedRequest, None, None)
         csvFilePath <- queryExecutor.exportToFile(request.getOrganizationId(), prepareResp.finalQuery, fileType)
       } yield csvFilePath
     }
+
+  /** Replaces metric references by their SQL expressions; every chart path must call this before toQuery. */
+  private def expandMetrics(request: ChartRequest): Future[ChartRequest] = {
+    for {
+      orgId <- Future(request.getOrganizationId())
+      setting <- metricExpander.expand(orgId, request.querySetting)
+    } yield if (setting eq request.querySetting) request else request.copy(querySetting = setting)
+  }
 
   private def buildQueryAndExecute(request: ChartRequest, viewAsProfile: Option[UserProfile]): Future[ChartResponse] = {
     val limit: Option[Limit] = processLimit(request)

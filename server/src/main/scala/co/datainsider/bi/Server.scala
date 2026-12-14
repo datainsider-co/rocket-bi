@@ -19,6 +19,7 @@ import co.datainsider.license.LicenseFilter
 import co.datainsider.license.module.MockLicenseClientModule
 import co.datainsider.schema.controller.http.{IngestionController, SchemaController, SchemaShareController}
 import co.datainsider.schema.module._
+import co.datainsider.semantic.module.SemanticModule
 import co.datainsider.share.controller.{PermissionTokenController, ShareController}
 import co.datainsider.share.module.{MockShareModule, ShareModule}
 import com.google.inject.Module
@@ -47,6 +48,7 @@ class Server extends HttpServer {
       BIServiceModule,
       BIClientModule,
       ShareModule,
+      SemanticModule,
       // schema-service modules
       SchemaModule,
       RefreshSchemaModule,

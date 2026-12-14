@@ -3,6 +3,8 @@ package co.datainsider.semantic.module
 import co.datainsider.bi.client.JdbcClient
 import co.datainsider.bi.repository.DashboardRepository
 import co.datainsider.bi.util.ZConfig
+import co.datainsider.schema.client.SchemaClientService
+import co.datainsider.semantic.compiler.{MetricExpander, MetricExpanderImpl}
 import co.datainsider.semantic.repository.{MetricRepository, MySqlMetricRepository}
 import co.datainsider.semantic.service.{MetricService, MetricServiceImpl, MetricUsageFinder, MetricUsageFinderImpl}
 import com.google.inject.name.Named
@@ -31,5 +33,11 @@ object SemanticModule extends TwitterModule {
   @Provides
   def provideMetricService(repository: MetricRepository, usageFinder: MetricUsageFinder): MetricService = {
     new MetricServiceImpl(repository, usageFinder)
+  }
+
+  @Singleton
+  @Provides
+  def provideMetricExpander(metricService: MetricService, schemaClientService: SchemaClientService): MetricExpander = {
+    new MetricExpanderImpl(metricService, schemaClientService)
   }
 }

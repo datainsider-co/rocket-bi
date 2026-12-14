@@ -9,6 +9,8 @@ import co.datainsider.bi.service._
 import co.datainsider.bi.util.Implicits.FutureEnhance
 import co.datainsider.bi.util.{Using, ZConfig}
 import co.datainsider.caas.user_profile.client.{MockOrgAuthorizationClientService, MockProfileClientServiceImpl}
+import co.datainsider.schema.client.SchemaClientService
+import co.datainsider.semantic.compiler.{MetricExpander, MetricExpanderImpl}
 import co.datainsider.semantic.repository.{MetricRepository, MySqlMetricRepository}
 import co.datainsider.semantic.service.{MetricService, MetricServiceImpl, MetricUsageFinder, MetricUsageFinderImpl}
 import co.datainsider.share.service.{MockPermissionAssigner, MockShareService, PermissionAssigner}
@@ -161,6 +163,12 @@ object TestModule extends TwitterModule {
   @Provides
   def provideMetricService(repository: MetricRepository, usageFinder: MetricUsageFinder): MetricService = {
     new MetricServiceImpl(repository, usageFinder)
+  }
+
+  @Singleton
+  @Provides
+  def provideMetricExpander(metricService: MetricService, schemaClientService: SchemaClientService): MetricExpander = {
+    new MetricExpanderImpl(metricService, schemaClientService)
   }
 
   @Singleton
