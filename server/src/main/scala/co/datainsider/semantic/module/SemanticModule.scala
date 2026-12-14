@@ -1,0 +1,21 @@
+package co.datainsider.semantic.module
+
+import co.datainsider.bi.client.JdbcClient
+import co.datainsider.bi.util.ZConfig
+import co.datainsider.semantic.repository.{MetricRepository, MySqlMetricRepository}
+import com.google.inject.name.Named
+import com.google.inject.{Provides, Singleton}
+import com.twitter.inject.TwitterModule
+
+object SemanticModule extends TwitterModule {
+  val dbLiveName: String = ZConfig.getString("database_schema.database.name")
+  val tblMetricName: String = ZConfig.getString("database_schema.table.metric.name")
+  val tblMetricVersionName: String = ZConfig.getString("database_schema.table.metric_version.name")
+  val tblMetricTargetName: String = ZConfig.getString("database_schema.table.metric_target.name")
+
+  @Singleton
+  @Provides
+  def provideMetricRepository(@Named("mysql") client: JdbcClient): MetricRepository = {
+    new MySqlMetricRepository(client, dbLiveName, tblMetricName, tblMetricVersionName, tblMetricTargetName)
+  }
+}

@@ -54,6 +54,9 @@ class BIServiceSchemaManager @Inject() (
     val tblDashboardField: String = ZConfig.getString("database_schema.table.dashboard_field.name")
     val tblRlsPolicy: String = ZConfig.getString("database_schema.table.rls_policy.name")
     val tblConnectionName: String = ZConfig.getString("database_schema.table.connection.name", "connection")
+    val tblMetric: String = ZConfig.getString("database_schema.table.metric.name")
+    val tblMetricVersion: String = ZConfig.getString("database_schema.table.metric_version.name")
+    val tblMetricTarget: String = ZConfig.getString("database_schema.table.metric_target.name")
 
     val dashboardFields: Set[String] = ZConfig.getStringList("database_schema.table.dashboard.fields").toSet
     val directoryFields: Set[String] = ZConfig.getStringList("database_schema.table.directory.fields").toSet
@@ -75,6 +78,9 @@ class BIServiceSchemaManager @Inject() (
       ZConfig.getStringList("database_schema.table.dashboard_field.fields").toSet
     val rlsPolicyField: Set[String] =
       ZConfig.getStringList("database_schema.table.rls_policy.fields").toSet
+    val metricFields: Set[String] = ZConfig.getStringList("database_schema.table.metric.fields").toSet
+    val metricVersionFields: Set[String] = ZConfig.getStringList("database_schema.table.metric_version.fields").toSet
+    val metricTargetFields: Set[String] = ZConfig.getStringList("database_schema.table.metric_target.fields").toSet
 
     Future
       .collect(
@@ -91,7 +97,10 @@ class BIServiceSchemaManager @Inject() (
           ensureRecentDirectoryTable(tblRecentDirsName, recentDirsFields),
           ensureDashboardFieldTbl(tblDashboardField, dashboardFieldTblField),
           ensureRlsPolicyTable(tblRlsPolicy, rlsPolicyField),
-          ensureConnectionsTable(tblConnectionName)
+          ensureConnectionsTable(tblConnectionName),
+          ensureMetricTable(tblMetric, metricFields),
+          ensureMetricVersionTable(tblMetricVersion, metricVersionFields),
+          ensureMetricTargetTable(tblMetricTarget, metricTargetFields)
         )
       )
       .map(results => results.forall(success => success))
@@ -192,6 +201,27 @@ class BIServiceSchemaManager @Inject() (
       if (isTblExist(dbName, tblRlsPolicy)) {
         isAllTblFieldValid(s"$dbName.$tblRlsPolicy", rlsPolicyField)
       } else createRlsPolicyTable(tblRlsPolicy)
+    }
+
+  def ensureMetricTable(tblMetric: String, metricFields: Set[String]): Future[Boolean] =
+    Future {
+      if (isTblExist(dbName, tblMetric)) {
+        isAllTblFieldValid(s"$dbName.$tblMetric", metricFields)
+      } else createMetricTable(tblMetric)
+    }
+
+  def ensureMetricVersionTable(tblMetricVersion: String, metricVersionFields: Set[String]): Future[Boolean] =
+    Future {
+      if (isTblExist(dbName, tblMetricVersion)) {
+        isAllTblFieldValid(s"$dbName.$tblMetricVersion", metricVersionFields)
+      } else createMetricVersionTable(tblMetricVersion)
+    }
+
+  def ensureMetricTargetTable(tblMetricTarget: String, metricTargetFields: Set[String]): Future[Boolean] =
+    Future {
+      if (isTblExist(dbName, tblMetricTarget)) {
+        isAllTblFieldValid(s"$dbName.$tblMetricTarget", metricTargetFields)
+      } else createMetricTargetTable(tblMetricTarget)
     }
 
   def ensureConnectionsTable(tableName: String): Future[Boolean] =
@@ -366,6 +396,59 @@ class BIServiceSchemaManager @Inject() (
          |  tbl_name TINYTEXT,
          |  conditions LONGTEXT
          |) ENGINE=INNODB DEFAULT CHARSET=utf8;
+         |""".stripMargin) >= 0
+  }
+
+  def createMetricTable(tblMetric: String): Boolean = {
+    client.executeUpdate(s"""
+         |create table $dbName.$tblMetric(
+         |  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+         |  org_id BIGINT NOT NULL,
+         |  name VARCHAR(63) NOT NULL,
+         |  display_name VARCHAR(255) NOT NULL,
+         |  description TEXT,
+         |  synonyms TEXT,
+         |  format VARCHAR(255),
+         |  direction VARCHAR(32) NOT NULL,
+         |  status VARCHAR(32) NOT NULL,
+         |  published_version_id BIGINT,
+         |  pending_version_id BIGINT,
+         |  draft_definition TEXT,
+         |  source VARCHAR(32) NOT NULL,
+         |  user_modified BOOLEAN NOT NULL DEFAULT FALSE,
+         |  certified_by VARCHAR(255),
+         |  certified_at BIGINT,
+         |  updated_by VARCHAR(255) NOT NULL,
+         |  updated_at BIGINT NOT NULL,
+         |  UNIQUE KEY uq_org_name (org_id, name)
+         |) ENGINE=INNODB DEFAULT CHARSET=utf8mb4;
+         |""".stripMargin) >= 0
+  }
+
+  def createMetricVersionTable(tblMetricVersion: String): Boolean = {
+    client.executeUpdate(s"""
+         |create table $dbName.$tblMetricVersion(
+         |  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+         |  metric_id BIGINT NOT NULL,
+         |  definition TEXT NOT NULL,
+         |  created_by VARCHAR(255) NOT NULL,
+         |  created_at BIGINT NOT NULL,
+         |  KEY idx_metric_id (metric_id)
+         |) ENGINE=INNODB DEFAULT CHARSET=utf8mb4;
+         |""".stripMargin) >= 0
+  }
+
+  def createMetricTargetTable(tblMetricTarget: String): Boolean = {
+    client.executeUpdate(s"""
+         |create table $dbName.$tblMetricTarget(
+         |  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+         |  metric_id BIGINT NOT NULL,
+         |  grain VARCHAR(16) NOT NULL,
+         |  `value` DOUBLE NOT NULL,
+         |  valid_from VARCHAR(32),
+         |  valid_to VARCHAR(32),
+         |  KEY idx_metric_id (metric_id)
+         |) ENGINE=INNODB DEFAULT CHARSET=utf8mb4;
          |""".stripMargin) >= 0
   }
 

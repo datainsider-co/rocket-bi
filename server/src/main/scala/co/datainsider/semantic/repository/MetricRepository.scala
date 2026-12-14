@@ -1,0 +1,284 @@
+package co.datainsider.semantic.repository
+
+import co.datainsider.bi.client.JdbcClient
+import co.datainsider.bi.util.Serializer
+import co.datainsider.semantic.domain._
+import co.datainsider.share.domain.response.PageResult
+import com.twitter.util.Future
+
+import java.sql.ResultSet
+import scala.collection.mutable.ArrayBuffer
+
+trait MetricRepository {
+  def create(m: Metric): Future[Long]
+
+  def get(orgId: Long, id: Long): Future[Option[Metric]]
+
+  def getByName(orgId: Long, name: String): Future[Option[Metric]]
+
+  def list(orgId: Long, statuses: Set[String], keyword: Option[String], from: Int, size: Int): Future[PageResult[Metric]]
+
+  def update(m: Metric): Future[Boolean]
+
+  def delete(orgId: Long, id: Long): Future[Boolean]
+
+  def createVersion(v: MetricVersion): Future[Long]
+
+  def getVersion(id: Long): Future[Option[MetricVersion]]
+
+  def listVersions(metricId: Long): Future[Seq[MetricVersion]]
+
+  def replaceTargets(metricId: Long, targets: Seq[MetricTarget]): Future[Boolean]
+}
+
+class MySqlMetricRepository(
+    client: JdbcClient,
+    dbName: String,
+    tblMetric: String,
+    tblVersion: String,
+    tblTarget: String
+) extends MetricRepository {
+
+  override def create(m: Metric): Future[Long] =
+    Future {
+      val query =
+        s"""
+           |insert into $dbName.$tblMetric(
+           |  org_id, name, display_name, description, synonyms, format, direction, status,
+           |  published_version_id, pending_version_id, draft_definition, source, user_modified,
+           |  certified_by, certified_at, updated_by, updated_at
+           |)
+           |values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           |""".stripMargin
+
+      client.executeInsert(
+        query,
+        m.orgId,
+        m.name,
+        m.displayName,
+        m.description,
+        Serializer.toJson(m.synonyms),
+        orNull(m.format),
+        m.direction,
+        m.status,
+        orNull(m.publishedVersionId),
+        orNull(m.pendingVersionId),
+        orNull(m.draftDefinition.map(d => Serializer.toJson(d))),
+        m.source,
+        m.userModified,
+        orNull(m.certifiedBy),
+        orNull(m.certifiedAt),
+        m.updatedBy,
+        m.updatedAt
+      )
+    }
+
+  override def get(orgId: Long, id: Long): Future[Option[Metric]] =
+    Future {
+      val metrics = client.executeQuery(s"select * from $dbName.$tblMetric where org_id = ? and id = ?", orgId, id)(
+        toMetrics
+      )
+      withTargets(metrics).headOption
+    }
+
+  override def getByName(orgId: Long, name: String): Future[Option[Metric]] =
+    Future {
+      val metrics =
+        client.executeQuery(s"select * from $dbName.$tblMetric where org_id = ? and name = ?", orgId, name)(toMetrics)
+      withTargets(metrics).headOption
+    }
+
+  override def list(
+      orgId: Long,
+      statuses: Set[String],
+      keyword: Option[String],
+      from: Int,
+      size: Int
+  ): Future[PageResult[Metric]] =
+    Future {
+      val conditions = ArrayBuffer("org_id = ?")
+      val args = ArrayBuffer[Any](orgId)
+
+      if (statuses.nonEmpty) {
+        conditions += statuses.toSeq.map(_ => "?").mkString("status in (", ",", ")")
+        args ++= statuses.toSeq
+      }
+
+      keyword.map(_.trim).filter(_.nonEmpty).foreach { kw =>
+        val pattern = "%" + escapeLike(kw) + "%"
+        conditions += "(name like ? or display_name like ? or synonyms like ?)"
+        args ++= Seq(pattern, pattern, pattern)
+      }
+
+      val where = conditions.mkString(" where ", " and ", "")
+      val total = client.executeQuery(s"select count(*) from $dbName.$tblMetric$where", args: _*)(rs => {
+        rs.next()
+        rs.getLong(1)
+      })
+      val metrics = client.executeQuery(
+        s"select * from $dbName.$tblMetric$where order by name, id limit ? offset ?",
+        (args ++ Seq(size, from)): _*
+      )(toMetrics)
+
+      PageResult(total, withTargets(metrics))
+    }
+
+  override def update(m: Metric): Future[Boolean] =
+    Future {
+      val query =
+        s"""
+           |update $dbName.$tblMetric
+           |set name = ?, display_name = ?, description = ?, synonyms = ?, format = ?, direction = ?, status = ?,
+           |  published_version_id = ?, pending_version_id = ?, draft_definition = ?, source = ?, user_modified = ?,
+           |  certified_by = ?, certified_at = ?, updated_by = ?, updated_at = ?
+           |where org_id = ? and id = ?
+           |""".stripMargin
+
+      client.executeUpdate(
+        query,
+        m.name,
+        m.displayName,
+        m.description,
+        Serializer.toJson(m.synonyms),
+        orNull(m.format),
+        m.direction,
+        m.status,
+        orNull(m.publishedVersionId),
+        orNull(m.pendingVersionId),
+        orNull(m.draftDefinition.map(d => Serializer.toJson(d))),
+        m.source,
+        m.userModified,
+        orNull(m.certifiedBy),
+        orNull(m.certifiedAt),
+        m.updatedBy,
+        m.updatedAt,
+        m.orgId,
+        m.id
+      ) > 0
+    }
+
+  override def delete(orgId: Long, id: Long): Future[Boolean] =
+    Future {
+      val exists = client.executeQuery(s"select id from $dbName.$tblMetric where org_id = ? and id = ?", orgId, id)(
+        _.next()
+      )
+      if (!exists) false
+      else {
+        client.executeTransaction(
+          Array(
+            s"delete from $dbName.$tblTarget where metric_id = ?",
+            s"delete from $dbName.$tblVersion where metric_id = ?",
+            s"delete from $dbName.$tblMetric where org_id = ? and id = ?"
+          ),
+          Array(Array[Any](id), Array[Any](id), Array[Any](orgId, id))
+        )
+      }
+    }
+
+  override def createVersion(v: MetricVersion): Future[Long] =
+    Future {
+      val query =
+        s"insert into $dbName.$tblVersion(metric_id, definition, created_by, created_at) values (?, ?, ?, ?)"
+      client.executeInsert(query, v.metricId, Serializer.toJson(v.definition), v.createdBy, v.createdAt)
+    }
+
+  override def getVersion(id: Long): Future[Option[MetricVersion]] =
+    Future {
+      client.executeQuery(s"select * from $dbName.$tblVersion where id = ?", id)(toVersions).headOption
+    }
+
+  override def listVersions(metricId: Long): Future[Seq[MetricVersion]] =
+    Future {
+      client.executeQuery(
+        s"select * from $dbName.$tblVersion where metric_id = ? order by created_at, id",
+        metricId
+      )(toVersions)
+    }
+
+  override def replaceTargets(metricId: Long, targets: Seq[MetricTarget]): Future[Boolean] =
+    Future {
+      val insert =
+        s"insert into $dbName.$tblTarget(metric_id, grain, `value`, valid_from, valid_to) values (?, ?, ?, ?, ?)"
+      val queries = Array(s"delete from $dbName.$tblTarget where metric_id = ?") ++ targets.map(_ => insert)
+      val values = Array(Array[Any](metricId)) ++
+        targets.map(t => Array[Any](metricId, t.grain, t.value, orNull(t.validFrom), orNull(t.validTo)))
+      client.executeTransaction(queries, values)
+    }
+
+  private def orNull[T](value: Option[T]): Any = value.getOrElse(null)
+
+  private def escapeLike(s: String): String =
+    s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+  private def withTargets(metrics: Seq[Metric]): Seq[Metric] = {
+    if (metrics.isEmpty) metrics
+    else {
+      val ids = metrics.map(_.id)
+      val query =
+        s"select * from $dbName.$tblTarget where metric_id in ${ids.map(_ => "?").mkString("(", ",", ")")} order by id"
+      val byMetric: Map[Long, Seq[MetricTarget]] =
+        client.executeQuery(query, ids: _*)(toTargets).groupBy(_._1).mapValues(_.map(_._2))
+      metrics.map(m => m.copy(targets = byMetric.getOrElse(m.id, Seq.empty)))
+    }
+  }
+
+  private def optLong(rs: ResultSet, column: String): Option[Long] = {
+    val value = rs.getLong(column)
+    if (rs.wasNull()) None else Some(value)
+  }
+
+  private def toMetrics(rs: ResultSet): Seq[Metric] = {
+    val metrics = ArrayBuffer.empty[Metric]
+    while (rs.next()) {
+      metrics += Metric(
+        id = rs.getLong("id"),
+        orgId = rs.getLong("org_id"),
+        name = rs.getString("name"),
+        displayName = rs.getString("display_name"),
+        description = rs.getString("description"),
+        synonyms = Serializer.fromJson[Seq[String]](rs.getString("synonyms")),
+        format = Option(rs.getString("format")),
+        direction = rs.getString("direction"),
+        status = rs.getString("status"),
+        publishedVersionId = optLong(rs, "published_version_id"),
+        pendingVersionId = optLong(rs, "pending_version_id"),
+        draftDefinition = Option(rs.getString("draft_definition")).map(Serializer.fromJson[MetricDefinition](_)),
+        targets = Seq.empty,
+        source = rs.getString("source"),
+        userModified = rs.getBoolean("user_modified"),
+        certifiedBy = Option(rs.getString("certified_by")),
+        certifiedAt = optLong(rs, "certified_at"),
+        updatedBy = rs.getString("updated_by"),
+        updatedAt = rs.getLong("updated_at")
+      )
+    }
+    metrics
+  }
+
+  private def toVersions(rs: ResultSet): Seq[MetricVersion] = {
+    val versions = ArrayBuffer.empty[MetricVersion]
+    while (rs.next()) {
+      versions += MetricVersion(
+        id = rs.getLong("id"),
+        metricId = rs.getLong("metric_id"),
+        definition = Serializer.fromJson[MetricDefinition](rs.getString("definition")),
+        createdBy = rs.getString("created_by"),
+        createdAt = rs.getLong("created_at")
+      )
+    }
+    versions
+  }
+
+  private def toTargets(rs: ResultSet): Seq[(Long, MetricTarget)] = {
+    val targets = ArrayBuffer.empty[(Long, MetricTarget)]
+    while (rs.next()) {
+      targets += rs.getLong("metric_id") -> MetricTarget(
+        grain = rs.getString("grain"),
+        value = rs.getDouble("value"),
+        validFrom = Option(rs.getString("valid_from")),
+        validTo = Option(rs.getString("valid_to"))
+      )
+    }
+    targets
+  }
+}

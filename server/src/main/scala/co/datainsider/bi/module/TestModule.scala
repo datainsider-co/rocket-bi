@@ -9,6 +9,7 @@ import co.datainsider.bi.service._
 import co.datainsider.bi.util.Implicits.FutureEnhance
 import co.datainsider.bi.util.{Using, ZConfig}
 import co.datainsider.caas.user_profile.client.{MockOrgAuthorizationClientService, MockProfileClientServiceImpl}
+import co.datainsider.semantic.repository.{MetricRepository, MySqlMetricRepository}
 import co.datainsider.share.service.{MockPermissionAssigner, MockShareService, PermissionAssigner}
 import com.google.inject.name.Named
 import com.google.inject.{Inject, Provides, Singleton}
@@ -135,6 +136,18 @@ object TestModule extends TwitterModule {
   @Provides
   def provideRelationshipService(relationshipRepository: RelationshipRepository): RelationshipService = {
     new RelationshipServiceImpl(relationshipRepository)
+  }
+
+  @Singleton
+  @Provides
+  def provideMetricRepository(@Named("mysql") client: JdbcClient): MetricRepository = {
+    new MySqlMetricRepository(
+      client,
+      dbTestName,
+      ZConfig.getString("database_schema.table.metric.name"),
+      ZConfig.getString("database_schema.table.metric_version.name"),
+      ZConfig.getString("database_schema.table.metric_target.name")
+    )
   }
 
   @Singleton
