@@ -2,7 +2,8 @@ package co.datainsider.semantic.module
 
 import co.datainsider.bi.client.JdbcClient
 import co.datainsider.bi.repository.DashboardRepository
-import co.datainsider.bi.service.{QueryService, RelationshipService}
+import co.datainsider.bi.service.{QueryExecutor, QueryService, RelationshipService}
+import co.datainsider.semantic.scan.{CardinalityInferrer, CardinalityInfererImpl}
 import co.datainsider.bi.util.ZConfig
 import co.datainsider.schema.client.SchemaClientService
 import co.datainsider.semantic.compiler.{MetricExpander, MetricExpanderImpl}
@@ -90,5 +91,14 @@ object SemanticModule extends TwitterModule {
       schemaClientService: SchemaClientService
   ): SemanticCatalogService = {
     new SemanticCatalogServiceImpl(metricService, relationshipService, schemaClientService)
+  }
+
+  @Singleton
+  @Provides
+  def provideCardinalityInferrer(
+      relationshipService: RelationshipService,
+      queryExecutor: QueryExecutor
+  ): CardinalityInferrer = {
+    new CardinalityInfererImpl(relationshipService, queryExecutor)
   }
 }

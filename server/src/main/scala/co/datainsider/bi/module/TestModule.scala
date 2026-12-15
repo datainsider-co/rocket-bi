@@ -11,6 +11,7 @@ import co.datainsider.bi.util.{Using, ZConfig}
 import co.datainsider.caas.user_profile.client.{MockOrgAuthorizationClientService, MockProfileClientServiceImpl}
 import co.datainsider.schema.client.SchemaClientService
 import co.datainsider.semantic.compiler.{MetricExpander, MetricExpanderImpl}
+import co.datainsider.semantic.scan.{CardinalityInferrer, CardinalityInfererImpl}
 import co.datainsider.semantic.repository.{MetricRepository, MySqlMetricRepository}
 import co.datainsider.semantic.service.{
   MetricHealthChecker,
@@ -205,6 +206,15 @@ object TestModule extends TwitterModule {
       relationshipService: RelationshipService
   ): SemanticQueryService = {
     new SemanticQueryServiceImpl(queryService, metricService, metricExpander, relationshipService)
+  }
+
+  @Singleton
+  @Provides
+  def provideCardinalityInferrer(
+      relationshipService: RelationshipService,
+      queryExecutor: QueryExecutor
+  ): CardinalityInferrer = {
+    new CardinalityInfererImpl(relationshipService, queryExecutor)
   }
 
   @Singleton
