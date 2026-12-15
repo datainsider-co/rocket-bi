@@ -179,6 +179,15 @@ class WidgetMetricHarvesterTest extends FunSuite {
     assert(MetricNames.suggest(long).length == 63)
   }
 
+  test("MetricNames.suggest strips Vietnamese diacritics like measure names do") {
+    val d = SimpleDefinition("sales", "bảng_doanh_thu", ColumnRef("số_đơn"), "SUM", Nil, None)
+    val name = MetricNames.suggest(d)
+    assert(name.contains("bang_doanh_thu"))
+    assert(name == "sum_bang_doanh_thu_so_don")
+    assert(MetricNames.normalize("Đơn Hàng") == Some("don_hang"))
+    assert(MetricNames.normalize("___").isEmpty)
+  }
+
   private val discount = ordersField("discount")
   private val sumDiscount = TableColumn("Discount", Sum(discount))
   private def harvestOne(widget: Widget) = WidgetMetricHarvester.harvest(Seq(dashboard(1, widget)), tables)

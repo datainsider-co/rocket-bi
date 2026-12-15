@@ -7,6 +7,8 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.node.{JsonNodeFactory, ObjectNode}
 
 import java.nio.charset.StandardCharsets
+import java.text.Normalizer
+import java.util.Locale
 import java.security.MessageDigest
 import scala.collection.JavaConverters._
 
@@ -105,12 +107,30 @@ object ScanKey {
 object MetricNames {
   private val MaxLength = 63
 
-  /** `<aggregation>_<table>_<measure columns>`, made to match `^[a-z][a-z0-9_]{0,62}$`. */
+  /** `<aggregation>_<table>_<measure columns>`, normalized like any other metric name (see `normalize`). */
   def suggest(d: SimpleDefinition): String = {
-    val parts = Seq(d.aggregation, d.tblName) ++ columns(d.measure).map(_.toLowerCase).distinct
-    val raw = parts.mkString("_").toLowerCase.replaceAll("[^a-z0-9_]", "_")
-    val name = if (raw.headOption.exists(c => c >= 'a' && c <= 'z')) raw else s"m_$raw"
-    name.take(MaxLength)
+    val parts = Seq(d.aggregation, d.tblName) ++ columns(d.measure).map(_.toLowerCase(Locale.ROOT)).distinct
+    normalize(parts.mkString("_")).getOrElse("m")
+  }
+
+  /**
+    * Makes a metric name matching `^[a-z][a-z0-9_]{0,62}$`: Vietnamese diacritics are stripped (NFD, combining marks
+    * dropped, đ/Đ to d), then lower-case `[a-z0-9_]` with no repeated or edge underscores, starting with a letter
+    * (else prefixed `m_`), at most 63 characters. None when nothing is left.
+    */
+  def normalize(raw: String): Option[String] = {
+    val ascii = Normalizer
+      .normalize(raw, Normalizer.Form.NFD)
+      .replaceAll("\\p{M}", "")
+      .replace('đ', 'd')
+      .replace('Đ', 'D')
+      .toLowerCase(Locale.ROOT)
+    val cleaned = ascii.replaceAll("[^a-z0-9_]", "_").replaceAll("_+", "_").stripPrefix("_").stripSuffix("_")
+    if (cleaned.isEmpty) None
+    else {
+      val named = if (cleaned.head >= 'a' && cleaned.head <= 'z') cleaned else s"m_$cleaned"
+      Some(named.take(MaxLength))
+    }
   }
 
   private def columns(e: MeasureExpr): Seq[String] =

@@ -1,9 +1,6 @@
 package co.datainsider.semantic.scan
 
 import co.datainsider.schema.domain.TableSchema
-import java.text.Normalizer
-import java.util.Locale
-
 import co.datainsider.semantic.domain._
 
 /** A ratio measure such as `sum(a) / count(b)`: two component candidates and the ratio's own name. */
@@ -78,19 +75,6 @@ object MeasureMetricHarvester {
       case _         => None
     }
 
-  /** Lower-case `[a-z0-9_]`, no repeated or edge underscores, starts with a letter, at most 63 chars. */
-  private[scan] def normalizeName(raw: String): Option[String] = {
-    val ascii = Normalizer
-      .normalize(raw, Normalizer.Form.NFD)
-      .replaceAll("\\p{M}", "")
-      .replace('đ', 'd')
-      .replace('Đ', 'D')
-      .toLowerCase(Locale.ROOT)
-    val cleaned = ascii.replaceAll("[^a-z0-9_]", "_").replaceAll("_+", "_").stripPrefix("_").stripSuffix("_")
-    if (cleaned.isEmpty) None
-    else {
-      val named = if (cleaned.head >= 'a' && cleaned.head <= 'z') cleaned else s"m_$cleaned"
-      Some(named.take(MaxNameLength))
-    }
-  }
+  /** See `MetricNames.normalize`. */
+  private[scan] def normalizeName(raw: String): Option[String] = MetricNames.normalize(raw)
 }
