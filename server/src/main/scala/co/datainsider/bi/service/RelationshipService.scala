@@ -3,6 +3,7 @@ package co.datainsider.bi.service
 import co.datainsider.bi.domain.{Relationship, RelationshipInfo}
 import co.datainsider.bi.domain.query.QueryView
 import co.datainsider.bi.repository.RelationshipRepository
+import co.datainsider.semantic.service.CardinalityMerger
 import com.google.inject.Inject
 import com.twitter.util.Future
 
@@ -35,7 +36,9 @@ class RelationshipServiceImpl @Inject() (relationshipRepository: RelationshipRep
   }
 
   override def createOrUpdateGlobal(orgId: Long, relationshipInfo: RelationshipInfo): Future[Boolean] = {
-    relationshipRepository.createOrUpdate(getOrgKey(orgId), relationshipInfo)
+    getGlobal(orgId).flatMap { stored =>
+      relationshipRepository.createOrUpdate(getOrgKey(orgId), CardinalityMerger.keepStored(stored, relationshipInfo))
+    }
   }
 
   override def deleteGlobal(orgId: Long): Future[Boolean] = {

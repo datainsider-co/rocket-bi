@@ -41,7 +41,8 @@ object RefreshSchemaModule extends TwitterModule {
       refreshSchemaWorker: RefreshSchemaWorker,
       orgClientService: OrgClientService,
       historyRepository: RefreshSchemaHistoryRepository,
-      client: SSDB
+      client: SSDB,
+      listener: SchemaRefreshListener
   ): RefreshSchemaService = {
     val dbName = "refresh_schema_status_database"
     val db: ExpiredKVS[Long, Boolean] = SsdbExpiredKVS[Long, Boolean](
@@ -56,7 +57,8 @@ object RefreshSchemaModule extends TwitterModule {
       historyRepository = historyRepository,
       refreshStatusService = new ExpiredStatusService(db),
       batchSize = 100,
-      refreshIntervalMs = ZConfig.getInt("db.clickhouse.refresh_schema_interval_ms", 1800000) // 30 minutes
+      refreshIntervalMs = ZConfig.getInt("db.clickhouse.refresh_schema_interval_ms", 1800000), // 30 minutes
+      listener = listener
     )
   }
 

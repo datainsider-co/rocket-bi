@@ -9,10 +9,30 @@ import co.datainsider.bi.service._
 import co.datainsider.bi.util.Implicits.FutureEnhance
 import co.datainsider.bi.util.{Using, ZConfig}
 import co.datainsider.caas.user_profile.client.{MockOrgAuthorizationClientService, MockProfileClientServiceImpl}
+import co.datainsider.schema.client.SchemaClientService
+import co.datainsider.schema.domain.TableSchema
+import co.datainsider.semantic.compiler.{MetricExpander, MetricExpanderImpl}
+import co.datainsider.semantic.scan.{CardinalityInferrer, CardinalityInfererImpl, MetricScanService, MetricScanServiceImpl}
+import co.datainsider.semantic.repository.{ColumnSemanticRepository, MetricRepository, MySqlColumnSemanticRepository, MySqlMetricRepository}
+import co.datainsider.semantic.service.{
+  ColumnSemanticService,
+  ColumnSemanticServiceImpl,
+  MetricHealthChecker,
+  MetricService,
+  MetricServiceImpl,
+  MetricUsageFinder,
+  MetricUsageFinderImpl,
+  SchemaClientLookup,
+  SchemaLookup,
+  SemanticQueryService,
+  SemanticQueryServiceImpl
+}
 import co.datainsider.share.service.{MockPermissionAssigner, MockShareService, PermissionAssigner}
 import com.google.inject.name.Named
 import com.google.inject.{Inject, Provides, Singleton}
 import com.twitter.inject.TwitterModule
+import com.twitter.util.Future
+import co.datainsider.semantic.domain.MetricDefinition
 import education.x.commons.SsdbKVS
 import org.nutz.ssdb4j.spi.SSDB
 import org.quartz.impl.StdSchedulerFactory
@@ -135,6 +155,126 @@ object TestModule extends TwitterModule {
   @Provides
   def provideRelationshipService(relationshipRepository: RelationshipRepository): RelationshipService = {
     new RelationshipServiceImpl(relationshipRepository)
+  }
+
+  @Singleton
+  @Provides
+  def provideMetricRepository(@Named("mysql") client: JdbcClient): MetricRepository = {
+    new MySqlMetricRepository(
+      client,
+      dbTestName,
+      ZConfig.getString("database_schema.table.metric.name"),
+      ZConfig.getString("database_schema.table.metric_version.name"),
+      ZConfig.getString("database_schema.table.metric_target.name"),
+      ZConfig.getString("database_schema.table.metric_scan_dismissed.name")
+    )
+  }
+
+  @Singleton
+  @Provides
+  def provideColumnSemanticRepository(@Named("mysql") client: JdbcClient): ColumnSemanticRepository = {
+    new MySqlColumnSemanticRepository(
+      client,
+      dbTestName,
+      ZConfig.getString("database_schema.table.column_semantic.name")
+    )
+  }
+
+  @Singleton
+  @Provides
+  def provideColumnSemanticService(
+      repository: ColumnSemanticRepository,
+      schemaClientService: SchemaClientService
+  ): ColumnSemanticService = {
+    // MockSchemaClientService.getTable answers with one fixed table whatever db and table it is asked for, and the
+    // test ClickHouse tables are not in its database list, so the real SchemaClientLookup would reject them. This
+    // lookup follows getTable instead, which is also what the catalog reads columns from. Validation against a
+    // real schema is covered by ColumnSemanticServiceTest with an InMemorySchemaLookup.
+    val lookup = new SchemaLookup {
+      override def getTable(orgId: Long, db: String, tbl: String): Future[Option[TableSchema]] =
+        schemaClientService.getTable(orgId, db, tbl).map(Option(_))
+      override def listTables(orgId: Long): Future[Seq[TableSchema]] = Future.value(Seq.empty)
+    }
+    new ColumnSemanticServiceImpl(repository, lookup)
+  }
+
+  @Singleton
+  @Provides
+  def provideMetricUsageFinder(dashboardRepository: DashboardRepository): MetricUsageFinder = {
+    new MetricUsageFinderImpl(dashboardRepository)
+  }
+
+  @Singleton
+  @Provides
+  def provideMetricHealthChecker(): MetricHealthChecker = {
+    // MockSchemaClientService serves a fixed schema that knows none of the tables the semantic tests create in
+    // ClickHouse, so a real checker (even over SchemaClientLookup) would mark every test metric broken. Health
+    // logic is covered by MetricHealthCheckerTest with an InMemorySchemaLookup.
+    new MetricHealthChecker {
+      override def check(orgId: Long, definition: MetricDefinition): Future[Option[String]] = Future.value(None)
+    }
+  }
+
+  @Singleton
+  @Provides
+  def provideMetricService(
+      repository: MetricRepository,
+      usageFinder: MetricUsageFinder,
+      healthChecker: MetricHealthChecker
+  ): MetricService = {
+    new MetricServiceImpl(repository, usageFinder, healthChecker)
+  }
+
+  @Singleton
+  @Provides
+  def provideMetricExpander(metricService: MetricService, schemaClientService: SchemaClientService): MetricExpander = {
+    new MetricExpanderImpl(metricService, schemaClientService)
+  }
+
+  @Singleton
+  @Provides
+  def provideSemanticQueryService(
+      queryService: QueryService,
+      metricService: MetricService,
+      metricExpander: MetricExpander,
+      relationshipService: RelationshipService
+  ): SemanticQueryService = {
+    new SemanticQueryServiceImpl(queryService, metricService, metricExpander, relationshipService)
+  }
+
+  @Singleton
+  @Provides
+  def provideCardinalityInferrer(
+      relationshipService: RelationshipService,
+      queryExecutor: QueryExecutor
+  ): CardinalityInferrer = {
+    new CardinalityInfererImpl(relationshipService, queryExecutor)
+  }
+
+  @Singleton
+  @Provides
+  def provideSchemaLookup(schemaClientService: SchemaClientService): SchemaLookup = {
+    new SchemaClientLookup(schemaClientService)
+  }
+
+  @Singleton
+  @Provides
+  def provideMetricScanService(
+      repository: MetricRepository,
+      schemaLookup: SchemaLookup,
+      dashboardRepository: DashboardRepository,
+      directoryRepository: DirectoryRepository,
+      metricService: MetricService,
+      cardinalityInferrer: CardinalityInferrer
+  ): MetricScanService = {
+    new MetricScanServiceImpl(
+      repository,
+      schemaLookup,
+      dashboardRepository,
+      directoryRepository,
+      metricService,
+      cardinalityInferrer
+    )
   }
 
   @Singleton

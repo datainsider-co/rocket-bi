@@ -32,7 +32,8 @@ import com.fasterxml.jackson.module.scala.JsonScalaEnumeration
     new Type(value = classOf[SelectNull], name = "select_null"),
     new Type(value = classOf[SelectExpr], name = "select_expr"),
     new Type(value = classOf[SelectExpression], name = "select_expression"),
-    new Type(value = classOf[DynamicFunction], name = "dynamic_function")
+    new Type(value = classOf[DynamicFunction], name = "dynamic_function"),
+    new Type(value = classOf[MetricFunction], name = "metric")
   )
 )
 abstract class Function {
@@ -47,7 +48,7 @@ abstract class Function {
   def isAggregateFunc: Boolean = {
     this match {
       case _: Min | _: Max | _: Sum | _: Count | _: CountDistinct | _: Avg | _: First | _: Last | _: CountAll |
-          _: SelectExpr | _: SelectExpression =>
+          _: SelectExpr | _: SelectExpression | _: MetricFunction =>
         true
       case dynamicFunc: DynamicFunction => dynamicFunc.getFinalFunction.isAggregateFunc
       case _                            => false
@@ -139,6 +140,9 @@ case class Last(field: Field, scalarFunction: Option[ScalarFunction] = None, ali
     this.copy(aliasName = aliasName)
   }
 }
+
+/** Reference to a semantic-layer metric; expanded into an aggregate expression before the query is built. */
+case class MetricFunction(metricId: Long, metricName: String, aliasName: Option[String] = None) extends Function
 
 case class SelectExpression(
     field: ExpressionField,

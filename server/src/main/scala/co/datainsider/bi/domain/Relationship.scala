@@ -8,7 +8,9 @@ import scala.collection.mutable.ArrayBuffer
 case class Relationship(
     firstView: QueryView,
     secondView: QueryView,
-    fieldPairs: Seq[FieldPair]
+    fieldPairs: Seq[FieldPair],
+    // many_to_one | one_to_many | one_to_one | many_to_many, read from firstView to secondView
+    cardinality: Option[String] = None
 )
 
 case class FieldPair(firstField: Field, secondField: Field)

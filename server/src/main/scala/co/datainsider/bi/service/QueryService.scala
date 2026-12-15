@@ -15,6 +15,7 @@ import co.datainsider.bi.util._
 import co.datainsider.bi.util.profiler.Profiler
 import co.datainsider.caas.user_profile.domain.user.UserProfile
 import co.datainsider.schema.client.SchemaClientService
+import co.datainsider.semantic.compiler.MetricExpander
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.node.{ArrayNode, ObjectNode}
 import com.google.inject.Inject
@@ -38,6 +39,13 @@ trait QueryService {
 
   def exportToFile(request: ChartRequest, fileType: FileType): Future[String]
 
+  /**
+    * Internal to the semantic layer, not exposed over HTTP: runs a table setting joined only through the given
+    * relationships (the request's dashboardId is ignored) and returns raw values; numbers are not rounded.
+    */
+  def queryUnformatted(request: ChartRequest, relationships: RelationshipInfo): Future[DataTable] =
+    Future.exception(new UnsupportedOperationException(s"${getClass.getSimpleName} does not support queryUnformatted"))
+
 }
 
 class QueryServiceImpl @Inject() (
@@ -45,7 +53,8 @@ class QueryServiceImpl @Inject() (
     geolocationService: GeolocationService,
     relationshipService: RelationshipService,
     rlsPolicyService: RlsPolicyService,
-    schemaClientService: SchemaClientService
+    schemaClientService: SchemaClientService,
+    metricExpander: MetricExpander
 ) extends QueryService
     with Logging {
 
@@ -67,22 +76,52 @@ class QueryServiceImpl @Inject() (
 
   override def query(request: ChartRequest): Future[ChartResponse] =
     Profiler(s"[Builder] ${this.getClass.getSimpleName}::ChartRequest") {
-      buildQueryAndExecute(request, None)
+      expandMetrics(request).flatMap(buildQueryAndExecute(_, None))
     }
 
   override def query(request: QueryViewAsRequest): Future[ChartResponse] =
     Profiler(s"[Builder] ${this.getClass.getSimpleName}::queryViewAs") {
       require(request.userProfile.isDefined, "a target is required for querying as View As")
-      buildQueryAndExecute(request.queryRequest, request.userProfile)
+      expandMetrics(request.queryRequest).flatMap(buildQueryAndExecute(_, request.userProfile))
     }
 
   override def exportToFile(request: ChartRequest, fileType: FileType): Future[String] =
     Profiler(s"[Builder] ${this.getClass.getSimpleName}::exportToFile") {
       for {
-        prepareResp <- prepareQuery(request, None, None)
+        expandedRequest <- expandMetrics(request)
+        prepareResp <- prepareQuery(expandedRequest, None, None)
         csvFilePath <- queryExecutor.exportToFile(request.getOrganizationId(), prepareResp.finalQuery, fileType)
       } yield csvFilePath
     }
+
+  override def queryUnformatted(request: ChartRequest, relationships: RelationshipInfo): Future[DataTable] =
+    Profiler(s"[Builder] ${this.getClass.getSimpleName}::queryUnformatted") {
+      for {
+        expandedRequest <- expandMetrics(request)
+        prepareResp <- prepareQuery(expandedRequest, processLimit(expandedRequest), None, Some(relationships))
+        table <- queryExecutor.executeQuery(
+          expandedRequest.getOrganizationId(),
+          prepareResp.finalQuery,
+          expandedRequest.querySetting.toTableColumns,
+          formatValues = false
+        )
+      } yield {
+        // Only numbers stay raw: date-times are rendered as the formatted path renders them.
+        val records = table.records.map(_.map {
+          case v: java.time.LocalDateTime => DateTimeFormatter.format(v)
+          case v                          => v
+        })
+        table.copy(records = records)
+      }
+    }
+
+  /** Replaces metric references by their SQL expressions; every chart path must call this before toQuery. */
+  private def expandMetrics(request: ChartRequest): Future[ChartRequest] = {
+    for {
+      orgId <- Future(request.getOrganizationId())
+      setting <- metricExpander.expand(orgId, request.querySetting)
+    } yield if (setting eq request.querySetting) request else request.copy(querySetting = setting)
+  }
 
   private def buildQueryAndExecute(request: ChartRequest, viewAsProfile: Option[UserProfile]): Future[ChartResponse] = {
     val limit: Option[Limit] = processLimit(request)
@@ -1798,10 +1837,12 @@ class QueryServiceImpl @Inject() (
     }
   }
 
+  /** @param relationships when given, the query joins only through these, ignoring the request's dashboard */
   private def prepareQuery(
       request: ChartRequest,
       limit: Option[Limit],
-      viewAsProfile: Option[UserProfile]
+      viewAsProfile: Option[UserProfile],
+      relationships: Option[RelationshipInfo] = None
   ): Future[PrepareQueryResponse] = {
     val orgId: Option[Long] = Try(request.currentOrganizationId.get).toOption
     val userProfile: Option[UserProfile] = if (viewAsProfile.isDefined) {
@@ -1810,7 +1851,7 @@ class QueryServiceImpl @Inject() (
     val baseQuery: Query = request.querySetting.toQuery
 
     for {
-      relationshipInfo <- fetchRelationships(orgId, request.dashboardId)
+      relationshipInfo <- relationships.map(Future.value).getOrElse(fetchRelationships(orgId, request.dashboardId))
       rlsPolicies <- fetchRlsPolicies(orgId, userProfile)
       tableExpressions <- fetchTablesExpression(baseQuery.allQueryViews)
       finalQuery = enhanceQuery(

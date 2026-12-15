@@ -72,6 +72,9 @@ object ResourceType extends Enumeration {
   // Marketing Resources
   val Customer: ResourceType = Value("Customer")
   val Product: ResourceType = Value("Product")
+
+  // Semantic layer resources
+  val Metric: ResourceType = Value("Metric")
 }
 
 class ResourceTypeRef extends TypeReference[ResourceType.type]
