@@ -263,10 +263,18 @@ object TestModule extends TwitterModule {
       repository: MetricRepository,
       schemaLookup: SchemaLookup,
       dashboardRepository: DashboardRepository,
+      directoryRepository: DirectoryRepository,
       metricService: MetricService,
       cardinalityInferrer: CardinalityInferrer
   ): MetricScanService = {
-    new MetricScanServiceImpl(repository, schemaLookup, dashboardRepository, metricService, cardinalityInferrer)
+    new MetricScanServiceImpl(
+      repository,
+      schemaLookup,
+      dashboardRepository,
+      directoryRepository,
+      metricService,
+      cardinalityInferrer
+    )
   }
 
   @Singleton

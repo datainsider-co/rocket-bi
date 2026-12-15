@@ -2,7 +2,7 @@ package co.datainsider.semantic.scan
 
 import co.datainsider.bi.domain.Dashboard
 import co.datainsider.bi.domain.chart.Widget
-import co.datainsider.bi.repository.DashboardRepository
+import co.datainsider.bi.repository.{DashboardRepository, DirectoryRepository}
 import co.datainsider.common.client.exception.BadRequestError
 import co.datainsider.semantic.domain._
 import co.datainsider.semantic.repository.MetricRepository
@@ -37,6 +37,7 @@ class MetricScanServiceImpl(
     repository: MetricRepository,
     schemaLookup: SchemaLookup,
     dashboardRepository: DashboardRepository,
+    directoryRepository: DirectoryRepository,
     metricService: MetricService,
     cardinalityInferrer: CardinalityInferrer,
     pageSize: Int = 100
@@ -114,11 +115,26 @@ class MetricScanServiceImpl(
     } yield ScanReport(run.created, evidenceUpdated, health._1, health._2, cardinalities, skippedWidgets)
   }
 
+  /**
+    * Dashboards that still have a live directory. Moving a dashboard to the trash deletes its directory row (it goes
+    * to `deleted_directory`) but keeps the dashboard row, so a trashed dashboard has no live directory.
+    */
   private def listDashboards(orgId: Long, from: Int = 0, found: Seq[Dashboard] = Seq.empty): Future[Seq[Dashboard]] = {
     dashboardRepository.list(orgId, from, pageSize).flatMap { page =>
-      val all = found ++ page
-      if (page.size < pageSize) Future.value(all) else listDashboards(orgId, from + pageSize, all)
+      liveOnly(orgId, page).flatMap { live =>
+        val all = found ++ live
+        if (page.size < pageSize) Future.value(all) else listDashboards(orgId, from + pageSize, all)
+      }
     }
+  }
+
+  private def liveOnly(orgId: Long, dashboards: Seq[Dashboard]): Future[Seq[Dashboard]] = {
+    if (dashboards.isEmpty) Future.value(dashboards)
+    else
+      directoryRepository.listByDashboardIds(orgId, dashboards.map(_.id).distinct.toArray).map { directories =>
+        val live = directories.flatMap(_.dashboardId).toSet
+        dashboards.filter(d => live.contains(d.id))
+      }
   }
 
   /** Dashboards by id, widgets by id: the harvest (and so naming) does not depend on storage order. */

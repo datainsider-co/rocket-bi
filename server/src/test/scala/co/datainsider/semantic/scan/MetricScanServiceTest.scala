@@ -3,7 +3,7 @@ package co.datainsider.semantic.scan
 import co.datainsider.bi.domain.Dashboard
 import co.datainsider.bi.domain.chart._
 import co.datainsider.bi.domain.query._
-import co.datainsider.bi.repository.DashboardRepository
+import co.datainsider.bi.repository.{DashboardRepository, DirectoryRepository}
 import co.datainsider.common.client.exception.BadRequestError
 import co.datainsider.semantic.controller.request.UpdateMetricRequest
 import co.datainsider.schema.domain.TableSchema
@@ -88,6 +88,35 @@ class MetricScanServiceTest extends FunSuite {
     override def deleteByOrgId(orgId: Long): Future[Boolean] = ???
   }
 
+  /** Every dashboard has a live directory, except the ids in `trashed`. */
+  private class FakeDirectoryRepository(var trashed: Set[Long] = Set.empty) extends DirectoryRepository {
+    import co.datainsider.bi.domain.Directory
+    import co.datainsider.bi.domain.request.{CreateDirectoryRequest, ListDirectoriesRequest}
+    override def listByDashboardIds(orgId: Long, dashboardIds: Array[Long]): Future[Array[Directory]] =
+      Future.value(dashboardIds.filterNot(trashed.contains).map { id =>
+        Directory(orgId, id + 10000, s"dir $id", "admin", "admin", 0L, -1L, dashboardId = Some(id))
+      })
+    override def get(orgId: Long, id: Long): Future[Option[Directory]] = ???
+    override def create(orgId: Long, r: CreateDirectoryRequest, ownerId: String, creatorId: String): Future[Long] = ???
+    override def list(orgId: Long, request: ListDirectoriesRequest): Future[Array[Directory]] = ???
+    override def list(orgId: Long, directoryIds: Array[Long]): Future[Array[Directory]] = ???
+    override def count(orgId: Long, request: ListDirectoriesRequest): Future[Long] = ???
+    override def rename(orgId: Long, id: Long, toName: String): Future[Boolean] = ???
+    override def move(orgId: Long, id: Long, toParentId: Long): Future[Boolean] = ???
+    override def delete(orgId: Long, id: Long): Future[Boolean] = ???
+    override def multiDelete(orgId: Long, ids: Array[Long]): Future[Boolean] = ???
+    override def deleteByOwnerId(orgId: Long, username: String): Future[Boolean] = ???
+    override def remove(orgId: Long, id: Long): Future[Boolean] = ???
+    override def restore(orgId: Long, directory: Directory): Future[Boolean] = ???
+    override def multiRestore(orgId: Long, directories: Seq[Directory]): Future[Boolean] = ???
+    override def refreshUpdatedDate(ids: Array[Long]): Future[Boolean] = ???
+    override def update(orgId: Long, directory: Directory): Future[Boolean] = ???
+    override def updateOwnerId(orgId: Long, fromUsername: String, toUsername: String): Future[Boolean] = ???
+    override def updateCreatorId(orgId: Long, fromUsername: String, toUsername: String): Future[Boolean] = ???
+    override def listSubDirectories(orgId: Long, parentId: Long): Future[Array[Directory]] = ???
+    override def deleteByOrgId(organizationId: Long): Future[Boolean] = ???
+  }
+
   private object NoUsages extends MetricUsageFinder {
     override def find(orgId: Long, metricId: Long): Future[Seq[MetricUsage]] = Future.value(Seq.empty)
   }
@@ -100,6 +129,7 @@ class MetricScanServiceTest extends FunSuite {
       repo: InMemoryMetricRepository,
       lookup: InMemorySchemaLookup,
       dashboards: FakeDashboardRepository,
+      directories: FakeDirectoryRepository,
       service: MetricScanService,
       metricService: MetricService
   ) {
@@ -115,9 +145,11 @@ class MetricScanServiceTest extends FunSuite {
   ): Fixture = {
     val lookup = new InMemorySchemaLookup(tables)
     val dashboardRepo = new FakeDashboardRepository(dashboards)
+    val directories = new FakeDirectoryRepository
     val metricService = new MetricServiceImpl(repo, NoUsages, new MetricHealthCheckerImpl(repo, lookup))
-    val service = new MetricScanServiceImpl(repo, lookup, dashboardRepo, metricService, NoCardinality, pageSize = 1)
-    Fixture(repo, lookup, dashboardRepo, service, metricService)
+    val service =
+      new MetricScanServiceImpl(repo, lookup, dashboardRepo, directories, metricService, NoCardinality, pageSize = 1)
+    Fixture(repo, lookup, dashboardRepo, directories, service, metricService)
   }
 
   private def manual(name: String, d: MetricDefinition, description: String = "x", userModified: Boolean = true) =
@@ -294,6 +326,7 @@ class MetricScanServiceTest extends FunSuite {
         override def listTables(orgId: Long): Future[Seq[TableSchema]] = Future.exception(new RuntimeException("down"))
       },
       new FakeDashboardRepository(allDashboards),
+      new FakeDirectoryRepository,
       new MetricServiceImpl(repo, NoUsages, AlwaysHealthy),
       NoCardinality
     )
@@ -410,7 +443,14 @@ class MetricScanServiceTest extends FunSuite {
     val lookup = new SchemaClientLookup(client)
     val repo = new InMemoryMetricRepository
     val metricService = new MetricServiceImpl(repo, NoUsages, new MetricHealthCheckerImpl(repo, lookup))
-    val service = new MetricScanServiceImpl(repo, lookup, new FakeDashboardRepository(allDashboards), metricService, NoCardinality)
+    val service = new MetricScanServiceImpl(
+      repo,
+      lookup,
+      new FakeDashboardRepository(allDashboards),
+      new FakeDirectoryRepository,
+      metricService,
+      NoCardinality
+    )
     assert(Await.result(service.scan(org, user)).created == 5)
     assert(client.databaseCalls.get == 1)
     assert(client.schemaCalls("sales") == 1 && client.schemaCalls("crm") == 1)
@@ -419,5 +459,19 @@ class MetricScanServiceTest extends FunSuite {
     Await.result(service.scan(org, user))
     assert(client.databaseCalls.get == 2)
     assert(client.schemaCalls("sales") == 2 && client.schemaCalls("crm") == 2)
+  }
+
+  test("widgets of a dashboard in the trash are not harvested") {
+    val f = fixture()
+    f.directories.trashed = Set(200L)
+    val report = f.scan()
+    // only dashboard 100 is live: widget 1 (plain) and widget 2 (filtered)
+    assert(report.skippedWidgets == 0)
+    val widgetEvidence = f.metrics.flatMap(_.evidence)
+    assert(widgetEvidence.flatMap(_.dashboardIds).toSet == Set(100L))
+    assert(widgetEvidence.flatMap(_.widgetIds).toSet == Set(1L, 2L))
+    val plain = f.metrics.find(_.draftDefinition.exists(d => CandidateKey.of(d) == CandidateKey.of(sumAmount))).get
+    assert(plain.evidence.exists(e => e.widgetIds == Seq(1L) && e.widgetCount == 1 && e.dashboardIds == Seq(100L)))
+    assert(f.byName("revenue_net").source == MetricSources.ScanMeasure)
   }
 }

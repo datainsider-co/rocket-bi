@@ -1,7 +1,7 @@
 package co.datainsider.semantic.module
 
 import co.datainsider.bi.client.JdbcClient
-import co.datainsider.bi.repository.DashboardRepository
+import co.datainsider.bi.repository.{DashboardRepository, DirectoryRepository}
 import co.datainsider.bi.service.{QueryExecutor, QueryService, RelationshipService}
 import co.datainsider.semantic.scan.{CardinalityInferrer, CardinalityInfererImpl, MetricScanService, MetricScanServiceImpl, SemanticSchemaRefreshListener}
 import co.datainsider.bi.util.ZConfig
@@ -136,10 +136,18 @@ object SemanticModule extends TwitterModule {
       repository: MetricRepository,
       schemaLookup: SchemaLookup,
       dashboardRepository: DashboardRepository,
+      directoryRepository: DirectoryRepository,
       metricService: MetricService,
       cardinalityInferrer: CardinalityInferrer
   ): MetricScanService = {
-    new MetricScanServiceImpl(repository, schemaLookup, dashboardRepository, metricService, cardinalityInferrer)
+    new MetricScanServiceImpl(
+      repository,
+      schemaLookup,
+      dashboardRepository,
+      directoryRepository,
+      metricService,
+      cardinalityInferrer
+    )
   }
 
   @Singleton

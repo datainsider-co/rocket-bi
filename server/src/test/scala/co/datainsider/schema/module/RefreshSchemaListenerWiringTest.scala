@@ -1,7 +1,7 @@
 package co.datainsider.schema.module
 
 import co.datainsider.bi.client.JdbcClient
-import co.datainsider.bi.repository.DashboardRepository
+import co.datainsider.bi.repository.{DashboardRepository, DirectoryRepository}
 import co.datainsider.bi.service.{EngineService, QueryExecutor, QueryService, RelationshipService}
 import co.datainsider.caas.user_profile.client.OrgClientService
 import co.datainsider.schema.client.SchemaClientService
@@ -29,6 +29,7 @@ class RefreshSchemaListenerWiringTest extends FunSuite {
     override def configure(): Unit = {
       bind(classOf[JdbcClient]).annotatedWith(Names.named("mysql")).toInstance(mock(classOf[JdbcClient]))
       stub(classOf[DashboardRepository])
+      stub(classOf[DirectoryRepository])
       stub(classOf[QueryService])
       stub(classOf[QueryExecutor])
       stub(classOf[RelationshipService])
