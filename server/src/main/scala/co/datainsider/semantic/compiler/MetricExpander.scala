@@ -19,7 +19,20 @@ trait MetricExpander {
   /** Replaces every MetricFunction in the setting by the SelectExpression of its effective definition. */
   def expand(orgId: Long, setting: ChartSetting): Future[ChartSetting]
 
+  /** The SelectExpression of the metric's effective definition. */
   def toFunction(orgId: Long, fn: MetricFunction, range: Option[TimeRange]): Future[SelectExpression]
+
+  /**
+    * The SelectExpression of `definition`, named after `metric`; the definition need not be saved (a preview).
+    * Ratio components resolve to their effective definitions.
+    */
+  def toFunction(
+      orgId: Long,
+      metric: Metric,
+      definition: MetricDefinition,
+      aliasName: Option[String],
+      range: Option[TimeRange]
+  ): Future[SelectExpression]
 }
 
 class MetricExpanderImpl(metricService: MetricService, schemaClientService: SchemaClientService)
@@ -50,20 +63,27 @@ class MetricExpanderImpl(metricService: MetricService, schemaClientService: Sche
         case e: NotFoundError =>
           Future.exception(NotFoundError(s"metric '${fn.metricName}' (id ${fn.metricId}): ${e.getMessage}", e))
       }
-      .flatMap {
-        case (metric, definition) => render(orgId, metric, definition, range).map(metric -> _)
-      }
-      .map {
-        case (metric, (base, sql)) =>
-          val field = ExpressionField(
-            expression = sql,
-            dbName = base.dbName,
-            tblName = base.tblName,
-            fieldName = "metric_" + metric.name,
-            fieldType = ColType.Double
-          )
-          SelectExpression(field, aliasName = fn.aliasName)
-      }
+      .flatMap { case (metric, definition) => toFunction(orgId, metric, definition, fn.aliasName, range) }
+  }
+
+  override def toFunction(
+      orgId: Long,
+      metric: Metric,
+      definition: MetricDefinition,
+      aliasName: Option[String],
+      range: Option[TimeRange]
+  ): Future[SelectExpression] = {
+    render(orgId, metric, definition, range).map {
+      case (base, sql) =>
+        val field = ExpressionField(
+          expression = sql,
+          dbName = base.dbName,
+          tblName = base.tblName,
+          fieldName = "metric_" + metric.name,
+          fieldType = ColType.Double
+        )
+        SelectExpression(field, aliasName = aliasName)
+    }
   }
 
   /** @return the base-table definition (for db and table names) and the rendered SQL */

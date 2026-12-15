@@ -141,4 +141,28 @@ class MetricExpanderTest extends FunSuite {
 
     assert(expr.field.expression == MetricSqlRenderer.renderSimple(simple(), ordersColTypes, Some(range)))
   }
+
+  test("toFunction renders an unsaved definition under the given metric's name and alias") {
+    val (_, expander) = fixture()
+    val unsaved = Metric(0, org, "preview", "Preview", "", Seq.empty, None, "neutral", MetricStatuses.Draft, None, None,
+      None, Seq.empty, MetricSources.Manual, userModified = false, None, None, "u", 0L)
+    val range = TimeRange("2026-01-01", "2026-02-01")
+
+    val expr = await(expander.toFunction(org, unsaved, simple(filters = qtyFilter), Some("p"), Some(range)))
+
+    assert(expr.field.expression == MetricSqlRenderer.renderSimple(simple(filters = qtyFilter), ordersColTypes, Some(range)))
+    assert(expr.field.fieldName == "metric_preview")
+    assert(expr.aliasName.contains("p"))
+  }
+
+  test("toFunction renders an unsaved ratio over saved components") {
+    val (service, expander) = fixture()
+    val num = create(service, "doanh_thu", simple())
+    val den = create(service, "so_luong", simple("qty"))
+    val unsaved = num.copy(id = 0, name = "preview")
+
+    val expr = await(expander.toFunction(org, unsaved, RatioDefinition(num.id, den.id), None, None))
+
+    assert(expr.field.expression == MetricSqlRenderer.renderRatio(simple(), simple("qty"), ordersColTypes, None))
+  }
 }
