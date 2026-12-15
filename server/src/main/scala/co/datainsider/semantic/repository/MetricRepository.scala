@@ -21,6 +21,7 @@ trait MetricRepository {
   /** Every metric of the organization, in any status. */
   def listAll(orgId: Long): Future[Seq[Metric]]
 
+  /** Writes every column but `scan_key`, which is set on create and never changes. */
   def update(m: Metric): Future[Boolean]
 
   /**
@@ -41,7 +42,11 @@ trait MetricRepository {
     */
   def updateEvidence(orgId: Long, id: Long, evidence: MetricEvidence): Future[Boolean]
 
+  /** Deletes the metric, its versions and targets; a metric with a scan key also has the key dismissed. */
   def delete(orgId: Long, id: Long): Future[Boolean]
+
+  /** Scan keys of deleted scan-created metrics: the scan does not create them again. */
+  def listDismissedScanKeys(orgId: Long): Future[Set[String]]
 
   def createVersion(v: MetricVersion): Future[Long]
 
@@ -57,7 +62,8 @@ class MySqlMetricRepository(
     dbName: String,
     tblMetric: String,
     tblVersion: String,
-    tblTarget: String
+    tblTarget: String,
+    tblScanDismissed: String
 ) extends MetricRepository {
 
   override def create(m: Metric): Future[Long] =
@@ -67,9 +73,9 @@ class MySqlMetricRepository(
            |insert into $dbName.$tblMetric(
            |  org_id, name, display_name, description, synonyms, format, direction, status,
            |  published_version_id, pending_version_id, draft_definition, source, user_modified,
-           |  certified_by, certified_at, updated_by, updated_at, evidence, broken_reason
+           |  certified_by, certified_at, updated_by, updated_at, evidence, broken_reason, scan_key
            |)
-           |values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           |values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            |""".stripMargin
 
       client.executeInsert(
@@ -92,7 +98,8 @@ class MySqlMetricRepository(
         m.updatedBy,
         m.updatedAt,
         orNull(m.evidence.map(e => Serializer.toJson(MetricEvidence.truncated(e)))),
-        orNull(m.brokenReason)
+        orNull(m.brokenReason),
+        orNull(m.scanKey)
       )
     }
 
@@ -219,19 +226,33 @@ class MySqlMetricRepository(
 
   override def delete(orgId: Long, id: Long): Future[Boolean] =
     Future {
-      val exists = client.executeQuery(s"select id from $dbName.$tblMetric where org_id = ? and id = ?", orgId, id)(
-        _.next()
-      )
-      if (!exists) false
-      else {
-        client.executeTransaction(
-          Array(
-            s"delete from $dbName.$tblTarget where metric_id = ?",
-            s"delete from $dbName.$tblVersion where metric_id = ?",
-            s"delete from $dbName.$tblMetric where org_id = ? and id = ?"
-          ),
-          Array(Array[Any](id), Array[Any](id), Array[Any](orgId, id))
-        )
+      val found: Option[Option[String]] =
+        client.executeQuery(s"select scan_key from $dbName.$tblMetric where org_id = ? and id = ?", orgId, id) { rs =>
+          if (rs.next()) Some(Option(rs.getString("scan_key"))) else None
+        }
+      found match {
+        case None => false
+        case Some(scanKey) =>
+          val deletes = Seq(
+            s"delete from $dbName.$tblTarget where metric_id = ?" -> Array[Any](id),
+            s"delete from $dbName.$tblVersion where metric_id = ?" -> Array[Any](id),
+            s"delete from $dbName.$tblMetric where org_id = ? and id = ?" -> Array[Any](orgId, id)
+          )
+          val dismiss = scanKey.toSeq.map { key =>
+            s"insert ignore into $dbName.$tblScanDismissed(org_id, scan_key, dismissed_at) values (?, ?, ?)" ->
+              Array[Any](orgId, key, System.currentTimeMillis())
+          }
+          val statements = deletes ++ dismiss
+          client.executeTransaction(statements.map(_._1).toArray, statements.map(_._2).toArray)
+      }
+    }
+
+  override def listDismissedScanKeys(orgId: Long): Future[Set[String]] =
+    Future {
+      client.executeQuery(s"select scan_key from $dbName.$tblScanDismissed where org_id = ?", orgId) { rs =>
+        val keys = Set.newBuilder[String]
+        while (rs.next()) keys += rs.getString("scan_key")
+        keys.result()
       }
     }
 
@@ -311,7 +332,8 @@ class MySqlMetricRepository(
         updatedBy = rs.getString("updated_by"),
         updatedAt = rs.getLong("updated_at"),
         evidence = Option(rs.getString("evidence")).map(Serializer.fromJson[MetricEvidence](_)),
-        brokenReason = Option(rs.getString("broken_reason"))
+        brokenReason = Option(rs.getString("broken_reason")),
+        scanKey = Option(rs.getString("scan_key"))
       )
     }
     metrics

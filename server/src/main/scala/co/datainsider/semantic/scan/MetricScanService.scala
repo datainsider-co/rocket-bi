@@ -46,11 +46,15 @@ class MetricScanServiceImpl(
   private val MaxNameLength = 63
   private val running = ConcurrentHashMap.newKeySet[Long]()
 
-  /** An existing metric with every definition it holds (draft, published, pending). */
+  /** An existing metric with every definition it holds (draft and every version, superseded ones included). */
   private case class Known(metric: Metric, definitions: Seq[MetricDefinition], effective: Option[MetricDefinition])
 
-  /** Mutable state of one scan run. */
-  private class Run(val orgId: Long, val user: String, known: Seq[Known]) {
+  /**
+    * Mutable state of one scan run. `byKey` maps a `ScanKey` to the metric holding it: through any definition the
+    * metric holds or has held, or through the key it was created from (kept through admin edits).
+    * `dismissed` holds the keys of deleted scan-created metrics, which are never created again.
+    */
+  private class Run(val orgId: Long, val user: String, known: Seq[Known], val dismissed: Set[String]) {
     val byKey: mutable.Map[String, Long] = mutable.Map.empty
     val definitions: mutable.Map[Long, MetricDefinition] = mutable.Map.empty
     val usedNames: mutable.Set[String] = mutable.Set(known.map(_.metric.name): _*)
@@ -59,9 +63,10 @@ class MetricScanServiceImpl(
 
     // smallest id wins when two metrics share a key, so matching is deterministic
     known.sortBy(_.metric.id).foreach { k =>
-      k.definitions.foreach(d => if (!byKey.contains(CandidateKey.of(d))) byKey(CandidateKey.of(d)) = k.metric.id)
+      k.definitions.foreach(d => if (!byKey.contains(ScanKey.of(d))) byKey(ScanKey.of(d)) = k.metric.id)
       k.effective.foreach(definitions(k.metric.id) = _)
     }
+    known.sortBy(_.metric.id).foreach(k => k.metric.scanKey.foreach(key => if (!byKey.contains(key)) byKey(key) = k.metric.id))
 
     def uniqueName(base: String): String = {
       val name =
@@ -90,7 +95,8 @@ class MetricScanServiceImpl(
       inputs <- Future.join(schemaLookup.listTables(orgId), listDashboards(orgId), repository.listAll(orgId))
       (tables, dashboards, metrics) = inputs
       known <- Future.collect(metrics.map(loadKnown))
-      run = new Run(orgId, user, known)
+      dismissed <- repository.listDismissedScanKeys(orgId)
+      run = new Run(orgId, user, known, dismissed)
       sortedTables = tables.sortBy(t => (t.dbName, t.name))
       harvested = WidgetMetricHarvester.harvestWithStats(
         sortedDashboards(dashboards),
@@ -127,13 +133,9 @@ class MetricScanServiceImpl(
   }
 
   private def loadKnown(m: Metric): Future[Known] = {
-    def version(id: Option[Long]): Future[Option[MetricDefinition]] = id match {
-      case Some(versionId) => repository.getVersion(versionId).map(_.filter(_.metricId == m.id).map(_.definition))
-      case None            => Future.None
-    }
-    Future.join(version(m.publishedVersionId), version(m.pendingVersionId)).map {
-      case (published, pending) =>
-        Known(m, (m.draftDefinition.toSeq ++ published ++ pending).distinct, published.orElse(m.draftDefinition))
+    repository.listVersions(m.id).map { versions =>
+      val published = m.publishedVersionId.flatMap(id => versions.find(_.id == id)).map(_.definition)
+      Known(m, (m.draftDefinition.toSeq ++ versions.map(_.definition)).distinct, published.orElse(m.draftDefinition))
     }
   }
 
@@ -171,11 +173,12 @@ class MetricScanServiceImpl(
     ratios.distinctBy(r => (CandidateKey.of(r.numerator.definition), CandidateKey.of(r.denominator.definition)))
 
   private def processSimple(run: Run, c: ScanCandidate): Future[Unit] = {
-    val key = CandidateKey.of(c.definition)
+    val key = ScanKey.of(c.definition)
     run.byKey.get(key) match {
       case Some(id) =>
         recordEvidence(run, id, c.evidence)
         Future.Unit
+      case None if run.dismissed.contains(key) => Future.Unit
       case None =>
         create(run, c.definition, c.suggestedName, c.displayName, c.source, c.evidence, _ => None).map {
           _.foreach(id => run.byKey(key) = id)
@@ -185,19 +188,20 @@ class MetricScanServiceImpl(
 
   private def processRatio(run: Run, r: RatioCandidate): Future[Unit] = {
     val ids = for {
-      numId <- run.byKey.get(CandidateKey.of(r.numerator.definition))
-      denId <- run.byKey.get(CandidateKey.of(r.denominator.definition))
+      numId <- run.byKey.get(ScanKey.of(r.numerator.definition))
+      denId <- run.byKey.get(ScanKey.of(r.denominator.definition))
     } yield RatioDefinition(numId, denId)
     ids match {
       case None =>
-        warn(s"metric scan of org ${run.orgId}: skip ratio '${r.suggestedName}', a component could not be created")
+        warn(s"metric scan of org ${run.orgId}: skip ratio '${r.suggestedName}', a component was dismissed or could not be created")
         Future.Unit
       case Some(ratio) =>
-        val key = CandidateKey.of(ratio)
+        val key = ScanKey.of(ratio)
         run.byKey.get(key) match {
           case Some(id) =>
             recordEvidence(run, id, r.evidence)
             Future.Unit
+          case None if run.dismissed.contains(key) => Future.Unit
           case None =>
             create(run, ratio, r.suggestedName, r.displayName, MetricSources.ScanMeasure, r.evidence, run.definitions.get)
               .map(_.foreach(id => run.byKey(key) = id))
@@ -260,7 +264,8 @@ class MetricScanServiceImpl(
           certifiedAt = None,
           updatedBy = run.user,
           updatedAt = System.currentTimeMillis(),
-          evidence = Some(MetricEvidence.truncated(evidence))
+          evidence = Some(MetricEvidence.truncated(evidence)),
+          scanKey = Some(ScanKey.of(definition))
         )
         repository
           .create(metric)

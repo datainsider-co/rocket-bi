@@ -5,6 +5,7 @@ import co.datainsider.bi.domain.chart._
 import co.datainsider.bi.domain.query._
 import co.datainsider.bi.repository.DashboardRepository
 import co.datainsider.common.client.exception.BadRequestError
+import co.datainsider.semantic.controller.request.UpdateMetricRequest
 import co.datainsider.schema.domain.TableSchema
 import co.datainsider.schema.domain.column.{Column, DateTimeColumn, DefaultExpression, DoubleColumn, StringColumn}
 import co.datainsider.semantic.domain._
@@ -99,7 +100,8 @@ class MetricScanServiceTest extends FunSuite {
       repo: InMemoryMetricRepository,
       lookup: InMemorySchemaLookup,
       dashboards: FakeDashboardRepository,
-      service: MetricScanService
+      service: MetricScanService,
+      metricService: MetricService
   ) {
     def scan(): ScanReport = Await.result(service.scan(org, user))
     def metrics: Seq[Metric] = Await.result(repo.listAll(org))
@@ -115,7 +117,7 @@ class MetricScanServiceTest extends FunSuite {
     val dashboardRepo = new FakeDashboardRepository(dashboards)
     val metricService = new MetricServiceImpl(repo, NoUsages, new MetricHealthCheckerImpl(repo, lookup))
     val service = new MetricScanServiceImpl(repo, lookup, dashboardRepo, metricService, NoCardinality, pageSize = 1)
-    Fixture(repo, lookup, dashboardRepo, service)
+    Fixture(repo, lookup, dashboardRepo, service, metricService)
   }
 
   private def manual(name: String, d: MetricDefinition, description: String = "x", userModified: Boolean = true) =
@@ -330,5 +332,72 @@ class MetricScanServiceTest extends FunSuite {
     assert(f.scan().created == 3)
     assert(!f.metrics.exists(_.draftDefinition.exists(_.isInstanceOf[RatioDefinition])))
     assert(!f.metrics.exists(_.name == "aov"))
+  }
+
+  test("scan-created metrics remember the key they were created from") {
+    val f = fixture()
+    f.scan()
+    assert(f.metrics.forall(_.scanKey.isDefined))
+    val filtered = f.byName("sum_orders_amount_2")
+    assert(filtered.scanKey.contains(ScanKey.of(filtered.draftDefinition.get)))
+  }
+
+  test("a deleted scan draft is not recreated, nor is a deleted scan ratio") {
+    val f = fixture()
+    f.scan()
+    Await.result(f.metricService.delete(org, f.byName("sum_orders_amount_2").id, force = false))
+    Await.result(f.metricService.delete(org, f.byName("aov").id, force = false))
+    assert(f.scan().created == 0)
+    assert(!f.metrics.exists(_.name == "sum_orders_amount_2"))
+    assert(!f.metrics.exists(_.draftDefinition.exists(_.isInstanceOf[RatioDefinition])))
+    assert(f.scan().created == 0)
+  }
+
+  test("a deleted ratio component is not recreated, and so neither is its ratio") {
+    val f = fixture()
+    f.scan()
+    Await.result(f.metricService.delete(org, f.byName("count_orders_order_id").id, force = true))
+    Await.result(f.metricService.delete(org, f.byName("aov").id, force = true))
+    assert(f.scan().created == 0)
+    assert(f.metrics.map(_.name).toSet == expectedNames -- Set("count_orders_order_id", "aov"))
+  }
+
+  test("an admin-edited scan draft is still matched through its origin key") {
+    val f = fixture()
+    f.scan()
+    val net = f.byName("revenue_net")
+    val edited = net.draftDefinition.get.asInstanceOf[SimpleDefinition].copy(filters = Seq(notCancelled))
+    val updated = Await.result(f.metricService.update(org, "alice", net.id, UpdateMetricRequest(definition = Some(edited))))
+    assert(updated.scanKey == net.scanKey)
+    val report = f.scan()
+    assert(report.created == 0)
+    assert(!f.metrics.exists(_.name == "revenue_net_2"))
+    assert(f.byName("revenue_net").evidence.exists(_.widgetIds == Seq(4L)))
+    assert(f.byName("revenue_net").draftDefinition.contains(edited))
+  }
+
+  test("certifying a pending version that changed the definition does not make the scan recreate the original") {
+    val f = fixture()
+    f.scan()
+    val count = f.byName("count_orders_order_id")
+    Await.result(f.metricService.certify(org, "alice", Seq(count.id)))
+    val changed = count.draftDefinition.get.asInstanceOf[SimpleDefinition].copy(filters = Seq(notCancelled))
+    Await.result(f.metricService.update(org, "alice", count.id, UpdateMetricRequest(definition = Some(changed))))
+    Await.result(f.metricService.certify(org, "alice", Seq(count.id)))
+    assert(f.scan().created == 0)
+    assert(!f.metrics.exists(_.name == "count_orders_order_id_2"))
+  }
+
+  test("a definition held only by an older version of a manual metric counts as held") {
+    val repo = new InMemoryMetricRepository
+    val countDef = SimpleDefinition("sales", "orders", ColumnRef("order_id"), "COUNT", Seq.empty, Some("created_at"))
+    val f = fixture(repo = repo)
+    val id = Await.result(repo.create(manual("orders_count", countDef)))
+    Await.result(f.metricService.certify(org, "alice", Seq(id)))
+    val changed = countDef.copy(filters = Seq(notCancelled))
+    Await.result(f.metricService.update(org, "alice", id, UpdateMetricRequest(definition = Some(changed))))
+    Await.result(f.metricService.certify(org, "alice", Seq(id)))
+    assert(f.scan().created == 4)
+    assert(!f.metrics.exists(_.name == "count_orders_order_id"))
   }
 }

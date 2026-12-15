@@ -35,11 +35,19 @@ object SemanticModule extends TwitterModule {
   val tblMetricVersionName: String = ZConfig.getString("database_schema.table.metric_version.name")
   val tblMetricTargetName: String = ZConfig.getString("database_schema.table.metric_target.name")
   val tblColumnSemanticName: String = ZConfig.getString("database_schema.table.column_semantic.name")
+  val tblMetricScanDismissedName: String = ZConfig.getString("database_schema.table.metric_scan_dismissed.name")
 
   @Singleton
   @Provides
   def provideMetricRepository(@Named("mysql") client: JdbcClient): MetricRepository = {
-    new MySqlMetricRepository(client, dbLiveName, tblMetricName, tblMetricVersionName, tblMetricTargetName)
+    new MySqlMetricRepository(
+      client,
+      dbLiveName,
+      tblMetricName,
+      tblMetricVersionName,
+      tblMetricTargetName,
+      tblMetricScanDismissedName
+    )
   }
 
   @Singleton

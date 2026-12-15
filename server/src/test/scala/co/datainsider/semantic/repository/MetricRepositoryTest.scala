@@ -280,4 +280,49 @@ class MetricRepositoryTest extends IntegrationTest {
     assert(m.evidence.contains(MetricEvidence.truncated(evidence)))
     assert(m.updatedBy == "alice" && m.updatedAt == 1000L && m.userModified && m.description == "desc")
   }
+
+  test("scan_key is written on create, kept by update and dismissed on delete") {
+    val id = await(repo.create(newMetric("scan_keyed").copy(source = "scan_widget", scanKey = Some("k" * 64))))
+    val created = await(repo.get(orgId, id)).get
+    assert(created.scanKey.contains("k" * 64))
+
+    assert(await(repo.update(created.copy(displayName = "Edited", scanKey = None))))
+    val edited = await(repo.get(orgId, id)).get
+    assert(edited.displayName == "Edited" && edited.scanKey.contains("k" * 64))
+
+    assert(!await(repo.listDismissedScanKeys(orgId)).contains("k" * 64))
+    assert(await(repo.delete(orgId, id)))
+    assert(await(repo.listDismissedScanKeys(orgId)).contains("k" * 64))
+    assert(!await(repo.listDismissedScanKeys(orgId + 1)).contains("k" * 64))
+
+    // deleting a second metric with the same key is fine; a metric made by hand dismisses nothing
+    val again = await(repo.create(newMetric("scan_keyed").copy(scanKey = Some("k" * 64))))
+    assert(await(repo.delete(orgId, again)))
+    val before = await(repo.listDismissedScanKeys(orgId))
+    val manual = await(repo.create(newMetric("hand_made")))
+    assert(await(repo.delete(orgId, manual)))
+    assert(await(repo.listDismissedScanKeys(orgId)) == before)
+  }
+
+  test("ensureMetricTable adds scan_key to a table created before it existed") {
+    val client = injector.instance[JdbcClient](Names.named("mysql"))
+    val dbName = ZConfig.getString("database_schema_testing.database.name")
+    val tmp = "metric_scan_key_upgrade_tmp"
+    val columns = () => {
+      val buf = scala.collection.mutable.ArrayBuffer.empty[String]
+      client.executeQuery(s"desc $dbName.$tmp")(rs => while (rs.next()) buf += rs.getString("Field"))
+      buf.toSet
+    }
+    client.executeUpdate(s"drop table if exists $dbName.$tmp")
+    try {
+      client.executeUpdate(
+        s"create table $dbName.$tmp(id BIGINT AUTO_INCREMENT PRIMARY KEY, evidence TEXT NULL, broken_reason TEXT NULL)"
+      )
+      val manager = new BIServiceSchemaManager(client, dbName)
+      assert(manager.ensureMetricTable(tmp, Set("id", "evidence", "broken_reason", "scan_key")).syncGet())
+      assert(columns().contains("scan_key"))
+    } finally {
+      client.executeUpdate(s"drop table if exists $dbName.$tmp")
+    }
+  }
 }

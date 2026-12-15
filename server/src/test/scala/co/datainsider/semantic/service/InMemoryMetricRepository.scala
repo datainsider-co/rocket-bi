@@ -10,6 +10,7 @@ import scala.collection.mutable
 class InMemoryMetricRepository extends MetricRepository {
   private val metrics = mutable.LinkedHashMap.empty[Long, Metric]
   private val versions = mutable.LinkedHashMap.empty[Long, MetricVersion]
+  private val dismissed = mutable.Set.empty[(Long, String)]
   private var nextId = 1L
 
   private def newId(): Long = synchronized { val id = nextId; nextId += 1; id }
@@ -42,7 +43,7 @@ class InMemoryMetricRepository extends MetricRepository {
 
   override def update(m: Metric): Future[Boolean] = synchronized {
     val exists = metrics.get(m.id).exists(_.orgId == m.orgId)
-    if (exists) metrics(m.id) = m.copy(targets = metrics(m.id).targets)
+    if (exists) metrics(m.id) = m.copy(targets = metrics(m.id).targets, scanKey = metrics(m.id).scanKey)
     Future.value(exists)
   }
 
@@ -67,10 +68,15 @@ class InMemoryMetricRepository extends MetricRepository {
   override def delete(orgId: Long, id: Long): Future[Boolean] = synchronized {
     val exists = metrics.get(id).exists(_.orgId == orgId)
     if (exists) {
+      metrics(id).scanKey.foreach(key => dismissed += orgId -> key)
       metrics.remove(id)
       versions.retain((_, v) => v.metricId != id)
     }
     Future.value(exists)
+  }
+
+  override def listDismissedScanKeys(orgId: Long): Future[Set[String]] = synchronized {
+    Future.value(dismissed.collect { case (`orgId`, key) => key }.toSet)
   }
 
   override def createVersion(v: MetricVersion): Future[Long] = synchronized {

@@ -6,6 +6,8 @@ import co.datainsider.semantic.domain._
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.node.{JsonNodeFactory, ObjectNode}
 
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 import scala.collection.JavaConverters._
 
 /** A draft metric proposed by a scan, with the evidence it was found from. */
@@ -84,6 +86,19 @@ object CandidateKey {
       case other if other.isArray => other.elements().asScala.foreach(normalizeFields)
       case _                      => ()
     }
+  }
+}
+
+/**
+  * Stable, fixed-length form of a `CandidateKey`: the SHA-256 hex of it. Stored in `metric.scan_key` and
+  * `metric_scan_dismissed.scan_key`, where a full key (filters included) could exceed an index's length limit.
+  */
+object ScanKey {
+  def of(d: MetricDefinition): String = ofCandidateKey(CandidateKey.of(d))
+
+  def ofCandidateKey(candidateKey: String): String = {
+    val digest = MessageDigest.getInstance("SHA-256").digest(candidateKey.getBytes(StandardCharsets.UTF_8))
+    digest.map(b => f"${b & 0xff}%02x").mkString
   }
 }
 

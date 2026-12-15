@@ -165,7 +165,8 @@ object TestModule extends TwitterModule {
       dbTestName,
       ZConfig.getString("database_schema.table.metric.name"),
       ZConfig.getString("database_schema.table.metric_version.name"),
-      ZConfig.getString("database_schema.table.metric_target.name")
+      ZConfig.getString("database_schema.table.metric_target.name"),
+      ZConfig.getString("database_schema.table.metric_scan_dismissed.name")
     )
   }
 

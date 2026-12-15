@@ -74,7 +74,11 @@ object MetricSources {
   val ScanMeasure = "scan_measure"
 }
 
-/** @param draftDefinition current definition of a metric that has never been certified */
+/**
+  * @param draftDefinition current definition of a metric that has never been certified
+  * @param scanKey         `ScanKey` of the definition a scan created the metric from; None for metrics made by hand.
+  *                        Set only on create and never changed by edits, so the scan keeps recognizing the metric.
+  */
 case class Metric(
     id: Long,
     orgId: Long,
@@ -96,7 +100,8 @@ case class Metric(
     updatedBy: String,
     updatedAt: Long,
     evidence: Option[MetricEvidence] = None,
-    brokenReason: Option[String] = None
+    brokenReason: Option[String] = None,
+    scanKey: Option[String] = None
 )
 
 object Aggregations {

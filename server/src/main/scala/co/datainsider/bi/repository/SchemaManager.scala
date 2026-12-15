@@ -58,6 +58,7 @@ class BIServiceSchemaManager @Inject() (
     val tblMetricVersion: String = ZConfig.getString("database_schema.table.metric_version.name")
     val tblMetricTarget: String = ZConfig.getString("database_schema.table.metric_target.name")
     val tblColumnSemantic: String = ZConfig.getString("database_schema.table.column_semantic.name")
+    val tblMetricScanDismissed: String = ZConfig.getString("database_schema.table.metric_scan_dismissed.name")
 
     val dashboardFields: Set[String] = ZConfig.getStringList("database_schema.table.dashboard.fields").toSet
     val directoryFields: Set[String] = ZConfig.getStringList("database_schema.table.directory.fields").toSet
@@ -84,6 +85,8 @@ class BIServiceSchemaManager @Inject() (
     val metricTargetFields: Set[String] = ZConfig.getStringList("database_schema.table.metric_target.fields").toSet
     val columnSemanticFields: Set[String] =
       ZConfig.getStringList("database_schema.table.column_semantic.fields").toSet
+    val metricScanDismissedFields: Set[String] =
+      ZConfig.getStringList("database_schema.table.metric_scan_dismissed.fields").toSet
 
     Future
       .collect(
@@ -104,7 +107,8 @@ class BIServiceSchemaManager @Inject() (
           ensureMetricTable(tblMetric, metricFields),
           ensureMetricVersionTable(tblMetricVersion, metricVersionFields),
           ensureMetricTargetTable(tblMetricTarget, metricTargetFields),
-          ensureColumnSemanticTable(tblColumnSemantic, columnSemanticFields)
+          ensureColumnSemanticTable(tblColumnSemantic, columnSemanticFields),
+          ensureMetricScanDismissedTable(tblMetricScanDismissed, metricScanDismissedFields)
         )
       )
       .map(results => results.forall(success => success))
@@ -234,6 +238,13 @@ class BIServiceSchemaManager @Inject() (
       if (isTblExist(dbName, tblColumnSemantic)) {
         isAllTblFieldValid(s"$dbName.$tblColumnSemantic", columnSemanticFields)
       } else createColumnSemanticTable(tblColumnSemantic)
+    }
+
+  def ensureMetricScanDismissedTable(tblDismissed: String, dismissedFields: Set[String]): Future[Boolean] =
+    Future {
+      if (isTblExist(dbName, tblDismissed)) {
+        isAllTblFieldValid(s"$dbName.$tblDismissed", dismissedFields)
+      } else createMetricScanDismissedTable(tblDismissed)
     }
 
   def ensureConnectionsTable(tableName: String): Future[Boolean] =
@@ -411,12 +422,15 @@ class BIServiceSchemaManager @Inject() (
          |""".stripMargin) >= 0
   }
 
-  /** Upgrades a metric table created before evidence and broken_reason existed. */
+  /** Upgrades a metric table created before evidence, broken_reason and scan_key existed. */
   private def addMissingMetricColumns(tblMetric: String): Unit = {
     val existing = getColumns(s"$dbName.$tblMetric")
-    Seq("evidence", "broken_reason").filterNot(existing.contains).foreach { column =>
-      client.executeUpdate(s"alter table $dbName.$tblMetric add column $column TEXT NULL")
-    }
+    Seq("evidence" -> "TEXT NULL", "broken_reason" -> "TEXT NULL", "scan_key" -> "VARCHAR(64) NULL")
+      .filterNot { case (column, _) => existing.contains(column) }
+      .foreach {
+        case (column, definition) =>
+          client.executeUpdate(s"alter table $dbName.$tblMetric add column $column $definition")
+      }
   }
 
   def createMetricTable(tblMetric: String): Boolean = {
@@ -442,6 +456,7 @@ class BIServiceSchemaManager @Inject() (
          |  updated_at BIGINT NOT NULL,
          |  evidence TEXT NULL,
          |  broken_reason TEXT NULL,
+         |  scan_key VARCHAR(64) NULL,
          |  UNIQUE KEY uq_org_name (org_id, name)
          |) ENGINE=INNODB DEFAULT CHARSET=utf8mb4;
          |""".stripMargin) >= 0
@@ -488,6 +503,18 @@ class BIServiceSchemaManager @Inject() (
          |  updated_by VARCHAR(255) NOT NULL,
          |  updated_at BIGINT NOT NULL,
          |  PRIMARY KEY (org_id, db_name, tbl_name, column_name)
+         |) ENGINE=INNODB DEFAULT CHARSET=utf8mb4;
+         |""".stripMargin) >= 0
+  }
+
+  /** Scan keys (`ScanKey`, SHA-256 hex) of deleted scan-created metrics, which the scan must not create again. */
+  def createMetricScanDismissedTable(tblDismissed: String): Boolean = {
+    client.executeUpdate(s"""
+         |create table $dbName.$tblDismissed(
+         |  org_id BIGINT NOT NULL,
+         |  scan_key VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+         |  dismissed_at BIGINT NOT NULL,
+         |  PRIMARY KEY (org_id, scan_key)
          |) ENGINE=INNODB DEFAULT CHARSET=utf8mb4;
          |""".stripMargin) >= 0
   }
