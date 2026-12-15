@@ -101,4 +101,38 @@ class MeasureParserTest extends FunSuite {
     assert(MeasureParser.parseArithmetic("a" * 10001).isEmpty)
     assert(MeasureParser.parseArithmetic(Seq.fill(20)("a").mkString("+")).isDefined)
   }
+
+  test("parseArithmeticDetailed: returns the tree on success") {
+    assert(MeasureParser.parseArithmeticDetailed("amount - discount") ==
+      Right(BinaryOp("-", ColumnRef("amount"), ColumnRef("discount"))))
+  }
+
+  test("parseArithmeticDetailed: reports the end of input") {
+    val Left(failure) = MeasureParser.parseArithmeticDetailed("amount -")
+    assert(failure.position == 8)
+  }
+
+  test("parseArithmeticDetailed: reports an unexpected character") {
+    val Left(failure) = MeasureParser.parseArithmeticDetailed("amount $ 2")
+    assert(failure.position == 7)
+    assert(failure.message.contains("$"))
+  }
+
+  test("parseArithmeticDetailed: reports a non-ASCII identifier at its start") {
+    val Left(failure) = MeasureParser.parseArithmeticDetailed("số_tiền + 1")
+    assert(failure.position == 0)
+    assert(failure.message.contains("số_tiền"))
+  }
+
+  test("parseArithmeticDetailed: reports an unclosed parenthesis and trailing tokens") {
+    assert(MeasureParser.parseArithmeticDetailed("(a + b").isLeft)
+    val Left(trailing) = MeasureParser.parseArithmeticDetailed("a b")
+    assert(trailing.position == 2)
+  }
+
+  test("parseArithmeticDetailed: agrees with parseArithmetic") {
+    Seq("", "a +", "a b", "(a", "a)", "'x'", "f(a)", "a % b", "*", "a.b.c", "a + b").foreach { s =>
+      assert(MeasureParser.parseArithmeticDetailed(s).toOption == MeasureParser.parseArithmetic(s), s)
+    }
+  }
 }
