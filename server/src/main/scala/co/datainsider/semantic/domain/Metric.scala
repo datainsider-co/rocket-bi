@@ -2,7 +2,7 @@ package co.datainsider.semantic.domain
 
 import co.datainsider.bi.domain.query.Condition
 import com.fasterxml.jackson.annotation.JsonSubTypes.Type
-import com.fasterxml.jackson.annotation.{JsonSubTypes, JsonTypeInfo}
+import com.fasterxml.jackson.annotation.{JsonSubTypes, JsonTypeInfo, JsonUnwrapped}
 
 /** Expression tree of a measure: columns, constants and + - * / over a single base table. */
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property = "class_name")
@@ -126,3 +126,19 @@ object Grains {
 object Cardinalities {
   val All = Set("many_to_one", "one_to_many", "one_to_one", "many_to_many")
 }
+
+object MetricSorts {
+  val Name = "name"
+  val WidgetCount = "widget_count"
+  val All = Set(Name, WidgetCount)
+}
+
+/**
+  * A metric of the list, with its definitions. `definition` is the one in effect (published, else the draft);
+  * `pendingDefinition` is the edit waiting for approval.
+  */
+case class MetricListItem(
+    @JsonUnwrapped metric: Metric,
+    definition: Option[MetricDefinition],
+    pendingDefinition: Option[MetricDefinition]
+)

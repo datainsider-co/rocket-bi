@@ -39,6 +39,19 @@ trait MetricService {
       size: Int
   ): Future[PageResult[Metric]]
 
+  /** Like `list`, each metric with its effective definition and its pending one, versions loaded in one batch. */
+  def listItems(
+      orgId: Long,
+      statuses: Set[String],
+      keyword: Option[String],
+      from: Int,
+      size: Int,
+      sort: String
+  ): Future[PageResult[MetricListItem]]
+
+  /** Metrics of the org whose draft, published or pending definition is a ratio over the metric. */
+  def ratiosUsing(orgId: Long, id: Long): Future[Seq[Metric]]
+
   /** The definition that serves queries: the published version, else the draft. */
   def effectiveDefinition(orgId: Long, id: Long): Future[(Metric, MetricDefinition)]
 
@@ -242,8 +255,7 @@ class MetricServiceImpl(repository: MetricRepository, usageFinder: MetricUsageFi
     } yield deleted
   }
 
-  /** Metrics of the org whose draft, published or pending definition is a ratio over the metric. */
-  private def ratiosUsing(orgId: Long, id: Long): Future[Seq[Metric]] = {
+  override def ratiosUsing(orgId: Long, id: Long): Future[Seq[Metric]] = {
     def uses(d: MetricDefinition): Boolean = d match {
       case r: RatioDefinition => r.numeratorId == id || r.denominatorId == id
       case _                  => false
@@ -323,6 +335,29 @@ class MetricServiceImpl(repository: MetricRepository, usageFinder: MetricUsageFi
       from: Int,
       size: Int
   ): Future[PageResult[Metric]] = repository.list(orgId, statuses, keyword, from, size)
+
+  override def listItems(
+      orgId: Long,
+      statuses: Set[String],
+      keyword: Option[String],
+      from: Int,
+      size: Int,
+      sort: String
+  ): Future[PageResult[MetricListItem]] = {
+    repository.list(orgId, statuses, keyword, from, size, sort).flatMap { page =>
+      val versionIds = page.data.flatMap(m => m.publishedVersionId.toSeq ++ m.pendingVersionId).distinct
+      repository.getVersions(versionIds).map { versions =>
+        val definitions = versions.map(v => v.id -> v).toMap
+        def definitionOf(m: Metric, versionId: Long): Option[MetricDefinition] =
+          definitions.get(versionId).filter(_.metricId == m.id).map(_.definition)
+        val items = page.data.map { m =>
+          val effective = m.publishedVersionId.flatMap(definitionOf(m, _)).orElse(m.draftDefinition)
+          MetricListItem(m, effective, m.pendingVersionId.flatMap(definitionOf(m, _)))
+        }
+        PageResult(page.total, items)
+      }
+    }
+  }
 
   override def effectiveDefinition(orgId: Long, id: Long): Future[(Metric, MetricDefinition)] = {
     get(orgId, id).flatMap { metric =>

@@ -107,6 +107,29 @@ class MetricRepositoryTest extends IntegrationTest {
     assert(byDisplay.data.exists(_.name == "gross_merch"))
   }
 
+  test("list sorts by widget count, highest first, and metrics without evidence last") {
+    def withWidgets(name: String, count: Option[Int]): Metric =
+      newMetric(name).copy(evidence = count.map(MetricEvidence(_, Seq.empty, Seq.empty, None)))
+    repo.create(withWidgets("wc_three", Some(3))).syncGet()
+    repo.create(withWidgets("wc_none", None)).syncGet()
+    repo.create(withWidgets("wc_twelve", Some(12))).syncGet()
+
+    val page = repo.list(orgId, Set.empty, Some("wc_"), 0, 100, MetricSorts.WidgetCount).syncGet()
+    assert(page.data.map(_.name) == Seq("wc_twelve", "wc_three", "wc_none"))
+
+    val byName = repo.list(orgId, Set.empty, Some("wc_"), 0, 100).syncGet()
+    assert(byName.data.map(_.name) == Seq("wc_none", "wc_three", "wc_twelve"))
+  }
+
+  test("getVersions loads versions by id and ignores unknown ids") {
+    val id = repo.create(newMetric("many_versions")).syncGet()
+    val v1 = repo.createVersion(MetricVersion(0L, id, definition("a"), "admin", 1000L)).syncGet()
+    val v2 = repo.createVersion(MetricVersion(0L, id, definition("b"), "admin", 2000L)).syncGet()
+
+    assert(repo.getVersions(Seq(v1, v2, -1L)).syncGet().map(_.id).toSet == Set(v1, v2))
+    assert(repo.getVersions(Seq.empty).syncGet().isEmpty)
+  }
+
   test("update and delete") {
     val id = repo.create(newMetric("to_update")).syncGet()
     val updated = newMetric("to_update").copy(

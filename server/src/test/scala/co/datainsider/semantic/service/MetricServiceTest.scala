@@ -380,4 +380,42 @@ class MetricServiceTest extends FunSuite {
     assert(bad.isInstanceOf[BadRequestError] && bad.getMessage.contains("doanh số"))
     assert(await(repo.listAll(org)).isEmpty)
   }
+
+  test("listItems gives each metric its effective definition and its pending one") {
+    val (repo, svc) = fixture()
+    val draft = await(svc.create(org, "u", req("draft_metric", simple("amount"))))
+    val certified = await(svc.create(org, "u", req("certified_metric", simple("amount"))))
+    await(svc.certify(org, "admin", Seq(certified.id)))
+    await(svc.update(org, "u", certified.id, UpdateMetricRequest(definition = Some(simple("cost")))))
+
+    val page = await(svc.listItems(org, Set.empty, None, 0, 10, MetricSorts.Name))
+    val byName = page.data.map(i => i.metric.name -> i).toMap
+    assert(page.total == 2)
+    assert(byName("draft_metric").definition.contains(simple("amount")))
+    assert(byName("draft_metric").pendingDefinition.isEmpty)
+    assert(byName("certified_metric").definition.contains(simple("amount")))
+    assert(byName("certified_metric").pendingDefinition.contains(simple("cost")))
+    assert(await(repo.getVersions(Seq.empty)).isEmpty)
+  }
+
+  test("listItems keeps the definition of a broken metric") {
+    val (_, schema, svc) = healthFixture(ordersTable("amount"))
+    val m = await(svc.create(org, "u", req()))
+    schema.tables = Seq.empty
+    await(svc.refreshHealth(org, m.id))
+
+    val item = await(svc.listItems(org, Set.empty, None, 0, 10, MetricSorts.Name)).data.head
+    assert(item.metric.status == "broken")
+    assert(item.definition.contains(simple()))
+  }
+
+  test("ratiosUsing lists the ratios over a metric, in the same org only") {
+    val (_, svc) = fixture()
+    val a = await(svc.create(org, "u", req("a")))
+    val b = await(svc.create(org, "u", req("b")))
+    val ratio = await(svc.create(org, "u", req("r", RatioDefinition(a.id, b.id))))
+    assert(await(svc.ratiosUsing(org, a.id)).map(_.id) == Seq(ratio.id))
+    assert(await(svc.ratiosUsing(org, b.id)).map(_.id) == Seq(ratio.id))
+    assert(await(svc.ratiosUsing(org, ratio.id)).isEmpty)
+  }
 }

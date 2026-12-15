@@ -32,9 +32,13 @@ class InMemoryMetricRepository extends MetricRepository {
       statuses: Set[String],
       keyword: Option[String],
       from: Int,
-      size: Int
+      size: Int,
+      sort: String
   ): Future[PageResult[Metric]] = {
-    val all = metrics.values.filter(m => m.orgId == orgId && (statuses.isEmpty || statuses.contains(m.status))).toSeq
+    val matching = metrics.values.filter(m => m.orgId == orgId && (statuses.isEmpty || statuses.contains(m.status))).toSeq
+    val all =
+      if (sort == MetricSorts.WidgetCount) matching.sortBy(m => (-m.evidence.map(_.widgetCount).getOrElse(0), m.name, m.id))
+      else matching
     Future.value(PageResult(all.size, all.slice(from, from + size)))
   }
 
@@ -89,6 +93,9 @@ class InMemoryMetricRepository extends MetricRepository {
 
   override def listVersions(metricId: Long): Future[Seq[MetricVersion]] =
     Future.value(versions.values.filter(_.metricId == metricId).toSeq)
+
+  override def getVersions(ids: Seq[Long]): Future[Seq[MetricVersion]] =
+    Future.value(ids.flatMap(versions.get))
 
   override def replaceTargets(metricId: Long, targets: Seq[MetricTarget]): Future[Boolean] = synchronized {
     metrics.get(metricId).foreach(m => metrics(metricId) = m.copy(targets = targets))

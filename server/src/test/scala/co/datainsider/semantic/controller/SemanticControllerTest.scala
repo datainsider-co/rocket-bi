@@ -186,6 +186,53 @@ class SemanticControllerTest extends FeatureTest {
     server.httpGet("/semantic/metrics?status=published", andExpect = Status.BadRequest)
   }
 
+  test("list items keep the metric fields at the top level and add the definition and the pending definition") {
+    val name = s"semctl_items_$suffix"
+    val id = create(name)
+    try {
+      server.httpPost("/semantic/metrics/certify", s"""{"ids":[$id]}""", andExpect = Status.Ok)
+      def item(): JsonNode =
+        json(server.httpGet(s"/semantic/metrics?keyword=$name", andExpect = Status.Ok))
+          .path("data").elements().asScala.find(_.path("id").asLong() == id).get
+
+      val certified = item()
+      assert(certified.path("name").asText() == name)
+      assert(certified.path("definition").path("class_name").asText() == "simple")
+      assert(certified.path("pending_definition").isMissingNode || certified.path("pending_definition").isNull)
+
+      val body = s"""{"definition":${Serializer.toJson(definition("cost"))}}"""
+      server.httpPut(s"/semantic/metrics/$id", body, andExpect = Status.Ok)
+      val edited = item()
+      assert(edited.path("definition").path("measure").path("column").asText() == "price")
+      assert(edited.path("pending_definition").path("measure").path("column").asText() == "cost")
+    } finally {
+      server.httpDelete(s"/semantic/metrics/$id?force=true")
+    }
+  }
+
+  test("list sorts by widget count and rejects an unknown sort") {
+    server.httpGet("/semantic/metrics?sort=widget_count", andExpect = Status.Ok)
+    server.httpGet("/semantic/metrics?sort=name", andExpect = Status.Ok)
+    val bad = server.httpGet("/semantic/metrics?sort=bogus", andExpect = Status.BadRequest)
+    assert(bad.contentString.contains("unsupported sort 'bogus'"))
+  }
+
+  test("ratios lists the ratio metrics that use a metric") {
+    val ratioName = s"semctl_ratio_$suffix"
+    val body =
+      s"""{"name":"$ratioName","display_name":"Ratio","direction":"neutral",
+         |"definition":{"class_name":"ratio","numerator_id":$certifiedId,"denominator_id":$draftId}}""".stripMargin
+    val ratioId = json(server.httpPost("/semantic/metrics", body, andExpect = Status.Ok)).path("id").asLong()
+    try {
+      val using = json(server.httpGet(s"/semantic/metrics/$certifiedId/ratios", andExpect = Status.Ok))
+      assert(using.elements().asScala.map(_.path("name").asText()).toSeq == Seq(ratioName))
+      val none = json(server.httpGet(s"/semantic/metrics/$ratioId/ratios", andExpect = Status.Ok))
+      assert(none.size() == 0)
+    } finally {
+      server.httpDelete(s"/semantic/metrics/$ratioId?force=true")
+    }
+  }
+
   test("get returns the metric with its versions") {
     val detail = json(server.httpGet(s"/semantic/metrics/$certifiedId", andExpect = Status.Ok))
     assert(detail.path("metric").path("name").asText() == certifiedName)

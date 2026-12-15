@@ -16,7 +16,15 @@ trait MetricRepository {
 
   def getByName(orgId: Long, name: String): Future[Option[Metric]]
 
-  def list(orgId: Long, statuses: Set[String], keyword: Option[String], from: Int, size: Int): Future[PageResult[Metric]]
+  /** @param sort one of MetricSorts.All: by name, or by the widget count of the evidence, highest first */
+  def list(
+      orgId: Long,
+      statuses: Set[String],
+      keyword: Option[String],
+      from: Int,
+      size: Int,
+      sort: String = MetricSorts.Name
+  ): Future[PageResult[Metric]]
 
   /** Every metric of the organization, in any status. */
   def listAll(orgId: Long): Future[Seq[Metric]]
@@ -53,6 +61,9 @@ trait MetricRepository {
   def getVersion(id: Long): Future[Option[MetricVersion]]
 
   def listVersions(metricId: Long): Future[Seq[MetricVersion]]
+
+  /** The versions with these ids, in no particular order; unknown ids are skipped. */
+  def getVersions(ids: Seq[Long]): Future[Seq[MetricVersion]]
 
   def replaceTargets(metricId: Long, targets: Seq[MetricTarget]): Future[Boolean]
 }
@@ -123,7 +134,8 @@ class MySqlMetricRepository(
       statuses: Set[String],
       keyword: Option[String],
       from: Int,
-      size: Int
+      size: Int,
+      sort: String
   ): Future[PageResult[Metric]] =
     Future {
       val conditions = ArrayBuffer("org_id = ?")
@@ -146,7 +158,7 @@ class MySqlMetricRepository(
         rs.getLong(1)
       })
       val metrics = client.executeQuery(
-        s"select * from $dbName.$tblMetric$where order by name, id limit ? offset ?",
+        s"select * from $dbName.$tblMetric$where order by ${orderBy(sort)} limit ? offset ?",
         (args ++ Seq(size, from)): _*
       )(toMetrics)
 
@@ -276,6 +288,16 @@ class MySqlMetricRepository(
       )(toVersions)
     }
 
+  override def getVersions(ids: Seq[Long]): Future[Seq[MetricVersion]] =
+    Future {
+      if (ids.isEmpty) Seq.empty
+      else
+        client.executeQuery(
+          s"select * from $dbName.$tblVersion where id in ${ids.map(_ => "?").mkString("(", ",", ")")}",
+          ids: _*
+        )(toVersions)
+    }
+
   override def replaceTargets(metricId: Long, targets: Seq[MetricTarget]): Future[Boolean] =
     Future {
       val insert =
@@ -285,6 +307,12 @@ class MySqlMetricRepository(
         targets.map(t => Array[Any](metricId, t.grain, t.value, orNull(t.validFrom), orNull(t.validTo)))
       client.executeTransaction(queries, values)
     }
+
+  private def orderBy(sort: String): String = sort match {
+    case MetricSorts.WidgetCount =>
+      "COALESCE(CAST(JSON_EXTRACT(evidence, '$.widget_count') AS UNSIGNED), 0) DESC, name, id"
+    case _ => "name, id"
+  }
 
   private def orNull[T](value: Option[T]): Any = value.getOrElse(null)
 

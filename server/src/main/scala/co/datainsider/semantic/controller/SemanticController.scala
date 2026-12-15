@@ -41,7 +41,7 @@ class SemanticController @Inject() (
   get("/semantic/metrics") { request: ListMetricsRequest =>
     Profiler("/semantic/metrics GET") {
       Future(request.getOrganizationId()).flatMap { orgId =>
-        metricService.list(orgId, request.statuses, request.keyword, request.from, request.size)
+        metricService.listItems(orgId, request.statuses, request.keyword, request.from, request.size, request.sortBy)
       }
     }
   }
@@ -113,6 +113,16 @@ class SemanticController @Inject() (
         metric <- metricService.get(orgId, request.id)
         usages <- usageFinder.find(orgId, metric.id)
       } yield usages
+    }
+  }
+
+  get("/semantic/metrics/:id/ratios") { request: MetricIdRequest =>
+    Profiler("/semantic/metrics/:id/ratios GET") {
+      for {
+        orgId <- Future(request.getOrganizationId())
+        metric <- metricService.get(orgId, request.id)
+        ratios <- metricService.ratiosUsing(orgId, metric.id)
+      } yield ratios
     }
   }
 
