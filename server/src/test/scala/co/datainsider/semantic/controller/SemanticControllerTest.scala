@@ -134,6 +134,14 @@ class SemanticControllerTest extends FeatureTest {
     server.httpPost("/semantic/metrics/certify", s"""{"ids":[$draftId]}""", headers = member, andExpect = Status.Forbidden)
     server.httpPost(s"/semantic/metrics/$certifiedId/discard_pending", "", headers = member, andExpect = Status.Forbidden)
     server.httpPut("/semantic/relationships/cardinality", """{"relationships":[]}""", headers = member, andExpect = Status.Forbidden)
+    server.httpPost("/semantic/metrics/scan", "", headers = member, andExpect = Status.Forbidden)
+  }
+
+  test("admin runs a scan and gets the report in snake_case") {
+    val report = json(server.httpPost("/semantic/metrics/scan", "", andExpect = Status.Ok))
+    Seq("created", "evidence_updated", "broken", "recovered", "cardinalities_inferred", "skipped_widgets").foreach { f =>
+      assert(report.has(f), s"missing $f in ${report.toString}")
+    }
   }
 
   test("a regular user can list, read and query metrics") {

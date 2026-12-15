@@ -3,9 +3,10 @@ package co.datainsider.semantic.module
 import co.datainsider.bi.client.JdbcClient
 import co.datainsider.bi.repository.DashboardRepository
 import co.datainsider.bi.service.{QueryExecutor, QueryService, RelationshipService}
-import co.datainsider.semantic.scan.{CardinalityInferrer, CardinalityInfererImpl, MetricScanService, MetricScanServiceImpl}
+import co.datainsider.semantic.scan.{CardinalityInferrer, CardinalityInfererImpl, MetricScanService, MetricScanServiceImpl, SemanticSchemaRefreshListener}
 import co.datainsider.bi.util.ZConfig
 import co.datainsider.schema.client.SchemaClientService
+import co.datainsider.schema.service.SchemaRefreshListener
 import co.datainsider.semantic.compiler.{MetricExpander, MetricExpanderImpl}
 import co.datainsider.semantic.repository.{MetricRepository, MySqlMetricRepository}
 import co.datainsider.semantic.service.{
@@ -112,5 +113,11 @@ object SemanticModule extends TwitterModule {
       cardinalityInferrer: CardinalityInferrer
   ): MetricScanService = {
     new MetricScanServiceImpl(repository, schemaLookup, dashboardRepository, metricService, cardinalityInferrer)
+  }
+
+  @Singleton
+  @Provides
+  def provideSchemaRefreshListener(scanService: MetricScanService): SchemaRefreshListener = {
+    new SemanticSchemaRefreshListener(scanService)
   }
 }

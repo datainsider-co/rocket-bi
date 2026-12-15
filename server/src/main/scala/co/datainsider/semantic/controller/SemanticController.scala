@@ -9,6 +9,7 @@ import co.datainsider.caas.user_profile.domain.profile.Roles
 import co.datainsider.semantic.controller.request._
 import co.datainsider.semantic.domain.{Metric, MetricVersion}
 import co.datainsider.semantic.repository.MetricRepository
+import co.datainsider.semantic.scan.MetricScanService
 import co.datainsider.semantic.service._
 import co.datainsider.share.domain.response.PageResult
 import com.google.inject.Inject
@@ -26,6 +27,7 @@ class SemanticController @Inject() (
     usageFinder: MetricUsageFinder,
     queryService: SemanticQueryService,
     catalogService: SemanticCatalogService,
+    scanService: MetricScanService,
     relationshipService: RelationshipService,
     permissionFilter: PermissionFilter
 ) extends Controller {
@@ -64,6 +66,14 @@ class SemanticController @Inject() (
         metricService
           .certify(request.getOrganizationId(), request.currentUsername, request.ids)
           .map(CertifyMetricsResponse)
+      }
+    }
+  }
+
+  filter(adminOnly).post("/semantic/metrics/scan") { request: Request =>
+    Profiler("/semantic/metrics/scan POST") {
+      track(request, "ScanMetricsRequest", ActionType.Update, null, "scan metrics") {
+        scanService.scan(request.getOrganizationId(), request.currentUsername)
       }
     }
   }

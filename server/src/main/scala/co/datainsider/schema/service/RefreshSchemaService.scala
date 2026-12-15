@@ -65,7 +65,8 @@ class RefreshSchemaServiceImpl(
     historyRepository: RefreshSchemaHistoryRepository,
     refreshStatusService: JobStatusService,
     batchSize: Int = 100,
-    refreshIntervalMs: Int = 1800000 // 30 minutes,
+    refreshIntervalMs: Int = 1800000, // 30 minutes,
+    listener: SchemaRefreshListener = NoopSchemaRefreshListener
 ) extends RefreshSchemaService
     with Logging {
   private val clazz = getClass.getSimpleName
@@ -115,7 +116,15 @@ class RefreshSchemaServiceImpl(
           refreshStatusService.setRunning(orgId, isRunning = true).syncGet()
           val history: RefreshSchemaHistory = createNewHistory(orgId, createdBy = None)
           historyRef.set(history)
-          refreshSchemaWorker.run(orgId, (stage) => reportStage(historyRef, stage))
+          val lastStage = new AtomicReference[RefreshSchemaStage]()
+          refreshSchemaWorker.run(
+            orgId,
+            (stage) => {
+              lastStage.set(stage)
+              reportStage(historyRef, stage)
+            }
+          )
+          if (isSuccessfulRefresh(lastStage.get())) notifyRefreshed(orgId)
         } catch {
           case ex: Throwable => {
             logger.debug(s"Refresh schema for org: ${orgId} error", ex)
@@ -132,6 +141,18 @@ class RefreshSchemaServiceImpl(
         }
       }
     }
+
+  private def isSuccessfulRefresh(lastStage: RefreshSchemaStage): Boolean =
+    lastStage != null && lastStage.name == StageName.Completed && lastStage.status == StageStatus.Success
+
+  /** Fire and forget: a listener failure is only logged and never affects the refresh. */
+  private def notifyRefreshed(orgId: Long): Unit = {
+    try {
+      listener.onRefreshed(orgId).onFailure(ex => logger.warn(s"Schema refresh listener failed for org: $orgId", ex))
+    } catch {
+      case ex: Throwable => logger.warn(s"Schema refresh listener failed for org: $orgId", ex)
+    }
+  }
 
   private def createNewHistory(orgId: Long, createdBy: Option[String]): RefreshSchemaHistory = {
     val latestHistory: Option[RefreshSchemaHistory] = historyRepository.getLatestHistory(orgId).syncGet()
