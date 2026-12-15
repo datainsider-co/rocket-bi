@@ -1,0 +1,229 @@
+package co.datainsider.semantic.scan
+
+import co.datainsider.bi.domain.Dashboard
+import co.datainsider.bi.domain.chart.{Chart, Widget}
+import co.datainsider.bi.domain.query._
+import co.datainsider.bi.util.Serializer
+import co.datainsider.schema.domain.TableSchema
+import co.datainsider.schema.domain.column.{Column, DateColumn, DateTime64Column, DateTimeColumn}
+import co.datainsider.semantic.domain._
+import com.fasterxml.jackson.databind.JsonNode
+
+import scala.collection.JavaConverters._
+import scala.collection.mutable.ArrayBuffer
+import scala.util.Try
+
+/**
+  * Turns the aggregates used by existing chart widgets into draft metric candidates.
+  * Pure: everything it needs is passed in. A widget it cannot read is skipped, never fails the harvest.
+  */
+object WidgetMetricHarvester {
+
+  private val Aggregations = Map(
+    "sum" -> "SUM",
+    "count" -> "COUNT",
+    "count_distinct" -> "COUNT_DISTINCT",
+    "avg" -> "AVG",
+    "min" -> "MIN",
+    "max" -> "MAX"
+  )
+  private val GroupByClassName = "group"
+
+  /** Subtrees that hold conditions or orderings, not the measures a widget shows. */
+  private val SkippedKeys = Set("filters", "sorts")
+
+  /** One aggregate of one widget. `definition.timeField` is always None here; it is decided per group. */
+  private case class Occurrence(
+      definition: SimpleDefinition,
+      label: Option[String],
+      widgetId: Long,
+      dashboardId: Long,
+      timeColumns: Set[String]
+  )
+
+  private case class AggregateNode(node: JsonNode, label: Option[String])
+  private case class GroupedColumn(dbName: String, tblName: String, column: String)
+
+  def isTemporal(column: Column): Boolean =
+    column match {
+      case _: DateColumn | _: DateTimeColumn | _: DateTime64Column => true
+      case _                                                       => false
+    }
+
+  /** Candidates merged by `CandidateKey`, one per key, most used first. */
+  def harvest(dashboards: Seq[Dashboard], tables: Map[(String, String), TableSchema]): Seq[ScanCandidate] = {
+    val occurrences = for {
+      dashboard <- dashboards
+      widget <- dashboard.widgets.getOrElse(Array.empty[Widget]).toSeq
+      occurrence <- harvestWidget(dashboard.id, widget, tables)
+    } yield occurrence
+
+    occurrences
+      .groupBy(o => CandidateKey.of(o.definition))
+      .toSeq
+      .map { case (key, group) => key -> toCandidate(group, tables) }
+      .sortBy { case (key, candidate) => (-candidate.evidence.widgetCount, key) }
+      .map(_._2)
+  }
+
+  private def harvestWidget(dashboardId: Long, widget: Widget, tables: Map[(String, String), TableSchema]): Seq[Occurrence] =
+    widget match {
+      case chart: Chart => Try(harvestChart(dashboardId, chart, tables)).getOrElse(Seq.empty)
+      case _            => Seq.empty
+    }
+
+  private def harvestChart(dashboardId: Long, chart: Chart, tables: Map[(String, String), TableSchema]): Seq[Occurrence] = {
+    val tree = Serializer.mapper.underlying.valueToTree[JsonNode](chart.setting)
+    val aggregates = ArrayBuffer.empty[AggregateNode]
+    val groupedColumns = ArrayBuffer.empty[GroupedColumn]
+    walk(tree, parent = None, aggregates, groupedColumns)
+
+    // Filters are OR-ed together: more than one element cannot be a metric's filter.
+    val filters = Option(chart.setting.filters).getOrElse(Array.empty[Condition])
+    if (filters.length > 1) Seq.empty
+    else {
+      val leaves = filters.toSeq.flatMap(CandidateKey.flatten)
+      aggregates.flatMap(aggregate => toOccurrence(aggregate, leaves, groupedColumns, dashboardId, chart.id, tables))
+    }
+  }
+
+  private def walk(
+      node: JsonNode,
+      parent: Option[JsonNode],
+      aggregates: ArrayBuffer[AggregateNode],
+      groupedColumns: ArrayBuffer[GroupedColumn]
+  ): Unit = {
+    if (node.isObject) {
+      val className = node.path("class_name").asText()
+      if (Aggregations.contains(className)) {
+        if (!hasScalarFunction(node)) aggregates += AggregateNode(node, parent.flatMap(labelOf))
+      } else if (className == GroupByClassName) {
+        groupedColumnOf(node).foreach(groupedColumns += _)
+      } else {
+        node.fields().asScala.foreach { entry =>
+          if (!SkippedKeys.contains(entry.getKey)) walk(entry.getValue, Some(node), aggregates, groupedColumns)
+        }
+      }
+    } else if (node.isArray) {
+      node.elements().asScala.foreach(walk(_, None, aggregates, groupedColumns))
+    }
+  }
+
+  private def hasScalarFunction(node: JsonNode): Boolean = {
+    val scalar = node.get("scalar_function")
+    scalar != null && !scalar.isNull
+  }
+
+  /** The label users see: the `name` of the enclosing `TableColumn`. */
+  private def labelOf(parent: JsonNode): Option[String] =
+    Option(parent.get("name")).filter(_.isTextual).map(_.asText()).filter(_.nonEmpty)
+
+  private def groupedColumnOf(node: JsonNode): Option[GroupedColumn] = {
+    val field = node.path("field")
+    if (field.path("class_name").asText() == "table_field")
+      Some(
+        GroupedColumn(
+          field.path("db_name").asText(),
+          field.path("tbl_name").asText(),
+          field.path("field_name").asText()
+        )
+      )
+    else None
+  }
+
+  private def toOccurrence(
+      aggregate: AggregateNode,
+      leaves: Seq[Condition],
+      groupedColumns: Seq[GroupedColumn],
+      dashboardId: Long,
+      widgetId: Long,
+      tables: Map[(String, String), TableSchema]
+  ): Option[Occurrence] = {
+    val fieldNode = aggregate.node.get("field")
+    require(fieldNode != null && fieldNode.isObject, "aggregate function without a field")
+    val field = Serializer.mapper.underlying.treeToValue(fieldNode, classOf[Field])
+    val aggregation = Aggregations(aggregate.node.path("class_name").asText())
+
+    for {
+      (dbName, tblName, measure) <- measureOf(field)
+      table <- tables.get((dbName, tblName))
+      (kept, dateFilterColumns) = splitFilters(leaves, dbName, tblName, table)
+      definition = SimpleDefinition(dbName, tblName, measure, aggregation, kept, None)
+      if MetricValidator.validate(definition, _ => None).isRight
+    } yield {
+      val groupedDates = groupedColumns.collect {
+        case GroupedColumn(`dbName`, `tblName`, column) if isTemporalColumn(table, column) => column
+      }
+      Occurrence(definition, aggregate.label, widgetId, dashboardId, dateFilterColumns ++ groupedDates)
+    }
+  }
+
+  private def measureOf(field: Field): Option[(String, String, MeasureExpr)] =
+    field match {
+      case t: TableField      => Some((t.dbName, t.tblName, ColumnRef(t.fieldName)))
+      case e: ExpressionField => MeasureParser.parseArithmetic(e.expression).map(m => (e.dbName, e.tblName, m))
+      case c: CalculatedField => MeasureParser.parseArithmetic(c.expression).map(m => (c.dbName, c.tblName, m))
+      case _                  => None
+    }
+
+  /**
+    * Drops date conditions on the base table (a time range, not part of the definition) and conditions on other
+    * tables (a dimension slice); keeps the rest for validation.
+    * @return the kept conditions and the base-table date columns that were filtered on
+    */
+  private def splitFilters(
+      leaves: Seq[Condition],
+      dbName: String,
+      tblName: String,
+      table: TableSchema
+  ): (Seq[Condition], Set[String]) = {
+    val kept = ArrayBuffer.empty[Condition]
+    val dateColumns = Set.newBuilder[String]
+    leaves.foreach {
+      case c: FieldRelatedCondition =>
+        c.field match {
+          case t: TableField if t.dbName == dbName && t.tblName == tblName =>
+            if (isTemporalColumn(table, t.fieldName)) dateColumns += t.fieldName else kept += c
+          case _: TableField => ()
+          case _             => kept += c
+        }
+      case other => kept += other
+    }
+    (kept, dateColumns.result())
+  }
+
+  private def isTemporalColumn(table: TableSchema, name: String): Boolean =
+    table.columns.exists(column => column.name == name && isTemporal(column))
+
+  private def toCandidate(group: Seq[Occurrence], tables: Map[(String, String), TableSchema]): ScanCandidate = {
+    val first = group.head.definition
+    val widgetIds = group.map(_.widgetId).distinct
+    val dashboardIds = group.map(_.dashboardId).distinct
+    val definition = first.copy(timeField = timeFieldOf(group, tables.get((first.dbName, first.tblName))))
+    val suggestedName = MetricNames.suggest(definition)
+    val labels = group.flatMap(o => o.label.map(o.widgetId -> _)).distinct.map(_._2)
+    ScanCandidate(
+      definition = definition,
+      suggestedName = suggestedName,
+      displayName = mostCommon(labels).getOrElse(suggestedName),
+      source = MetricSources.ScanWidget,
+      evidence = MetricEvidence.truncated(MetricEvidence(widgetIds.size, widgetIds, dashboardIds, measure = None))
+    )
+  }
+
+  /** The base-table date column most widgets group or filter by; else the table's only date column. */
+  private def timeFieldOf(group: Seq[Occurrence], table: Option[TableSchema]): Option[String] = {
+    val usedPerWidget = group.groupBy(_.widgetId).values.toSeq.flatMap(_.flatMap(_.timeColumns).distinct)
+    mostCommon(usedPerWidget).orElse {
+      table.map(_.columns.filter(isTemporal)) match {
+        case Some(Seq(only)) => Some(only.name)
+        case _               => None
+      }
+    }
+  }
+
+  /** Most frequent value; ties go to the alphabetically first. */
+  private def mostCommon(values: Seq[String]): Option[String] =
+    if (values.isEmpty) None
+    else Some(values.groupBy(identity).toSeq.minBy { case (value, hits) => (-hits.size, value) }._1)
+}
