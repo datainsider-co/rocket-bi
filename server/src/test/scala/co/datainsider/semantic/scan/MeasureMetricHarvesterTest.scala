@@ -60,7 +60,7 @@ class MeasureMetricHarvesterTest extends FunSuite {
       measure("###", "R3", "max(amount)")
     )
     val names = MeasureMetricHarvester.harvest(Seq(t)).simples.map(_.suggestedName)
-    assert(names.toSet == Set("revenue_2024", "m_2024_rev"))
+    assert(names.toSet == Set("revenue_2024", "m_2024_rev", "max_orders_amount"))
   }
 
   test("no time field when the table has several or no date columns") {
@@ -68,5 +68,31 @@ class MeasureMetricHarvesterTest extends FunSuite {
       columns = Seq(DoubleColumn("amount", "Amount"), DateTimeColumn("a", "A"), DateTimeColumn("b", "B"))
     )
     assert(MeasureMetricHarvester.harvest(Seq(t)).simples.head.definition.timeField.isEmpty)
+  }
+
+  test("Vietnamese diacritics are stripped and non-ASCII names fall back") {
+    val t = orders(
+      measure("Doanh số", "a", "sum(amount)"),
+      measure("Đơn hàng", "b", "count(amount)"),
+      measure("日本", "c", "min(amount)"),
+      measure("x" * 80, "d", "max(discount)"),
+      measure("Tỷ lệ", "e", "sum(amount) / count(discount)"),
+      measure("日本2", "f", "sum(discount) / count(amount)")
+    )
+    val h = MeasureMetricHarvester.harvest(Seq(t))
+    val names = h.simples.map(_.suggestedName)
+    assert(names.contains("doanh_so"))
+    assert(names.contains("don_hang"))
+    assert(names.contains("min_orders_amount"))
+    assert(names.contains("x" * 63))
+    assert(h.ratios.map(_.suggestedName).contains("ty_le"))
+    assert(h.ratios.size == 2)
+    assert(h.ratios.forall(_.suggestedName.matches("^[a-z][a-z0-9_]{0,62}$")))
+  }
+
+  test("a null defaultExpression is skipped without failing the harvest") {
+    val broken = DoubleColumn("broken", "Broken", defaultExpression = null)
+    val t = orders(broken, measure("rev", "Rev", "sum(amount)"))
+    assert(MeasureMetricHarvester.harvest(Seq(t)).simples.map(_.suggestedName) == Seq("rev"))
   }
 }

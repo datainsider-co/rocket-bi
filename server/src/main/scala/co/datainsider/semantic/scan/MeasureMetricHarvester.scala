@@ -1,7 +1,9 @@
 package co.datainsider.semantic.scan
 
 import co.datainsider.schema.domain.TableSchema
-import co.datainsider.schema.domain.column.Column
+import java.text.Normalizer
+import java.util.Locale
+
 import co.datainsider.semantic.domain._
 
 /** A ratio measure such as `sum(a) / count(b)`: two component candidates and the ratio's own name. */
@@ -29,18 +31,22 @@ object MeasureMetricHarvester {
     for {
       table <- tables
       column <- table.expressionColumns
-      sql <- column.defaultExpression.map(_.expr)
+      sql <- Option(column.defaultExpression).flatten.map(_.expr)
       parsed <- MeasureParser.parseMeasure(sql)
-      name <- normalizeName(column.name)
     } {
       val evidence = MetricEvidence(0, Seq.empty, Seq.empty, Some(s"${table.dbName}.${table.name}.${column.name}"))
       parsed match {
         case ParsedSimple(aggregate) =>
-          simples += candidate(table, aggregate, name, column.displayName, evidence)
+          simples += {
+            val def_ = definition(table, aggregate)
+            candidate(def_, normalizeName(column.name).getOrElse(MetricNames.suggest(def_)), column.displayName, evidence)
+          }
         case ParsedRatio(num, den) =>
           val numerator = component(table, num, evidence)
           val denominator = component(table, den, evidence)
           simples += numerator += denominator
+          val name = normalizeName(column.name)
+            .getOrElse(s"${numerator.suggestedName}_per_${denominator.suggestedName}".take(MaxNameLength))
           ratios += RatioCandidate(name, column.displayName, numerator, denominator, evidence)
       }
     }
@@ -48,18 +54,13 @@ object MeasureMetricHarvester {
   }
 
   private def component(table: TableSchema, aggregate: ParsedAggregate, evidence: MetricEvidence): ScanCandidate = {
-    val name = MetricNames.suggest(definition(table, aggregate))
-    candidate(table, aggregate, name, name, evidence)
+    val d = definition(table, aggregate)
+    val name = MetricNames.suggest(d)
+    candidate(d, name, name, evidence)
   }
 
-  private def candidate(
-      table: TableSchema,
-      aggregate: ParsedAggregate,
-      name: String,
-      displayName: String,
-      evidence: MetricEvidence
-  ): ScanCandidate =
-    ScanCandidate(definition(table, aggregate), name, displayName, MetricSources.ScanMeasure, evidence)
+  private def candidate(d: SimpleDefinition, name: String, displayName: String, evidence: MetricEvidence): ScanCandidate =
+    ScanCandidate(d, name, displayName, MetricSources.ScanMeasure, evidence)
 
   private def definition(table: TableSchema, aggregate: ParsedAggregate): SimpleDefinition =
     SimpleDefinition(table.dbName, table.name, aggregate.measure, aggregate.aggregation, Seq.empty, onlyDateColumn(table))
@@ -73,7 +74,13 @@ object MeasureMetricHarvester {
 
   /** Lower-case `[a-z0-9_]`, no repeated or edge underscores, starts with a letter, at most 63 chars. */
   private[scan] def normalizeName(raw: String): Option[String] = {
-    val cleaned = raw.toLowerCase.replaceAll("[^a-z0-9_]", "_").replaceAll("_+", "_").stripPrefix("_").stripSuffix("_")
+    val ascii = Normalizer
+      .normalize(raw, Normalizer.Form.NFD)
+      .replaceAll("\\p{M}", "")
+      .replace('đ', 'd')
+      .replace('Đ', 'D')
+      .toLowerCase(Locale.ROOT)
+    val cleaned = ascii.replaceAll("[^a-z0-9_]", "_").replaceAll("_+", "_").stripPrefix("_").stripSuffix("_")
     if (cleaned.isEmpty) None
     else {
       val named = if (cleaned.head >= 'a' && cleaned.head <= 'z') cleaned else s"m_$cleaned"
