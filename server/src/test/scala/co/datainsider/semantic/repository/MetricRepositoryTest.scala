@@ -217,4 +217,39 @@ class MetricRepositoryTest extends IntegrationTest {
       client.executeUpdate(s"drop table if exists $dbName.$tmp")
     }
   }
+
+  test("evidence ids are capped at 50 on create and update, keeping order") {
+    val big = MetricEvidence(120, (1L to 120L), (1001L to 1120L), Some("sales.orders.amount"))
+    val expected = big.copy(widgetIds = (1L to 50L), dashboardIds = (1001L to 1050L))
+
+    val id = repo.create(newMetric("capped").copy(evidence = Some(big))).syncGet()
+    assert(repo.get(orgId, id).syncGet().get.evidence.contains(expected))
+
+    repo.update(repo.get(orgId, id).syncGet().get.copy(evidence = None)).syncGet()
+    repo.update(repo.get(orgId, id).syncGet().get.copy(evidence = Some(big))).syncGet()
+    assert(repo.get(orgId, id).syncGet().get.evidence.contains(expected))
+  }
+
+  test("ensureMetricTable adds only the missing column of a partly upgraded table") {
+    val client = injector.instance[JdbcClient](Names.named("mysql"))
+    val dbName = ZConfig.getString("database_schema_testing.database.name")
+    val tmp = "metric_partial_upgrade_tmp"
+    val columns = () => {
+      val buf = scala.collection.mutable.ArrayBuffer.empty[String]
+      client.executeQuery(s"desc $dbName.$tmp")(rs => while (rs.next()) buf += rs.getString("Field"))
+      buf.toSet
+    }
+    client.executeUpdate(s"drop table if exists $dbName.$tmp")
+    try {
+      client.executeUpdate(
+        s"create table $dbName.$tmp(id BIGINT AUTO_INCREMENT PRIMARY KEY, org_id BIGINT NOT NULL, evidence TEXT NULL)"
+      )
+      assert(!columns().contains("broken_reason"))
+      val manager = new BIServiceSchemaManager(client, dbName)
+      assert(manager.ensureMetricTable(tmp, Set("id", "org_id", "evidence", "broken_reason")).syncGet())
+      assert(columns().contains("broken_reason"))
+    } finally {
+      client.executeUpdate(s"drop table if exists $dbName.$tmp")
+    }
+  }
 }

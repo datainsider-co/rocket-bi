@@ -73,7 +73,7 @@ class MySqlMetricRepository(
         orNull(m.certifiedAt),
         m.updatedBy,
         m.updatedAt,
-        orNull(m.evidence.map(e => Serializer.toJson(e))),
+        orNull(m.evidence.map(e => Serializer.toJson(MetricEvidence.truncated(e)))),
         orNull(m.brokenReason)
       )
     }
@@ -164,7 +164,7 @@ class MySqlMetricRepository(
         orNull(m.certifiedAt),
         m.updatedBy,
         m.updatedAt,
-        orNull(m.evidence.map(e => Serializer.toJson(e))),
+        orNull(m.evidence.map(e => Serializer.toJson(MetricEvidence.truncated(e)))),
         orNull(m.brokenReason),
         m.orgId,
         m.id

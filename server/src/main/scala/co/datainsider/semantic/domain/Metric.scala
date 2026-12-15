@@ -60,6 +60,14 @@ case class MetricVersion(
   */
 case class MetricEvidence(widgetCount: Int, widgetIds: Seq[Long], dashboardIds: Seq[Long], measure: Option[String])
 
+object MetricEvidence {
+  val MaxIds = 50
+
+  /** Keeps at most MaxIds widget and dashboard ids, in insertion order. widgetCount is left as is. */
+  def truncated(e: MetricEvidence): MetricEvidence =
+    e.copy(widgetIds = e.widgetIds.take(MaxIds), dashboardIds = e.dashboardIds.take(MaxIds))
+}
+
 object MetricSources {
   val Manual = "manual"
   val ScanWidget = "scan_widget"
