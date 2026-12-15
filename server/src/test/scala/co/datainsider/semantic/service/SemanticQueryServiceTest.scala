@@ -30,7 +30,12 @@ import co.datainsider.caas.user_profile.controller.http.filter.parser.MockUserCo
 import co.datainsider.caas.user_profile.module.MockCaasClientModule
 import co.datainsider.common.client.exception.BadRequestError
 import co.datainsider.semantic.compiler.TimeRange
-import co.datainsider.semantic.controller.request.{CreateMetricRequest, DimensionRequest, SemanticQueryRequest}
+import co.datainsider.semantic.controller.request.{
+  CreateMetricRequest,
+  DimensionRequest,
+  SemanticPreviewRequest,
+  SemanticQueryRequest
+}
 import co.datainsider.semantic.domain.{ColumnRef, Metric, MetricDefinition, RatioDefinition, SimpleDefinition}
 import com.google.inject.name.Names
 import com.twitter.inject.app.TestInjector
@@ -404,5 +409,59 @@ class SemanticQueryServiceTest extends IntegrationTest {
     val e = intercept[BadRequestError](query(Seq(revenue), dimensions = Seq(bad)))
 
     assert(e.getMessage.contains("hour"))
+  }
+
+  private def preview(
+      definition: MetricDefinition,
+      dimensions: Seq[DimensionRequest] = Seq.empty,
+      timeRange: Option[TimeRange] = None
+  ): SemanticQueryResponse =
+    await(service.preview(SemanticPreviewRequest(definition, dimensions, timeRange, None, request)))
+
+  private val january = Some(TimeRange("2024-01-01", "2024-02-01"))
+
+  private val revenueDefinition =
+    SimpleDefinition(db, "orders", ColumnRef("amount"), "SUM", Seq.empty, Some("order_date"))
+
+  test("preview runs an unsaved definition and matches the query of the same definition saved and certified") {
+    val r = preview(revenueDefinition, timeRange = january)
+
+    assert(r.headers == Seq("preview"))
+    assert(r.records == Seq(Seq(130.0)))
+    assert(r.querySetting.isEmpty)
+    assert(query(Seq(revenue), dimensions = Seq.empty, timeRange = january).records == r.records)
+  }
+
+  test("preview of a ratio over existing metrics matches the query of the equivalent ratio metric") {
+    val r = preview(RatioDefinition(orderCount.id, visitCount.id), dimensions = Seq(region))
+
+    assert(r.headers == Seq("region", "preview"))
+    assert(r.records == query(Seq(conversion)).records)
+    assert(r.querySetting.isEmpty)
+  }
+
+  test("preview of a definition on a missing table fails with a bad request") {
+    val missing = SimpleDefinition(db, "no_such_table", ColumnRef("amount"), "SUM", Seq.empty, None)
+
+    val e = intercept[BadRequestError](preview(missing))
+
+    assert(e.getMessage.contains("no_such_table"))
+  }
+
+  test("preview with a time range of a definition without time field fails") {
+    val noTime = SimpleDefinition(db, "orders", ColumnRef("id"), "COUNT", Seq.empty, None)
+
+    val e = intercept[BadRequestError](preview(noTime, timeRange = january))
+
+    assert(e.getMessage.contains("has no time field"))
+  }
+
+  test("preview groups by a time grain, one row per month in order") {
+    val month = DimensionRequest(TableField(db, "orders", "order_date", "Date"), Some("month"))
+
+    val r = preview(revenueDefinition, dimensions = Seq(month))
+
+    assert(r.headers == Seq("order_date_month", "preview"))
+    assert(r.records == Seq(Seq("2024-Jan", 130.0), Seq("2024-Feb", 50.0), Seq("2024-Mar", 20.0)))
   }
 }

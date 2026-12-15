@@ -41,6 +41,12 @@ trait MetricService {
 
   /** The definition that serves queries: the published version, else the draft. */
   def effectiveDefinition(orgId: Long, id: Long): Future[(Metric, MetricDefinition)]
+
+  /**
+    * Checks a definition that belongs to no saved metric (for example one being previewed): fails with a
+    * BadRequestError when it is invalid or a ratio component is missing, broken or not simple.
+    */
+  def validate(orgId: Long, definition: MetricDefinition): Future[Unit]
 }
 
 class MetricServiceImpl(repository: MetricRepository, usageFinder: MetricUsageFinder, healthChecker: MetricHealthChecker)
@@ -336,6 +342,9 @@ class MetricServiceImpl(repository: MetricRepository, usageFinder: MetricUsageFi
       }
     }
   }
+
+  override def validate(orgId: Long, definition: MetricDefinition): Future[Unit] =
+    validateDefinition(orgId, definition, selfId = None)
 
   /**
     * Validates a definition; ratio components resolve to their effective definition in the same org.

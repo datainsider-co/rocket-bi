@@ -135,6 +135,15 @@ class SemanticControllerTest extends FeatureTest {
     server.httpPost(s"/semantic/metrics/$certifiedId/discard_pending", "", headers = member, andExpect = Status.Forbidden)
     server.httpPut("/semantic/relationships/cardinality", """{"relationships":[]}""", headers = member, andExpect = Status.Forbidden)
     server.httpPost("/semantic/metrics/scan", "", headers = member, andExpect = Status.Forbidden)
+    val preview = s"""{"definition":${Serializer.toJson(definition())}}"""
+    server.httpPost("/semantic/preview", preview, headers = member, andExpect = Status.Forbidden)
+  }
+
+  test("admin previews an unsaved definition") {
+    val r = json(server.httpPost("/semantic/preview", s"""{"definition":${Serializer.toJson(definition())}}""", andExpect = Status.Ok))
+
+    assert(r.path("headers").elements().asScala.map(_.asText()).toSeq == Seq("preview"))
+    assert(r.path("records").size() == 1)
   }
 
   test("admin runs a scan and gets the report in snake_case") {

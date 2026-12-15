@@ -7,10 +7,25 @@ import co.datainsider.bi.domain.request.ChartRequest
 import co.datainsider.bi.engine.clickhouse.DataTable
 import co.datainsider.bi.service.{QueryService, RelationshipService}
 import co.datainsider.bi.util.{MonthNumFormatter, QuarterNumFormatter, WeekNumFormatter}
-import co.datainsider.common.client.exception.{BadRequestError, InternalError}
+import co.datainsider.common.client.exception.{
+  BadRequestError,
+  DbExecuteError,
+  DbNotFoundError,
+  InternalError,
+  NotFoundError,
+  TableNotFoundError
+}
 import co.datainsider.semantic.compiler.{DimensionResolver, MetricExpander, TimeRange}
-import co.datainsider.semantic.controller.request.{DimensionRequest, SemanticQueryRequest}
-import co.datainsider.semantic.domain.{Grains, Metric, RatioDefinition, SimpleDefinition}
+import co.datainsider.semantic.controller.request.{DimensionRequest, SemanticPreviewRequest, SemanticQueryRequest}
+import co.datainsider.semantic.domain.{
+  Grains,
+  Metric,
+  MetricDefinition,
+  MetricSources,
+  MetricStatuses,
+  RatioDefinition,
+  SimpleDefinition
+}
 import co.datainsider.semantic.service.SemanticResultMerger.{GroupRow, OutputColumn, RatioOf, ValueOf}
 import com.twitter.util.Future
 
@@ -21,6 +36,9 @@ case class SemanticQueryResponse(headers: Seq[String], records: Seq[Seq[Any]], q
 
 trait SemanticQueryService {
   def query(req: SemanticQueryRequest): Future[SemanticQueryResponse]
+
+  /** Runs an unsaved definition as a metric named "preview"; the response has no savable setting. */
+  def preview(req: SemanticPreviewRequest): Future[SemanticQueryResponse]
 }
 
 class SemanticQueryServiceImpl(
@@ -29,14 +47,19 @@ class SemanticQueryServiceImpl(
     metricExpander: MetricExpander,
     relationshipService: RelationshipService
 ) extends SemanticQueryService {
+  import SemanticQueryServiceImpl.{PreviewId, previewMetric}
 
   private type Table = (String, String)
 
+  /** Finds a metric and the definition to compute it from. */
+  private type Resolver = Long => Future[(Metric, MetricDefinition)]
+
   /**
     * A metric queried as one column of its base table's group.
+    * @param definition what the column is computed from
     * @param timeFields time fields of the definitions the column is computed from
     */
-  private case class QueryColumn(metric: Metric, base: Table, timeFields: Set[String])
+  private case class QueryColumn(metric: Metric, definition: MetricDefinition, base: Table, timeFields: Set[String])
 
   /**
     * How one requested metric is computed: from columns of the groups, then one output column.
@@ -50,10 +73,39 @@ class SemanticQueryServiceImpl(
   )
 
   override def query(req: SemanticQueryRequest): Future[SemanticQueryResponse] = {
+    Future(req.getOrganizationId()).flatMap { orgId =>
+      execute(orgId, req, metricService.effectiveDefinition(orgId, _))
+    }
+  }
+
+  override def preview(req: SemanticPreviewRequest): Future[SemanticQueryResponse] = {
     for {
       orgId <- Future(req.getOrganizationId())
-      _ = validateRequest(req)
-      plans <- Future.collect(req.metricIds.distinct.map(plan(orgId, _)))
+      _ <- metricService.validate(orgId, req.definition)
+      resolve: Resolver = {
+        case PreviewId => Future.value((previewMetric(orgId), req.definition))
+        case id        => metricService.effectiveDefinition(orgId, id)
+      }
+      queryReq = SemanticQueryRequest(
+        Seq(PreviewId),
+        req.dimensions,
+        Seq.empty,
+        req.timeRange,
+        req.limit,
+        req.request
+      )
+      response <- execute(orgId, queryReq, resolve).rescue {
+        // The definition is the caller's input: a table or column it names that cannot be read is a bad request.
+        case e @ (_: NotFoundError | _: TableNotFoundError | _: DbNotFoundError | _: DbExecuteError) =>
+          Future.exception(BadRequestError(s"cannot preview the definition: ${e.getMessage}", e))
+      }
+    } yield response.copy(querySetting = None)
+  }
+
+  private def execute(orgId: Long, req: SemanticQueryRequest, resolve: Resolver): Future[SemanticQueryResponse] = {
+    for {
+      _ <- Future(validateRequest(req))
+      plans <- Future.collect(req.metricIds.distinct.map(plan(resolve, _)))
       info <- relationshipService.getGlobal(orgId)
       _ = plans.foreach(p => checkReachable(p, req, info))
       _ = if (req.timeRange.isDefined) plans.foreach(checkTimeField)
@@ -81,25 +133,26 @@ class SemanticQueryServiceImpl(
     req.timeRange.map(TimeRange.validate).foreach(_.left.foreach(msg => throw BadRequestError(msg)))
   }
 
-  private def plan(orgId: Long, id: Long): Future[Plan] = {
-    metricService.effectiveDefinition(orgId, id).flatMap {
+  private def plan(resolve: Resolver, id: Long): Future[Plan] = {
+    resolve(id).flatMap {
       case (metric, d: SimpleDefinition) =>
-        Future.value(Plan(metric, Seq(QueryColumn(metric, table(d), d.timeField.toSet)), ValueOf(metric.id), Seq(d)))
+        Future.value(Plan(metric, Seq(QueryColumn(metric, d, table(d), d.timeField.toSet)), ValueOf(metric.id), Seq(d)))
       case (metric, r: RatioDefinition) =>
         for {
-          numerator <- component(orgId, metric, r.numeratorId)
-          denominator <- component(orgId, metric, r.denominatorId)
+          numerator <- component(resolve, metric, r.numeratorId)
+          denominator <- component(resolve, metric, r.denominatorId)
         } yield {
           val (num, numDef) = numerator
           val (den, denDef) = denominator
           if (table(numDef) == table(denDef)) {
             // MetricExpander renders a same-table ratio as one expression.
             val timeFields = numDef.timeField.toSet ++ denDef.timeField
-            Plan(metric, Seq(QueryColumn(metric, table(numDef), timeFields)), ValueOf(metric.id), Seq(numDef, denDef))
+            val column = QueryColumn(metric, r, table(numDef), timeFields)
+            Plan(metric, Seq(column), ValueOf(metric.id), Seq(numDef, denDef))
           } else {
             val columns = Seq(
-              QueryColumn(num, table(numDef), numDef.timeField.toSet),
-              QueryColumn(den, table(denDef), denDef.timeField.toSet)
+              QueryColumn(num, numDef, table(numDef), numDef.timeField.toSet),
+              QueryColumn(den, denDef, table(denDef), denDef.timeField.toSet)
             )
             Plan(metric, columns, RatioOf(num.id, den.id), Seq(numDef, denDef))
           }
@@ -107,8 +160,8 @@ class SemanticQueryServiceImpl(
     }
   }
 
-  private def component(orgId: Long, ratio: Metric, id: Long): Future[(Metric, SimpleDefinition)] = {
-    metricService.effectiveDefinition(orgId, id).map {
+  private def component(resolve: Resolver, ratio: Metric, id: Long): Future[(Metric, SimpleDefinition)] = {
+    resolve(id).map {
       case (metric, d: SimpleDefinition) => (metric, d)
       case (metric, _) =>
         throw BadRequestError(s"metric '${ratio.name}': component '${metric.name}' must be simple")
@@ -162,9 +215,8 @@ class SemanticQueryServiceImpl(
       relationships: RelationshipInfo,
       columns: Seq[QueryColumn]
   ): Future[Seq[GroupRow]] = {
-    val metricFunctions = columns.map(c => MetricFunction(c.metric.id, c.metric.name))
     Future
-      .collect(metricFunctions.map(metricExpander.toFunction(orgId, _, req.timeRange)))
+      .collect(columns.map(c => metricExpander.toFunction(orgId, c.metric, c.definition, None, req.timeRange)))
       .flatMap { expanded =>
         val metricColumns = columns.zip(expanded).map { case (c, fn) => TableColumn(c.metric.name, fn) }
         val setting = TableChartSetting(
@@ -239,5 +291,34 @@ class SemanticQueryServiceImpl(
       columns = dimensionColumns(req) ++
         plans.map(p => TableColumn(p.metric.name, MetricFunction(p.metric.id, p.metric.name))),
       filters = filters(req.filters)
+    )
+}
+
+object SemanticQueryServiceImpl {
+
+  /** The id a previewed definition is planned under: no saved metric has id 0. */
+  private val PreviewId = 0L
+
+  private def previewMetric(orgId: Long): Metric =
+    Metric(
+      id = PreviewId,
+      orgId = orgId,
+      name = "preview",
+      displayName = "Preview",
+      description = "",
+      synonyms = Seq.empty,
+      format = None,
+      direction = "neutral",
+      status = MetricStatuses.Draft,
+      publishedVersionId = None,
+      pendingVersionId = None,
+      draftDefinition = None,
+      targets = Seq.empty,
+      source = MetricSources.Manual,
+      userModified = false,
+      certifiedBy = None,
+      certifiedAt = None,
+      updatedBy = "",
+      updatedAt = 0L
     )
 }

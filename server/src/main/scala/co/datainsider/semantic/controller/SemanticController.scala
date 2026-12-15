@@ -144,6 +144,12 @@ class SemanticController @Inject() (
     }
   }
 
+  filter(adminOnly).post("/semantic/preview") { request: SemanticPreviewRequest =>
+    Profiler("/semantic/preview POST") {
+      queryService.preview(request)
+    }
+  }
+
   post("/semantic/measures/parse") { request: ParseMeasureRequest =>
     Profiler("/semantic/measures/parse POST") {
       Future(request.getOrganizationId()).flatMap { orgId =>
