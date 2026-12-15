@@ -26,8 +26,21 @@ object CardinalityMerger {
     existing.copy(relationships = merged)
   }
 
+  /**
+    * Relationships saved without a cardinality keep the one stored for the same relationship, so clients that do not
+    * know the field cannot wipe it. A cardinality is changed only by sending one.
+    */
+  def keepStored(stored: RelationshipInfo, incoming: RelationshipInfo): RelationshipInfo = {
+    val kept = incoming.relationships.map {
+      case rel if rel.cardinality.isEmpty =>
+        stored.relationships.find(sameRelationship(_, rel)).fold(rel)(s => rel.copy(cardinality = s.cardinality))
+      case rel => rel
+    }
+    incoming.copy(relationships = kept)
+  }
+
   // Field types are ignored: clients may send the type differently from how the relationship was saved.
-  private def sameRelationship(a: Relationship, b: Relationship): Boolean =
+  def sameRelationship(a: Relationship, b: Relationship): Boolean =
     a.firstView == b.firstView && a.secondView == b.secondView && pairKeys(a.fieldPairs) == pairKeys(b.fieldPairs)
 
   private def pairKeys(pairs: Seq[FieldPair]): Set[(Any, Any)] =
