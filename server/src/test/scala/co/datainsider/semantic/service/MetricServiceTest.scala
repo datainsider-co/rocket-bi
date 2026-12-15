@@ -4,7 +4,10 @@ import co.datainsider.common.client.exception.{BadRequestError, NotFoundError}
 import co.datainsider.semantic.controller.request.{CreateMetricRequest, UpdateMetricRequest}
 import co.datainsider.bi.domain.query.{And, Equal, TableField}
 import co.datainsider.semantic.domain._
-import com.twitter.util.{Await, Future}
+import co.datainsider.bi.domain.RelationshipInfo
+import co.datainsider.bi.service.RelationshipService
+import co.datainsider.schema.client.MockSchemaClientService
+import com.twitter.util.{Await, Duration, Future, FuturePool}
 import org.scalatest.FunSuite
 
 class MetricServiceTest extends FunSuite {
@@ -216,5 +219,84 @@ class MetricServiceTest extends FunSuite {
     val svc = new MetricServiceImpl(new FailingRepo, new StubFinder())
     val a = await(svc.create(org, "u", req("a")))
     assert(failure(svc.create(org, "u", req("r", RatioDefinition(a.id, 99)))).isInstanceOf[IllegalStateException])
+  }
+  test("a certified simple metric cannot be edited into a ratio of itself") {
+    val (_, svc) = fixture()
+    val a = await(svc.create(org, "u", req("a")))
+    val b = await(svc.create(org, "u", req("b")))
+    await(svc.certify(org, "admin", Seq(a.id, b.id)))
+    val err = failure(svc.update(org, "u", a.id, UpdateMetricRequest(definition = Some(RatioDefinition(a.id, b.id)))))
+    assert(err.isInstanceOf[BadRequestError] && err.getMessage.contains("itself"))
+  }
+
+  test("a batch certify that would make ratios of each other is rejected and certifies nothing") {
+    val (_, svc) = fixture()
+    val Seq(a, b, c) = Seq("a", "b", "c").map(n => await(svc.create(org, "u", req(n))))
+    await(svc.certify(org, "admin", Seq(a.id, b.id, c.id)))
+    await(svc.update(org, "u", a.id, UpdateMetricRequest(definition = Some(RatioDefinition(b.id, c.id)))))
+    await(svc.update(org, "u", b.id, UpdateMetricRequest(definition = Some(RatioDefinition(a.id, c.id)))))
+
+    val err = failure(svc.certify(org, "admin", Seq(a.id, b.id)))
+
+    assert(err.isInstanceOf[BadRequestError] && err.getMessage.contains("simple"))
+    assert(await(svc.effectiveDefinition(org, a.id))._2 == simple())
+    assert(await(svc.effectiveDefinition(org, b.id))._2 == simple())
+  }
+
+  test("a batch certify may certify a ratio together with its components") {
+    val (_, svc) = fixture()
+    val a = await(svc.create(org, "u", req("a")))
+    val b = await(svc.create(org, "u", req("b")))
+    val r = await(svc.create(org, "u", req("r", RatioDefinition(a.id, b.id))))
+    assert(await(svc.certify(org, "admin", Seq(r.id, a.id, b.id, a.id))).map(_.id) == Seq(r.id, a.id, b.id))
+  }
+
+  test("the catalog terminates on ratio metrics that reference each other") {
+    val (repo, svc) = fixture()
+    val Seq(a, b, c) = Seq("a", "b", "c").map(n => await(svc.create(org, "u", req(n))))
+    await(svc.certify(org, "admin", Seq(a.id, b.id, c.id)))
+    // Written straight to the repository: the service refuses to build this cycle.
+    def publish(m: Metric, d: MetricDefinition): Unit = {
+      val versionId = await(repo.createVersion(MetricVersion(0, m.id, d, "u", 0)))
+      await(repo.update(await(svc.get(org, m.id)).copy(publishedVersionId = Some(versionId))))
+    }
+    publish(a, RatioDefinition(b.id, c.id))
+    publish(b, RatioDefinition(a.id, c.id))
+    publish(c, RatioDefinition(c.id, c.id))
+    val relationships = new RelationshipService {
+      override def getGlobal(orgId: Long) = Future.value(RelationshipInfo(Seq.empty, Seq.empty))
+      override def createOrUpdateGlobal(orgId: Long, info: RelationshipInfo) = Future.True
+      override def deleteGlobal(orgId: Long) = Future.True
+      override def get(orgId: Long, dashboardId: Long) = getGlobal(orgId)
+      override def createOrUpdate(orgId: Long, dashboardId: Long, info: RelationshipInfo) = Future.True
+      override def delete(orgId: Long, dashboardId: Long) = Future.True
+      override def cleanup(orgId: Long) = Future.True
+    }
+    val catalog = new SemanticCatalogServiceImpl(svc, relationships, MockSchemaClientService())
+
+    val pool = FuturePool.unboundedPool
+    val result = Await.result(pool(catalog.catalog(org)).flatten, Duration.fromSeconds(10))
+
+    assert(result.map(m => m.name -> m.tables).toMap == Map("a" -> Seq.empty, "b" -> Seq.empty, "c" -> Seq.empty))
+  }
+
+  test("deleting a component of a ratio is refused unless forced, naming the ratio") {
+    val (_, svc) = fixture()
+    val a = await(svc.create(org, "u", req("a")))
+    val b = await(svc.create(org, "u", req("b")))
+    val c = await(svc.create(org, "u", req("c")))
+    await(svc.create(org, "u", req("draft_ratio", RatioDefinition(a.id, b.id))))
+    val published = await(svc.create(org, "u", req("published_ratio", RatioDefinition(b.id, a.id))))
+    await(svc.certify(org, "admin", Seq(published.id)))
+    val pending = await(svc.create(org, "u", req("pending_ratio", RatioDefinition(b.id, c.id))))
+    await(svc.certify(org, "admin", Seq(pending.id)))
+    await(svc.update(org, "u", pending.id, UpdateMetricRequest(definition = Some(RatioDefinition(c.id, a.id)))))
+
+    val err = failure(svc.delete(org, a.id, force = false))
+
+    assert(err.isInstanceOf[BadRequestError])
+    Seq("draft_ratio", "published_ratio", "pending_ratio").foreach(n => assert(err.getMessage.contains(n), n))
+    assert(await(svc.get(org, a.id)).id == a.id)
+    assert(await(svc.delete(org, a.id, force = true)))
   }
 }

@@ -104,7 +104,7 @@ class MetricServiceImpl(repository: MetricRepository, usageFinder: MetricUsageFi
       case None => Future.value(metric)
       case Some(definition) =>
         def same(a: MetricDefinition, b: MetricDefinition) = Serializer.toJson(a) == Serializer.toJson(b)
-        validateDefinition(orgId, definition).flatMap { _ =>
+        validateDefinition(orgId, definition, selfId = Some(metric.id)).flatMap { _ =>
           metric.publishedVersionId match {
             case None =>
               Future.value(
@@ -141,47 +141,46 @@ class MetricServiceImpl(repository: MetricRepository, usageFinder: MetricUsageFi
   }
 
   override def certify(orgId: Long, user: String, ids: Seq[Long]): Future[Seq[Metric]] = {
-    // Resolve and validate everything first so a bad id does not leave a half-certified batch.
-    Future.collect(ids.map(id => get(orgId, id).flatMap(prepareCertify(orgId, _)))).flatMap { plans =>
-      plans.foldLeft(Future.value(Seq.empty[Metric])) { (acc, plan) =>
+    // Resolve and validate everything first so a bad id does not leave a half-certified batch. Each definition is
+    // validated against the state after the batch, so the batch cannot certify ratios of ratios (or cycles).
+    for {
+      metrics <- Future.collect(ids.distinct.map(get(orgId, _)))
+      certifying <- Future.collect(metrics.map(m => definitionToCertify(m).map(m -> _)))
+      afterBatch = certifying.map { case (m, d) => m.id -> d }.toMap
+      _ <- Future.collect(certifying.map {
+        case (m, d) => validateDefinition(orgId, d, selfId = Some(m.id), overrides = afterBatch)
+      })
+      plans = metrics.map(prepareCertify)
+      certified <- plans.foldLeft(Future.value(Seq.empty[Metric])) { (acc, plan) =>
         acc.flatMap(done => plan(user).map(done :+ _))
       }
+    } yield certified
+  }
+
+  private def definitionToCertify(metric: Metric): Future[MetricDefinition] = {
+    (metric.pendingVersionId, metric.publishedVersionId, metric.draftDefinition) match {
+      case (Some(pendingId), _, _)   => loadVersion(metric, pendingId).map(_.definition)
+      case (None, None, Some(draft)) => Future.value(draft)
+      case _                         => Future.exception(BadRequestError(s"metric '${metric.name}' has nothing to certify"))
     }
   }
 
-  private def prepareCertify(orgId: Long, metric: Metric): Future[String => Future[Metric]] = {
+  /** Only called after definitionToCertify succeeded for the metric. */
+  private def prepareCertify(metric: Metric): String => Future[Metric] = { user =>
+    val now = System.currentTimeMillis()
+    val certified = metric.copy(
+      status = MetricStatuses.Certified,
+      certifiedBy = Some(user),
+      certifiedAt = Some(now),
+      updatedBy = user,
+      updatedAt = now
+    )
     (metric.pendingVersionId, metric.publishedVersionId, metric.draftDefinition) match {
       case (Some(pendingId), _, _) =>
-        loadVersion(metric, pendingId).flatMap(v => validateDefinition(orgId, v.definition)).map { _ => user =>
-          val now = System.currentTimeMillis()
-          save(
-            metric.copy(
-              publishedVersionId = Some(pendingId),
-              pendingVersionId = None,
-              status = MetricStatuses.Certified,
-              certifiedBy = Some(user),
-              certifiedAt = Some(now),
-              updatedBy = user,
-              updatedAt = now
-            )
-          )
-        }
+        save(certified.copy(publishedVersionId = Some(pendingId), pendingVersionId = None))
       case (None, None, Some(draft)) =>
-        validateDefinition(orgId, draft).map { _ => user =>
-          val now = System.currentTimeMillis()
-          repository.createVersion(MetricVersion(0, metric.id, draft, user, now)).flatMap { versionId =>
-            save(
-              metric.copy(
-                publishedVersionId = Some(versionId),
-                draftDefinition = None,
-                status = MetricStatuses.Certified,
-                certifiedBy = Some(user),
-                certifiedAt = Some(now),
-                updatedBy = user,
-                updatedAt = now
-              )
-            )
-          }
+        repository.createVersion(MetricVersion(0, metric.id, draft, user, now)).flatMap { versionId =>
+          save(certified.copy(publishedVersionId = Some(versionId), draftDefinition = None))
         }
       case _ => Future.exception(BadRequestError(s"metric '${metric.name}' has nothing to certify"))
     }
@@ -205,8 +204,39 @@ class MetricServiceImpl(repository: MetricRepository, usageFinder: MetricUsageFi
       _ = if (usages.nonEmpty) {
         throw BadRequestError(s"metric '${metric.name}' is used by ${usages.size} widget(s); delete with force to remove it")
       }
+      ratios <- if (force) Future.value(Seq.empty) else ratiosUsing(orgId, id)
+      _ = if (ratios.nonEmpty) {
+        val names = ratios.map(r => s"'${r.name}'").mkString(", ")
+        throw BadRequestError(
+          s"metric '${metric.name}' is a component of ratio metric(s) $names; delete with force to remove it"
+        )
+      }
       deleted <- repository.delete(orgId, id)
     } yield deleted
+  }
+
+  /** Metrics of the org whose draft, published or pending definition is a ratio over the metric. */
+  private def ratiosUsing(orgId: Long, id: Long): Future[Seq[Metric]] = {
+    def uses(d: MetricDefinition): Boolean = d match {
+      case r: RatioDefinition => r.numeratorId == id || r.denominatorId == id
+      case _                  => false
+    }
+    def definitions(m: Metric): Future[Seq[MetricDefinition]] =
+      Future
+        .collect((m.publishedVersionId.toSeq ++ m.pendingVersionId).map(repository.getVersion))
+        .map(_.flatten.filter(_.metricId == m.id).map(_.definition) ++ m.draftDefinition)
+    listAll(orgId, from = 0, found = Seq.empty).flatMap { metrics =>
+      Future
+        .collect(metrics.filter(_.id != id).map(m => definitions(m).map(ds => m -> ds.exists(uses))))
+        .map(_.collect { case (m, true) => m })
+    }
+  }
+
+  private def listAll(orgId: Long, from: Int, found: Seq[Metric], pageSize: Int = 200): Future[Seq[Metric]] = {
+    repository.list(orgId, Set.empty, None, from, pageSize).flatMap { page =>
+      val all = found ++ page.data
+      if (page.data.size < pageSize) Future.value(all) else listAll(orgId, from + pageSize, all, pageSize)
+    }
   }
 
   override def get(orgId: Long, id: Long): Future[Metric] = {
@@ -238,19 +268,33 @@ class MetricServiceImpl(repository: MetricRepository, usageFinder: MetricUsageFi
     }
   }
 
-  /** Validates a definition; ratio components resolve to their effective definition in the same org. */
-  private def validateDefinition(orgId: Long, definition: MetricDefinition): Future[Unit] = {
+  /**
+    * Validates a definition; ratio components resolve to their effective definition in the same org.
+    * @param selfId the metric the definition belongs to; a ratio may not use it as a component
+    * @param overrides definitions that components will have once a certify batch is applied
+    */
+  private def validateDefinition(
+      orgId: Long,
+      definition: MetricDefinition,
+      selfId: Option[Long] = None,
+      overrides: Map[Long, MetricDefinition] = Map.empty
+  ): Future[Unit] = {
     val componentIds = definition match {
       case r: RatioDefinition => Seq(r.numeratorId, r.denominatorId).distinct
       case _                  => Seq.empty
     }
+    if (selfId.exists(componentIds.contains)) {
+      return Future.exception(BadRequestError("a ratio metric cannot use itself as a component; components must be other, simple metrics"))
+    }
     Future
-      .collect(componentIds.map { cid =>
-        // A missing or broken component is "unresolved" (reported by the validator); other failures propagate.
-        // A never-certified draft component is allowed: its effective definition is its draft definition.
-        effectiveDefinition(orgId, cid).map(r => Option(cid -> r._2)).handle {
-          case _: NotFoundError | _: BadRequestError => None
-        }
+      .collect(componentIds.map {
+        case cid if overrides.contains(cid) => Future.value(Option(cid -> overrides(cid)))
+        case cid =>
+          // A missing or broken component is "unresolved" (reported by the validator); other failures propagate.
+          // A never-certified draft component is allowed: its effective definition is its draft definition.
+          effectiveDefinition(orgId, cid).map(r => Option(cid -> r._2)).handle {
+            case _: NotFoundError | _: BadRequestError => None
+          }
       })
       .flatMap { resolved =>
         val byId = resolved.flatten.toMap

@@ -71,30 +71,33 @@ class SemanticCatalogServiceImpl(
     }
   }
 
-  /** A ratio can be grouped only by what both of its components can be grouped by. */
+  /**
+    * A ratio can be grouped only by what both of its components can be grouped by. Components resolve one level
+    * only, as in queries: a component that is not simple leaves the ratio with no tables, so cycles terminate.
+    */
   private def reachableTables(
       orgId: Long,
       metric: Metric,
       info: co.datainsider.bi.domain.RelationshipInfo
   ): Future[Set[Table]] = {
+    def fromSimple(d: SimpleDefinition): Set[Table] = DimensionResolver.reachableTables((d.dbName, d.tblName), info)
+    val unresolved: PartialFunction[Throwable, Set[Table]] = { case _: NotFoundError | _: BadRequestError => Set.empty }
+
     metricService
       .effectiveDefinition(orgId, metric.id)
       .flatMap {
-        case (_, d: SimpleDefinition) => Future.value(DimensionResolver.reachableTables((d.dbName, d.tblName), info))
+        case (_, d: SimpleDefinition) => Future.value(fromSimple(d))
         case (_, r: RatioDefinition) =>
           Future
-            .collect(Seq(r.numeratorId, r.denominatorId).map(reachableTables(orgId, _, info)))
+            .collect(Seq(r.numeratorId, r.denominatorId).map { id =>
+              metricService.effectiveDefinition(orgId, id).map {
+                case (_, d: SimpleDefinition) => fromSimple(d)
+                case _                        => Set.empty[Table]
+              }.handle(unresolved)
+            })
             .map(_.reduce(_ intersect _))
       }
-      .handle { case _: NotFoundError | _: BadRequestError => Set.empty[Table] }
-  }
-
-  private def reachableTables(
-      orgId: Long,
-      metricId: Long,
-      info: co.datainsider.bi.domain.RelationshipInfo
-  ): Future[Set[Table]] = {
-    metricService.get(orgId, metricId).flatMap(reachableTables(orgId, _, info))
+      .handle(unresolved)
   }
 
   private def loadColumns(orgId: Long, tables: Set[Table]): Future[Map[Table, Seq[CatalogColumn]]] = {
