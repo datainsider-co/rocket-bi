@@ -3,6 +3,7 @@ package co.datainsider.semantic.scan
 import co.datainsider.bi.domain.query._
 import co.datainsider.bi.domain.Relationship
 import co.datainsider.bi.service.{QueryExecutor, RelationshipService}
+import co.datainsider.semantic.service.CardinalityMerger
 import com.twitter.inject.Logging
 import com.twitter.conversions.DurationOps._
 import com.twitter.finagle.util.DefaultTimer
@@ -39,20 +40,35 @@ class CardinalityInfererImpl(
     relationshipService.getGlobal(orgId).flatMap { info =>
       // sequential on purpose: each check is a full-table group by on the customer's warehouse
       val uniqueness = mutable.Map.empty[(String, String, Seq[String]), Boolean]
-      val initial: Future[Seq[Option[String]]] = Future.value(Seq.empty)
+      val initial: Future[Seq[(Relationship, String)]] = Future.value(Seq.empty)
       val inferredFuture = info.relationships.foldLeft(initial) { (accFuture, r) =>
-        accFuture.flatMap(acc => inferOne(orgId, r, uniqueness).map(acc :+ _))
+        accFuture.flatMap(acc => inferOne(orgId, r, uniqueness).map(c => acc ++ c.map(r -> _)))
       }
       inferredFuture.flatMap { inferred =>
-        val filled = inferred.zip(info.relationships).count { case (c, r) => c.isDefined && r.cardinality.isEmpty }
-        if (filled == 0) Future.value(0)
-        else {
-          val updated = info.relationships.zip(inferred).map {
-            case (r, c) => r.copy(cardinality = r.cardinality.orElse(c))
-          }
-          relationshipService.createOrUpdateGlobal(orgId, info.copy(relationships = updated)).map(_ => filled)
-        }
+        if (inferred.isEmpty) Future.value(0) else writeBack(orgId, inferred)
       }
+    }
+  }
+
+  /**
+    * The queries can take minutes, during which an admin may edit the relationships: the stored info is re-read and
+    * only relationships that still exist and still have no cardinality are filled; everything else is kept as re-read.
+    */
+  private def writeBack(orgId: Long, inferred: Seq[(Relationship, String)]): Future[Int] = {
+    relationshipService.getGlobal(orgId).flatMap { current =>
+      var filled = 0
+      val updated = current.relationships.map { r =>
+        if (r.cardinality.isDefined) r
+        else
+          inferred.find { case (source, _) => CardinalityMerger.sameRelationship(source, r) } match {
+            case Some((_, cardinality)) =>
+              filled += 1
+              r.copy(cardinality = Some(cardinality))
+            case None => r
+          }
+      }
+      if (filled == 0) Future.value(0)
+      else relationshipService.createOrUpdateGlobal(orgId, current.copy(relationships = updated)).map(_ => filled)
     }
   }
 

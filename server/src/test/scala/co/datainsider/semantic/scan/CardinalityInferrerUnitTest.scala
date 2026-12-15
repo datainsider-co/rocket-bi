@@ -65,4 +65,52 @@ class CardinalityInferrerUnitTest extends FunSuite {
     assert(n == 1)
     assert(rels.info.relationships.map(_.cardinality) == Seq(None, Some("one_to_one")))
   }
+
+  test("relationships changed while the run queries are kept as re-read; only still-empty ones are filled") {
+    val ordersCustomers = rel("orders", "customers")
+    val visitsCustomers = rel("visits", "customers")
+    val rels = new FakeRelationships(info(ordersCustomers, visitsCustomers))
+    val added = rel("refunds", "orders")
+    val executor = new FakeExecutor {
+      override def execute(orgId: Long, sql: String, formatValues: Boolean): Future[DataTable] = {
+        if (executed.get == 0) {
+          // an admin sets a cardinality and adds a relationship while the scan is running
+          val current = rels.info
+          rels.info = current.copy(
+            views = current.views ++ Seq(added.firstView, added.secondView),
+            relationships = current.relationships.map { r =>
+              if (r == visitsCustomers) r.copy(cardinality = Some("many_to_many")) else r
+            } :+ added
+          )
+        }
+        super.execute(orgId, sql, formatValues)
+      }
+    }
+    val n = Await.result(new CardinalityInfererImpl(rels, executor).infer(1L), 5.seconds)
+    assert(n == 1)
+    assert(
+      rels.info.relationships.map(_.cardinality) == Seq(Some("one_to_one"), Some("many_to_many"), None)
+    )
+    assert(rels.info.relationships.last == added)
+    assert(rels.info.views.contains(added.firstView))
+  }
+
+  test("nothing is written when every inferred relationship was set or removed meanwhile") {
+    val ordersCustomers = rel("orders", "customers")
+    var writes = 0
+    val rels = new FakeRelationships(info(ordersCustomers)) {
+      override def createOrUpdateGlobal(orgId: Long, i: RelationshipInfo): Future[Boolean] = {
+        writes += 1
+        super.createOrUpdateGlobal(orgId, i)
+      }
+    }
+    val executor = new FakeExecutor {
+      override def execute(orgId: Long, sql: String, formatValues: Boolean): Future[DataTable] = {
+        rels.info = info()
+        super.execute(orgId, sql, formatValues)
+      }
+    }
+    assert(Await.result(new CardinalityInfererImpl(rels, executor).infer(1L), 5.seconds) == 0)
+    assert(writes == 0)
+  }
 }
