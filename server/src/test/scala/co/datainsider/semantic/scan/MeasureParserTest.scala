@@ -82,4 +82,23 @@ class MeasureParserTest extends FunSuite {
       assert(MeasureParser.parseMeasure(s).isEmpty, s)
     }
   }
+
+  test("deeply nested input returns None without throwing") {
+    val deep = "(" * 5000 + "amount" + ")" * 5000
+    assert(MeasureParser.parseArithmetic(deep).isEmpty)
+    assert(MeasureParser.parseMeasure(s"sum($deep)").isEmpty)
+  }
+
+  test("nesting past the depth cap returns None, within it parses") {
+    def nest(n: Int) = "(" * n + "amount" + ")" * n
+    assert(MeasureParser.parseArithmetic(nest(150)).isEmpty)
+    assert(MeasureParser.parseMeasure(s"sum(${nest(150)})").isEmpty)
+    assert(MeasureParser.parseArithmetic(nest(50)).contains(amount))
+  }
+
+  test("long operator chains and over-long expressions return None") {
+    assert(MeasureParser.parseArithmetic(Seq.fill(3000)("a").mkString("+")).isEmpty)
+    assert(MeasureParser.parseArithmetic("a" * 10001).isEmpty)
+    assert(MeasureParser.parseArithmetic(Seq.fill(20)("a").mkString("+")).isDefined)
+  }
 }

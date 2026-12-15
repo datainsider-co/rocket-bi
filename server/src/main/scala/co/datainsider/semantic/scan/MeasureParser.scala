@@ -26,17 +26,41 @@ object MeasureParser {
     "COUNT" -> "COUNT"
   )
 
+  /** Longer expressions are not parsed. */
+  val MaxLength = 10000
+
+  /** Deepest nesting of parentheses and aggregates the parser follows; deeper input yields None. */
+  val MaxDepth = 100
+
   def parseArithmetic(sql: String): Option[MeasureExpr] =
-    tokenize(sql).flatMap { tokens =>
+    tokenizeBounded(sql).flatMap { tokens =>
       val parser = new Parser(tokens)
-      parser.arithmetic().filter(_ => parser.atEnd)
+      parser.arithmetic().filter(e => parser.atEnd && shallow(e))
     }
 
   def parseMeasure(sql: String): Option[ParsedMeasure] =
-    tokenize(sql).flatMap { tokens =>
+    tokenizeBounded(sql).flatMap { tokens =>
       val parser = new Parser(tokens)
-      parser.measure().filter(_ => parser.atEnd)
+      parser.measure().filter(m => parser.atEnd && shallow(m))
     }
+
+  /** Long operator chains build deep trees without nesting; later code recurses over them, so cap their depth too. */
+  private def shallow(e: MeasureExpr): Boolean = treeDepth(e) <= MaxDepth
+
+  private def shallow(m: ParsedMeasure): Boolean =
+    m match {
+      case ParsedSimple(agg)     => shallow(agg.measure)
+      case ParsedRatio(num, den) => shallow(num.measure) && shallow(den.measure)
+    }
+
+  private def treeDepth(e: MeasureExpr): Int =
+    e match {
+      case BinaryOp(_, l, r) => 1 + math.max(treeDepth(l), treeDepth(r))
+      case _                 => 1
+    }
+
+  private def tokenizeBounded(sql: String): Option[Seq[Token]] =
+    if (sql == null || sql.length > MaxLength) None else tokenize(sql)
 
   private def tokenize(sql: String): Option[Seq[Token]] = {
     val tokens = Seq.newBuilder[Token]
@@ -82,6 +106,16 @@ object MeasureParser {
 
   private class Parser(tokens: Seq[Token]) {
     private var pos = 0
+    private var depth = 0
+
+    /** Runs one nesting level; past MaxDepth gives None instead of recursing further. */
+    private def nested[T](body: => Option[T]): Option[T] =
+      if (depth >= MaxDepth) None
+      else {
+        depth += 1
+        try body
+        finally depth -= 1
+      }
 
     def atEnd: Boolean = pos >= tokens.length
 
@@ -91,7 +125,7 @@ object MeasureParser {
     private def accept(char: Char): Boolean =
       if (peek.contains(Sym(char))) { pos += 1; true } else false
 
-    def arithmetic(): Option[MeasureExpr] = additive()
+    def arithmetic(): Option[MeasureExpr] = nested(additive())
 
     private def additive(): Option[MeasureExpr] = binaryChain(multiplicative _, Seq('+', '-'))
 
@@ -173,7 +207,9 @@ object MeasureParser {
       } else aggregate().map(ParsedSimple)
 
     /** measure := operand ('/' operand)? ; a ratio needs two simple aggregates, so ratios never nest. */
-    def measure(): Option[ParsedMeasure] =
+    def measure(): Option[ParsedMeasure] = nested(measureChain())
+
+    private def measureChain(): Option[ParsedMeasure] =
       operand().flatMap { first =>
         if (accept('/')) {
           (first, operand()) match {

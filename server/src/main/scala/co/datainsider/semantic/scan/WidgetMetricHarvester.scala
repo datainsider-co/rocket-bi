@@ -29,8 +29,12 @@ object WidgetMetricHarvester {
   )
   private val GroupByClassName = "group"
 
-  /** Subtrees that hold conditions or orderings, not the measures a widget shows. */
-  private val SkippedKeys = Set("filters", "sorts")
+  /**
+    * Subtrees that are not the chart's output columns: conditions (WHERE, HAVING, joins), orderings and nested
+    * queries, whose aggregates are computed under their own conditions.
+    */
+  private val SkippedKeys =
+    Set("filters", "sorts", "aggregate_conditions", "join_conditions", "views", "sql_views", "query_views")
 
   /** One aggregate of one widget. `definition.timeField` is always None here; it is decided per group. */
   private case class Occurrence(
@@ -76,7 +80,7 @@ object WidgetMetricHarvester {
     val tree = Serializer.mapper.underlying.valueToTree[JsonNode](chart.setting)
     val aggregates = ArrayBuffer.empty[AggregateNode]
     val groupedColumns = ArrayBuffer.empty[GroupedColumn]
-    walk(tree, parent = None, aggregates, groupedColumns)
+    walk(tree, aggregates, groupedColumns)
 
     // Filters are OR-ed together: more than one element cannot be a metric's filter.
     val filters = Option(chart.setting.filters).getOrElse(Array.empty[Condition])
@@ -87,25 +91,44 @@ object WidgetMetricHarvester {
     }
   }
 
+  /** Finds the chart's output columns (`TableColumn`s) and reads aggregates and group-bys only from them. */
   private def walk(
       node: JsonNode,
-      parent: Option[JsonNode],
+      aggregates: ArrayBuffer[AggregateNode],
+      groupedColumns: ArrayBuffer[GroupedColumn]
+  ): Unit = {
+    if (node.isObject) {
+      if (isTableColumn(node)) walkFunction(node.get("function"), labelOf(node), aggregates, groupedColumns)
+      else
+        node.fields().asScala.foreach { entry =>
+          if (!SkippedKeys.contains(entry.getKey)) walk(entry.getValue, aggregates, groupedColumns)
+        }
+    } else if (node.isArray) {
+      node.elements().asScala.foreach(walk(_, aggregates, groupedColumns))
+    }
+  }
+
+  private def isTableColumn(node: JsonNode): Boolean =
+    node.path("name").isTextual && node.path("function").isObject
+
+  /** Walks a column's function; descends through wrappers such as `dynamic_function`. */
+  private def walkFunction(
+      node: JsonNode,
+      label: Option[String],
       aggregates: ArrayBuffer[AggregateNode],
       groupedColumns: ArrayBuffer[GroupedColumn]
   ): Unit = {
     if (node.isObject) {
       val className = node.path("class_name").asText()
       if (Aggregations.contains(className)) {
-        if (!hasScalarFunction(node)) aggregates += AggregateNode(node, parent.flatMap(labelOf))
+        if (!hasScalarFunction(node)) aggregates += AggregateNode(node, label)
       } else if (className == GroupByClassName) {
         groupedColumnOf(node).foreach(groupedColumns += _)
       } else {
-        node.fields().asScala.foreach { entry =>
-          if (!SkippedKeys.contains(entry.getKey)) walk(entry.getValue, Some(node), aggregates, groupedColumns)
-        }
+        node.elements().asScala.foreach(walkFunction(_, label, aggregates, groupedColumns))
       }
     } else if (node.isArray) {
-      node.elements().asScala.foreach(walk(_, None, aggregates, groupedColumns))
+      node.elements().asScala.foreach(walkFunction(_, label, aggregates, groupedColumns))
     }
   }
 
@@ -114,9 +137,9 @@ object WidgetMetricHarvester {
     scalar != null && !scalar.isNull
   }
 
-  /** The label users see: the `name` of the enclosing `TableColumn`. */
-  private def labelOf(parent: JsonNode): Option[String] =
-    Option(parent.get("name")).filter(_.isTextual).map(_.asText()).filter(_.nonEmpty)
+  /** The label users see: the `TableColumn`'s `name`. */
+  private def labelOf(column: JsonNode): Option[String] =
+    Option(column.get("name")).filter(_.isTextual).map(_.asText()).filter(_.nonEmpty)
 
   private def groupedColumnOf(node: JsonNode): Option[GroupedColumn] = {
     val field = node.path("field")
@@ -152,7 +175,9 @@ object WidgetMetricHarvester {
       if MetricValidator.validate(definition, _ => None).isRight
     } yield {
       val groupedDates = groupedColumns.collect {
-        case GroupedColumn(`dbName`, `tblName`, column) if isTemporalColumn(table, column) => column
+        case GroupedColumn(db, tbl, column)
+            if db.equalsIgnoreCase(dbName) && tbl.equalsIgnoreCase(tblName) && isTemporalColumn(table, column) =>
+          column
       }
       Occurrence(definition, aggregate.label, widgetId, dashboardId, dateFilterColumns ++ groupedDates)
     }
@@ -182,7 +207,7 @@ object WidgetMetricHarvester {
     leaves.foreach {
       case c: FieldRelatedCondition =>
         c.field match {
-          case t: TableField if t.dbName == dbName && t.tblName == tblName =>
+          case t: TableField if t.dbName.equalsIgnoreCase(dbName) && t.tblName.equalsIgnoreCase(tblName) =>
             if (isTemporalColumn(table, t.fieldName)) dateColumns += t.fieldName else kept += c
           case _: TableField => ()
           case _             => kept += c

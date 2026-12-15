@@ -1,6 +1,6 @@
 package co.datainsider.semantic.scan
 
-import co.datainsider.bi.domain.Dashboard
+import co.datainsider.bi.domain.{Dashboard, Order}
 import co.datainsider.bi.domain.chart._
 import co.datainsider.bi.domain.query._
 import co.datainsider.schema.domain.TableSchema
@@ -169,5 +169,95 @@ class WidgetMetricHarvesterTest extends FunSuite {
     assert(MetricNames.suggest(d) == "count_distinct_order_items_qty")
     val long = SimpleDefinition("sales", "t" * 80, ColumnRef("amount"), "SUM", Nil, None)
     assert(MetricNames.suggest(long).length == 63)
+  }
+
+  private val discount = ordersField("discount")
+  private val sumDiscount = TableColumn("Discount", Sum(discount))
+  private def harvestOne(widget: Widget) = WidgetMetricHarvester.harvest(Seq(dashboard(1, widget)), tables)
+  private def measures(candidates: Seq[ScanCandidate]) =
+    candidates.map(c => (c.definition.aggregation, c.definition.measure))
+
+  test("skips an aggregate with a scalar function") {
+    val widget = Chart(
+      40,
+      "scalar",
+      "",
+      TableChartSetting(Array(TableColumn("Year amount", Sum(amount, Some(ToYear()))), sumDiscount))
+    )
+    assert(measures(harvestOne(widget)) == Seq(("SUM", ColumnRef("discount"))))
+  }
+
+  test("does not harvest aggregates in sorts") {
+    val widget = Chart(
+      41,
+      "sorted",
+      "",
+      TableChartSetting(
+        Array(TableColumn("Status", GroupBy(status)), sumDiscount),
+        sorts = Array(OrderBy(Sum(amount), Order.DESC))
+      )
+    )
+    assert(measures(harvestOne(widget)) == Seq(("SUM", ColumnRef("discount"))))
+  }
+
+  test("does not harvest HAVING aggregates of a pivot") {
+    val widget = Chart(
+      42,
+      "pivot",
+      "",
+      PivotTableSetting(
+        rows = Array(TableColumn("Status", GroupBy(status))),
+        columns = Array.empty,
+        values = Array(TableColumn("Revenue", Sum(amount))),
+        aggregateConditions = Array(AggregateGreaterThan(Count(ordersField("order_id", "string")), "5"))
+      )
+    )
+    assert(measures(harvestOne(widget)) == Seq(("SUM", ColumnRef("amount"))))
+  }
+
+  test("does not harvest aggregates of nested views") {
+    val view = SqlView(
+      "paid_orders",
+      ObjectQuery(
+        functions = Seq(Sum(amount)),
+        conditions = Seq(Equal(status, "paid")),
+        queryViews = Seq(TableView("sales", "orders"))
+      )
+    )
+    val table = Chart(43, "views", "", TableChartSetting(Array(sumDiscount), sqlViews = Array(view)))
+    assert(measures(harvestOne(table)) == Seq(("SUM", ColumnRef("discount"))))
+    val pivot = Chart(
+      44,
+      "pivot views",
+      "",
+      PivotTableSetting(Array.empty, Array.empty, Array(sumDiscount), views = Array(view), sqlViews = Array(view))
+    )
+    assert(measures(harvestOne(pivot)) == Seq(("SUM", ColumnRef("discount"))))
+  }
+
+  test("keeps a single Or filter whole") {
+    val or = Or(Array(GreaterThan(createdAt, "2024-01-01"), Equal(status, "paid")))
+    val candidates = harvestOne(chart(45, "Or", Sum(amount), Array(or)))
+    assert(candidates.map(_.definition.filters) == Seq(Seq(or)))
+  }
+
+  test("harvests non-SUM aggregations") {
+    val widget = Chart(
+      46,
+      "counts",
+      "",
+      TableChartSetting(
+        Array(
+          TableColumn("Customers", CountDistinct(ordersField("customer_id", "string"))),
+          TableColumn("Average", Avg(amount))
+        )
+      )
+    )
+    val candidates = harvestOne(widget)
+    assert(measures(candidates).toSet == Set(("COUNT_DISTINCT", ColumnRef("customer_id")), ("AVG", ColumnRef("amount"))))
+    val distinct = candidates.find(_.definition.aggregation == "COUNT_DISTINCT").get
+    assert(distinct.suggestedName == "count_distinct_orders_customer_id")
+    assert(distinct.displayName == "Customers")
+    assert(distinct.definition.timeField.contains("created_at"))
   }
 }
