@@ -7,7 +7,7 @@ import co.datainsider.caas.user_profile.controller.http.filter.PermissionFilter
 import co.datainsider.caas.user_profile.controller.http.filter.parser.UserContext.UserContextSyntax
 import co.datainsider.caas.user_profile.domain.profile.Roles
 import co.datainsider.semantic.controller.request._
-import co.datainsider.semantic.domain.{Metric, MetricVersion}
+import co.datainsider.semantic.domain.{MeasureExpr, Metric, MetricVersion}
 import co.datainsider.semantic.repository.MetricRepository
 import co.datainsider.semantic.scan.MetricScanService
 import co.datainsider.semantic.service._
@@ -19,6 +19,8 @@ import com.twitter.util.Future
 
 case class MetricDetail(metric: Metric, versions: Seq[MetricVersion])
 
+case class ParseMeasureResponse(measure: MeasureExpr)
+
 case class CertifyMetricsResponse(metrics: Seq[Metric])
 
 class SemanticController @Inject() (
@@ -26,6 +28,7 @@ class SemanticController @Inject() (
     metricRepository: MetricRepository,
     usageFinder: MetricUsageFinder,
     queryService: SemanticQueryService,
+    measureCheckService: MeasureCheckService,
     catalogService: SemanticCatalogService,
     scanService: MetricScanService,
     columnSemanticService: ColumnSemanticService,
@@ -38,7 +41,7 @@ class SemanticController @Inject() (
   get("/semantic/metrics") { request: ListMetricsRequest =>
     Profiler("/semantic/metrics GET") {
       Future(request.getOrganizationId()).flatMap { orgId =>
-        metricService.list(orgId, request.statuses, request.keyword, request.from, request.size)
+        metricService.listItems(orgId, request.statuses, request.keyword, request.from, request.size, request.sortBy)
       }
     }
   }
@@ -113,6 +116,16 @@ class SemanticController @Inject() (
     }
   }
 
+  get("/semantic/metrics/:id/ratios") { request: MetricIdRequest =>
+    Profiler("/semantic/metrics/:id/ratios GET") {
+      for {
+        orgId <- Future(request.getOrganizationId())
+        metric <- metricService.get(orgId, request.id)
+        ratios <- metricService.ratiosUsing(orgId, metric.id)
+      } yield ratios
+    }
+  }
+
   get("/semantic/catalog") { request: Request =>
     Profiler("/semantic/catalog GET") {
       Future(request.getOrganizationId()).flatMap(catalogService.catalog(_))
@@ -138,6 +151,20 @@ class SemanticController @Inject() (
   post("/semantic/query") { request: SemanticQueryRequest =>
     Profiler("/semantic/query POST") {
       queryService.query(request)
+    }
+  }
+
+  filter(adminOnly).post("/semantic/preview") { request: SemanticPreviewRequest =>
+    Profiler("/semantic/preview POST") {
+      queryService.preview(request)
+    }
+  }
+
+  post("/semantic/measures/parse") { request: ParseMeasureRequest =>
+    Profiler("/semantic/measures/parse POST") {
+      Future(request.getOrganizationId()).flatMap { orgId =>
+        measureCheckService.check(orgId, request.dbName, request.tblName, request.expression).map(ParseMeasureResponse)
+      }
     }
   }
 

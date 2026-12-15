@@ -6,6 +6,9 @@ import scala.util.Try
 
 case class ParsedAggregate(aggregation: String, measure: MeasureExpr)
 
+/** Why a formula was rejected. `position` is the 0-based index in the input where it went wrong. */
+case class ParseFailure(message: String, position: Int)
+
 sealed trait ParsedMeasure
 case class ParsedSimple(agg: ParsedAggregate) extends ParsedMeasure
 case class ParsedRatio(numerator: ParsedAggregate, denominator: ParsedAggregate) extends ParsedMeasure
@@ -32,14 +35,20 @@ object MeasureParser {
   /** Deepest nesting of parentheses and aggregates the parser follows; deeper input yields None. */
   val MaxDepth = 100
 
-  def parseArithmetic(sql: String): Option[MeasureExpr] =
-    tokenizeBounded(sql).flatMap { tokens =>
+  def parseArithmetic(sql: String): Option[MeasureExpr] = parseArithmeticDetailed(sql).toOption
+
+  def parseArithmeticDetailed(sql: String): Either[ParseFailure, MeasureExpr] =
+    tokenizeBounded(sql).flatMap { case (tokens, starts) =>
       val parser = new Parser(tokens)
-      parser.arithmetic().filter(e => parser.atEnd && shallow(e))
+      parser.arithmetic() match {
+        case Some(e) if parser.atEnd && shallow(e) => Right(e)
+        case Some(e) if parser.atEnd               => Left(ParseFailure("expression is nested too deeply", 0))
+        case _                                     => Left(failureAt(tokens, starts, parser.position, sql.length))
+      }
     }
 
   def parseMeasure(sql: String): Option[ParsedMeasure] =
-    tokenizeBounded(sql).flatMap { tokens =>
+    tokenizeBounded(sql).toOption.flatMap { case (tokens, _) =>
       val parser = new Parser(tokens)
       parser.measure().filter(m => parser.atEnd && shallow(m))
     }
@@ -59,44 +68,70 @@ object MeasureParser {
       case _                 => 1
     }
 
-  private def tokenizeBounded(sql: String): Option[Seq[Token]] =
-    if (sql == null || sql.length > MaxLength) None else tokenize(sql)
+  /** The failure at the token the parser stopped on; the end of input when it ran out of tokens. */
+  private def failureAt(tokens: Seq[Token], starts: Seq[Int], index: Int, length: Int): ParseFailure =
+    tokens.lift(index) match {
+      case None => ParseFailure("unexpected end of expression", length)
+      case Some(token) =>
+        val text = token match {
+          case Ident(name, _) => name
+          case Num(value)     => value.toString
+          case Sym(char)      => char.toString
+        }
+        ParseFailure(s"unexpected '$text'", starts(index))
+    }
 
-  private def tokenize(sql: String): Option[Seq[Token]] = {
+  /** Tokens, with the index in the input where each one starts. */
+  private def tokenizeBounded(sql: String): Either[ParseFailure, (Seq[Token], Seq[Int])] =
+    if (sql == null) Left(ParseFailure("expression is required", 0))
+    else if (sql.length > MaxLength) Left(ParseFailure(s"expression is longer than $MaxLength characters", MaxLength))
+    else tokenize(sql)
+
+  private def tokenize(sql: String): Either[ParseFailure, (Seq[Token], Seq[Int])] = {
     val tokens = Seq.newBuilder[Token]
+    val starts = Seq.newBuilder[Int]
     var i = 0
     val n = sql.length
     while (i < n) {
       val c = sql.charAt(i)
+      val start = i
       if (c.isWhitespace) {
         i += 1
-      } else if (c.isLetter && c < 128 || c == '_') {
-        val start = i
-        while (i < n && isIdentPart(sql.charAt(i))) i += 1
-        tokens += Ident(sql.substring(start, i), quoted = false)
+      } else if (c.isLetter || c == '_') {
+        while (i < n && (sql.charAt(i).isLetterOrDigit || sql.charAt(i) == '_')) i += 1
+        val name = sql.substring(start, i)
+        if (!isPlainIdentifier(name)) {
+          return Left(ParseFailure(s"column name '$name' must use only ASCII letters, digits and _", start))
+        }
+        tokens += Ident(name, quoted = false)
+        starts += start
       } else if (c == '`' || c == '"') {
         val end = sql.indexOf(c, i + 1)
-        if (end < 0) return None
+        if (end < 0) return Left(ParseFailure(s"missing closing $c", start))
         val name = sql.substring(i + 1, end)
-        if (!isPlainIdentifier(name)) return None
+        if (!isPlainIdentifier(name)) {
+          return Left(ParseFailure(s"column name '$name' must use only ASCII letters, digits and _", start))
+        }
         tokens += Ident(name, quoted = true)
+        starts += start
         i = end + 1
       } else if (c.isDigit) {
-        val start = i
         while (i < n && sql.charAt(i).isDigit) i += 1
         if (i + 1 < n && sql.charAt(i) == '.' && sql.charAt(i + 1).isDigit) {
           i += 1
           while (i < n && sql.charAt(i).isDigit) i += 1
         }
         tokens += Num(BigDecimal(sql.substring(start, i)))
+        starts += start
       } else if ("+-*/(),.".indexOf(c) >= 0) {
         tokens += Sym(c)
+        starts += start
         i += 1
       } else {
-        return None
+        return Left(ParseFailure(s"unexpected character '$c'", start))
       }
     }
-    Some(tokens.result())
+    Right((tokens.result(), starts.result()))
   }
 
   private def isIdentPart(c: Char): Boolean = (c.isLetterOrDigit && c < 128) || c == '_'
@@ -118,6 +153,9 @@ object MeasureParser {
       }
 
     def atEnd: Boolean = pos >= tokens.length
+
+    /** Index of the token the parser stopped on; it never backtracks, so after a failure this is where it failed. */
+    def position: Int = pos
 
     private def peek: Option[Token] = tokens.lift(pos)
     private def peekAt(offset: Int): Option[Token] = tokens.lift(pos + offset)

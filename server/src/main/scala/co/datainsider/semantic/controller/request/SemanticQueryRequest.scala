@@ -3,6 +3,7 @@ package co.datainsider.semantic.controller.request
 import co.datainsider.bi.domain.query.{Condition, TableField}
 import co.datainsider.caas.user_profile.controller.http.filter.LoggedInRequest
 import co.datainsider.semantic.compiler.TimeRange
+import co.datainsider.semantic.domain.MetricDefinition
 import com.twitter.finagle.http.Request
 
 import javax.inject.Inject
@@ -16,5 +17,14 @@ case class SemanticQueryRequest(
     filters: Seq[Condition],
     timeRange: Option[TimeRange],
     limit: Option[Int],
+    @Inject request: Request = null
+) extends LoggedInRequest
+
+/** Runs a definition that is not saved yet; a ratio definition references existing metrics. */
+case class SemanticPreviewRequest(
+    definition: MetricDefinition,
+    dimensions: Seq[DimensionRequest] = Nil,
+    timeRange: Option[TimeRange] = None,
+    limit: Option[Int] = None,
     @Inject request: Request = null
 ) extends LoggedInRequest
