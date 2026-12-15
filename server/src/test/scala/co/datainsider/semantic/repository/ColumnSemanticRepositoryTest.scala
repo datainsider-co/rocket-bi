@@ -66,4 +66,14 @@ class ColumnSemanticRepositoryTest extends IntegrationTest {
   test("upsert of nothing succeeds") {
     assert(repo.upsert(Seq.empty).syncGet())
   }
+
+  test("key columns compare exactly: names differing only in case or accents are different columns") {
+    val tbl = "collation_check"
+    val names = Seq("Amount", "amount", "so", "số", "sổ")
+    assert(repo.upsert(names.map(n => column(n, tbl = tbl, displayName = Some(n)))).syncGet())
+    val listed = repo.list(orgId, "sales", Some(tbl)).syncGet()
+    assert(listed.map(c => c.columnName -> c.displayName).toSet == names.map(n => n -> Some(n)).toSet)
+    assert(repo.list(orgId, "sales", Some("Collation_Check")).syncGet().isEmpty)
+    assert(repo.list(orgId, "Sales", Some(tbl)).syncGet().isEmpty)
+  }
 }

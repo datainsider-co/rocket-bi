@@ -493,9 +493,9 @@ class BIServiceSchemaManager @Inject() (
     client.executeUpdate(s"""
          |create table $dbName.$tblColumnSemantic(
          |  org_id BIGINT NOT NULL,
-         |  db_name VARCHAR(128) NOT NULL,
-         |  tbl_name VARCHAR(128) NOT NULL,
-         |  column_name VARCHAR(128) NOT NULL,
+         |  db_name VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+         |  tbl_name VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+         |  column_name VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
          |  display_name VARCHAR(255),
          |  description TEXT,
          |  synonyms TEXT,
