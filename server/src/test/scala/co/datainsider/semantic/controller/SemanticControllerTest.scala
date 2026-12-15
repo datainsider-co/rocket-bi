@@ -144,6 +144,26 @@ class SemanticControllerTest extends FeatureTest {
     }
   }
 
+  test("a regular user parses a formula against a table, and a bad formula is a 400 with its position") {
+    // The test server's schema service is the mock, which knows these tables rather than the ClickHouse test db.
+    val mockDb = "1001_database1"
+    val ok = server.httpPost(
+      "/semantic/measures/parse",
+      s"""{"db_name":"$mockDb","tbl_name":"operation","expression":"cost - profit"}""",
+      headers = member,
+      andExpect = Status.Ok
+    )
+    assert(ok.contentString.contains("\"class_name\":\"binary\""))
+
+    val bad = server.httpPost(
+      "/semantic/measures/parse",
+      s"""{"db_name":"$mockDb","tbl_name":"operation","expression":"cost -"}""",
+      headers = member,
+      andExpect = Status.BadRequest
+    )
+    assert(bad.contentString.contains("position"))
+  }
+
   test("a regular user can list, read and query metrics") {
     server.httpGet("/semantic/metrics", headers = member, andExpect = Status.Ok)
     server.httpGet(s"/semantic/metrics/$certifiedId", headers = member, andExpect = Status.Ok)

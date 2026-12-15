@@ -12,6 +12,8 @@ import co.datainsider.semantic.repository.{ColumnSemanticRepository, MetricRepos
 import co.datainsider.semantic.service.{
   ColumnSemanticService,
   ColumnSemanticServiceImpl,
+  MeasureCheckService,
+  MeasureCheckServiceImpl,
   MetricHealthChecker,
   MetricHealthCheckerImpl,
   MetricService,
@@ -75,6 +77,12 @@ object SemanticModule extends TwitterModule {
   @Provides
   def provideSchemaLookup(schemaClientService: SchemaClientService): SchemaLookup = {
     new SchemaClientLookup(schemaClientService)
+  }
+
+  @Singleton
+  @Provides
+  def provideMeasureCheckService(schemaLookup: SchemaLookup): MeasureCheckService = {
+    new MeasureCheckServiceImpl(schemaLookup)
   }
 
   @Singleton

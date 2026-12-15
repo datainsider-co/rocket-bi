@@ -32,3 +32,10 @@ case class UpdateMetricRequest(
     @RouteParam id: Long = 0,
     @Inject request: Request = null
 ) extends LoggedInRequest
+
+case class ParseMeasureRequest(
+    dbName: String,
+    tblName: String,
+    expression: String,
+    @Inject request: Request = null
+) extends LoggedInRequest
