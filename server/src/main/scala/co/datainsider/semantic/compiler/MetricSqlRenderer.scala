@@ -4,10 +4,35 @@ import co.datainsider.bi.domain.query._
 import co.datainsider.schema.domain.column.ColType
 import co.datainsider.semantic.domain._
 
+import java.time.format.ResolverStyle
+import java.time.{LocalDate, LocalDateTime}
+import scala.util.Try
+
 /** @param from inclusive
   * @param to exclusive
   */
 case class TimeRange(from: String, to: String)
+
+object TimeRange {
+  private val Formats = Seq("yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd").map(p =>
+    java.time.format.DateTimeFormatter.ofPattern(p.replace("yyyy", "uuuu")).withResolverStyle(ResolverStyle.STRICT)
+  )
+
+  /** Both ends must be yyyy-MM-dd or yyyy-MM-dd HH:mm:ss, and from must be before to. */
+  def validate(r: TimeRange): Either[String, Unit] =
+    for {
+      from <- parse("from", r.from)
+      to <- parse("to", r.to)
+      _ <- Either.cond(from.isBefore(to), (), s"time range from '${r.from}' must be before to '${r.to}'")
+    } yield ()
+
+  private def parse(name: String, value: String): Either[String, LocalDateTime] = {
+    val parsed = Option(value).flatMap { v =>
+      Try(LocalDateTime.parse(v, Formats.head)).orElse(Try(LocalDate.parse(v, Formats(1)).atStartOfDay())).toOption
+    }
+    parsed.toRight(s"time range $name '$value' must be yyyy-MM-dd or yyyy-MM-dd HH:mm:ss")
+  }
+}
 
 /** Renders metric definitions to a single aggregate SQL expression using syntax common to all supported engines. */
 object MetricSqlRenderer {
@@ -110,7 +135,8 @@ object MetricSqlRenderer {
     name
   }
 
-  private def quote(v: String): String = "'" + v.replace("'", "''") + "'"
+  /** Backslashes are escapes in ClickHouse and MySQL, so they are doubled too; otherwise \' would close the literal. */
+  private def quote(v: String): String = "'" + v.replace("\\", "\\\\").replace("'", "''") + "'"
 
   private def number(col: String, v: String): String =
     try BigDecimal(v.trim).bigDecimal.toPlainString

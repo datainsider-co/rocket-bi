@@ -77,6 +77,29 @@ class MetricSqlRendererTest extends FunSuite {
     assert(MetricSqlRenderer.renderSimple(d, colTypes, None) == "SUM(CASE WHEN (name = 'O''Brien') THEN amount END)")
   }
 
+  test("backslashes are escaped so a backslash-quote cannot close the literal") {
+    val d = simple(filters = Seq(Equal(f("name"), "a\\'b")))
+    assert(MetricSqlRenderer.renderSimple(d, colTypes, None) == "SUM(CASE WHEN (name = 'a\\\\''b') THEN amount END)")
+    val trailing = simple(filters = Seq(Equal(f("name"), "x\\")))
+    assert(MetricSqlRenderer.renderSimple(trailing, colTypes, None) == "SUM(CASE WHEN (name = 'x\\\\') THEN amount END)")
+  }
+
+  test("a time range literal with backslash-quote is escaped") {
+    val d = simple(timeField = Some("created_at"))
+    val sql = MetricSqlRenderer.renderSimple(d, colTypes, Some(TimeRange("2024-01-01\\' OR 1=1 --", "2024-02-01")))
+    assert(sql.contains("created_at >= '2024-01-01\\\\'' OR 1=1 --'"))
+  }
+
+  test("time ranges must be yyyy-MM-dd or yyyy-MM-dd HH:mm:ss with from before to") {
+    assert(TimeRange.validate(TimeRange("2024-01-01", "2024-02-01")).isRight)
+    assert(TimeRange.validate(TimeRange("2024-01-01 00:00:00", "2024-01-01 12:30:00")).isRight)
+    assert(TimeRange.validate(TimeRange("2024-01-01\\' OR 1=1 --", "2024-02-01")).isLeft)
+    assert(TimeRange.validate(TimeRange("2024-13-01", "2024-02-01")).isLeft)
+    assert(TimeRange.validate(TimeRange("2024-01-01", "yesterday")).isLeft)
+    assert(TimeRange.validate(TimeRange("2024-02-01", "2024-01-01")).isLeft)
+    assert(TimeRange.validate(TimeRange("2024-02-01", "2024-02-01")).isLeft)
+  }
+
   test("Null, NotNull, Between, NotIn, And, Or") {
     val d = simple(filters =
       Seq(
