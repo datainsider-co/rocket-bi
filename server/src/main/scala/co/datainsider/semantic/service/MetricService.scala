@@ -21,6 +21,13 @@ trait MetricService {
 
   def get(orgId: Long, id: Long): Future[Metric]
 
+  /**
+    * Re-checks the effective definition against the schema: marks the metric broken (with a reason) or restores it
+    * (certified when it has a published version, otherwise draft). A system change: updatedBy, updatedAt and
+    * userModified are left alone.
+    */
+  def refreshHealth(orgId: Long, id: Long): Future[Metric]
+
   def list(
       orgId: Long,
       statuses: Set[String],
@@ -33,7 +40,8 @@ trait MetricService {
   def effectiveDefinition(orgId: Long, id: Long): Future[(Metric, MetricDefinition)]
 }
 
-class MetricServiceImpl(repository: MetricRepository, usageFinder: MetricUsageFinder) extends MetricService {
+class MetricServiceImpl(repository: MetricRepository, usageFinder: MetricUsageFinder, healthChecker: MetricHealthChecker)
+    extends MetricService {
 
   override def create(orgId: Long, user: String, req: CreateMetricRequest): Future[Metric] = {
     for {
@@ -91,7 +99,9 @@ class MetricServiceImpl(repository: MetricRepository, usageFinder: MetricUsageFi
       )
       _ <- repository.update(updated)
       _ <- req.targets.map(repository.replaceTargets(id, _)).getOrElse(Future.True)
-      result <- get(orgId, id)
+      result <-
+        if (metric.status == MetricStatuses.Broken) refreshHealth(orgId, id)
+        else get(orgId, id)
     } yield result
   }
 
@@ -152,6 +162,11 @@ class MetricServiceImpl(repository: MetricRepository, usageFinder: MetricUsageFi
       _ <- Future.collect(certifying.map {
         case (m, d) => validateDefinition(orgId, d, selfId = Some(m.id), overrides = afterBatch)
       })
+      // A metric whose definition no longer matches the schema cannot be certified; nothing is written for the batch.
+      health <- Future.collect(certifying.map { case (m, d) => healthChecker.check(orgId, d).map(m -> _) })
+      _ = health.collectFirst { case (m, Some(reason)) => m -> reason }.foreach {
+        case (m, reason) => throw BadRequestError(s"metric '${m.name}' cannot be certified: $reason")
+      }
       plans = metrics.map(prepareCertify)
       certified <- plans.foldLeft(Future.value(Seq.empty[Metric])) { (acc, plan) =>
         acc.flatMap(done => plan(user).map(done :+ _))
@@ -174,6 +189,7 @@ class MetricServiceImpl(repository: MetricRepository, usageFinder: MetricUsageFi
       status = MetricStatuses.Certified,
       certifiedBy = Some(user),
       certifiedAt = Some(now),
+      brokenReason = None,
       updatedBy = user,
       updatedAt = now
     )
@@ -245,6 +261,32 @@ class MetricServiceImpl(repository: MetricRepository, usageFinder: MetricUsageFi
     repository.get(orgId, id).map(_.getOrElse(throw NotFoundError(s"metric $id not found")))
   }
 
+  override def refreshHealth(orgId: Long, id: Long): Future[Metric] = {
+    get(orgId, id).flatMap { metric =>
+      effectiveDefinitionOf(metric).flatMap {
+        case None => Future.value(metric)
+        case Some(definition) =>
+          healthChecker.check(orgId, definition).flatMap {
+            case Some(reason) =>
+              if (metric.status == MetricStatuses.Broken && metric.brokenReason.contains(reason)) Future.value(metric)
+              else save(metric.copy(status = MetricStatuses.Broken, brokenReason = Some(reason)))
+            case None if metric.status == MetricStatuses.Broken =>
+              val restored = if (metric.publishedVersionId.isDefined) MetricStatuses.Certified else MetricStatuses.Draft
+              save(metric.copy(status = restored, brokenReason = None))
+            case None if metric.brokenReason.isDefined => save(metric.copy(brokenReason = None))
+            case None                                  => Future.value(metric)
+          }
+      }
+    }
+  }
+
+  private def effectiveDefinitionOf(metric: Metric): Future[Option[MetricDefinition]] = {
+    metric.publishedVersionId match {
+      case Some(versionId) => loadVersion(metric, versionId).map(v => Some(v.definition))
+      case None            => Future.value(metric.draftDefinition)
+    }
+  }
+
   override def list(
       orgId: Long,
       statuses: Set[String],
@@ -256,7 +298,9 @@ class MetricServiceImpl(repository: MetricRepository, usageFinder: MetricUsageFi
   override def effectiveDefinition(orgId: Long, id: Long): Future[(Metric, MetricDefinition)] = {
     get(orgId, id).flatMap { metric =>
       if (metric.status == MetricStatuses.Broken) {
-        Future.exception(BadRequestError(s"metric '${metric.name}' is broken"))
+        Future.exception(
+          BadRequestError(s"metric '${metric.name}' is broken: ${metric.brokenReason.getOrElse("unknown reason")}")
+        )
       } else {
         metric.publishedVersionId match {
           case Some(versionId) => loadVersion(metric, versionId).map(v => (metric, v.definition))

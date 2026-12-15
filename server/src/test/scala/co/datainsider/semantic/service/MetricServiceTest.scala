@@ -8,6 +8,8 @@ import co.datainsider.bi.domain.RelationshipInfo
 import co.datainsider.bi.service.RelationshipService
 import co.datainsider.schema.client.MockSchemaClientService
 import com.twitter.util.{Await, Duration, Future, FuturePool}
+import co.datainsider.schema.domain.TableSchema
+import co.datainsider.schema.domain.column.DoubleColumn
 import org.scalatest.FunSuite
 
 class MetricServiceTest extends FunSuite {
@@ -25,7 +27,17 @@ class MetricServiceTest extends FunSuite {
 
   private def fixture(finder: StubFinder = new StubFinder()) = {
     val repo = new InMemoryMetricRepository
-    (repo, new MetricServiceImpl(repo, finder))
+    (repo, new MetricServiceImpl(repo, finder, AlwaysHealthy))
+  }
+
+  private def ordersTable(columns: String*) =
+    TableSchema("orders", "db", org, "Orders", columns.map(c => DoubleColumn(c, c)))
+
+  /** A service whose health checker reads a mutable schema. */
+  private def healthFixture(tables: TableSchema*) = {
+    val repo = new InMemoryMetricRepository
+    val schema = new InMemorySchemaLookup(tables)
+    (repo, schema, new MetricServiceImpl(repo, new StubFinder(), new MetricHealthCheckerImpl(repo, schema)))
   }
 
   private def await[T](f: Future[T]): T = Await.result(f)
@@ -216,7 +228,7 @@ class MetricServiceTest extends FunSuite {
       override def get(orgId: Long, id: Long) =
         if (id == 99) Future.exception(new IllegalStateException("db down")) else super.get(orgId, id)
     }
-    val svc = new MetricServiceImpl(new FailingRepo, new StubFinder())
+    val svc = new MetricServiceImpl(new FailingRepo, new StubFinder(), AlwaysHealthy)
     val a = await(svc.create(org, "u", req("a")))
     assert(failure(svc.create(org, "u", req("r", RatioDefinition(a.id, 99)))).isInstanceOf[IllegalStateException])
   }
@@ -298,5 +310,67 @@ class MetricServiceTest extends FunSuite {
     Seq("draft_ratio", "published_ratio", "pending_ratio").foreach(n => assert(err.getMessage.contains(n), n))
     assert(await(svc.get(org, a.id)).id == a.id)
     assert(await(svc.delete(org, a.id, force = true)))
+  }
+
+  test("a certified metric goes broken when its table disappears and recovers with its published version") {
+    val (_, schema, svc) = healthFixture(ordersTable("amount"))
+    val m = await(svc.create(org, "u", req()))
+    val Seq(c) = await(svc.certify(org, "admin", Seq(m.id)))
+    val version = c.publishedVersionId
+    assert(version.isDefined)
+
+    schema.tables = Seq.empty
+    val broken = await(svc.refreshHealth(org, m.id))
+    assert(broken.status == "broken" && broken.brokenReason.isDefined && broken.publishedVersionId == version)
+
+    schema.tables = Seq(ordersTable("amount"))
+    val back = await(svc.refreshHealth(org, m.id))
+    assert(back.status == "certified" && back.brokenReason.isEmpty && back.publishedVersionId == version)
+  }
+
+  test("a broken draft recovers to draft") {
+    val (_, schema, svc) = healthFixture(ordersTable("amount"))
+    val m = await(svc.create(org, "u", req()))
+    schema.tables = Seq.empty
+    assert(await(svc.refreshHealth(org, m.id)).status == "broken")
+    schema.tables = Seq(ordersTable("amount"))
+    assert(await(svc.refreshHealth(org, m.id)).status == "draft")
+  }
+
+  test("refreshHealth does not touch updatedBy, updatedAt or userModified") {
+    val (_, schema, svc) = healthFixture(ordersTable("amount"))
+    val m = await(svc.create(org, "someone", req()))
+    schema.tables = Seq.empty
+    val broken = await(svc.refreshHealth(org, m.id))
+    assert(broken.updatedBy == m.updatedBy && broken.updatedAt == m.updatedAt && broken.userModified == m.userModified)
+  }
+
+  test("certify rejects an unhealthy definition and certifies nothing in the batch") {
+    val (_, _, svc) = healthFixture(ordersTable("amount"))
+    val good = await(svc.create(org, "u", req("good")))
+    val bad = await(svc.create(org, "u", req("bad", simple("discount"))))
+    val err = failure(svc.certify(org, "admin", Seq(good.id, bad.id)))
+    assert(err.isInstanceOf[BadRequestError] && err.getMessage.contains("discount"))
+    assert(await(svc.get(org, good.id)).status == "draft")
+    assert(await(svc.get(org, bad.id)).status == "draft")
+  }
+
+  test("effectiveDefinition of a broken metric explains why") {
+    val (_, schema, svc) = healthFixture(ordersTable("amount"))
+    val m = await(svc.create(org, "u", req()))
+    schema.tables = Seq.empty
+    await(svc.refreshHealth(org, m.id))
+    val err = failure(svc.effectiveDefinition(org, m.id))
+    assert(err.isInstanceOf[BadRequestError] && err.getMessage.contains("table db.orders not found"))
+  }
+
+  test("updating a broken metric re-checks its health") {
+    val (_, schema, svc) = healthFixture(ordersTable("amount"))
+    val m = await(svc.create(org, "u", req()))
+    schema.tables = Seq.empty
+    await(svc.refreshHealth(org, m.id))
+    schema.tables = Seq(ordersTable("amount"))
+    val updated = await(svc.update(org, "u", m.id, UpdateMetricRequest(displayName = Some("Rev"))))
+    assert(updated.status == "draft" && updated.brokenReason.isEmpty)
   }
 }

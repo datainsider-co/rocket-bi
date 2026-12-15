@@ -8,7 +8,7 @@ import co.datainsider.schema.domain.TableSchema
 import co.datainsider.schema.domain.column.{ColType, DoubleColumn, Int32Column, StringColumn}
 import co.datainsider.semantic.controller.request.{CreateMetricRequest, UpdateMetricRequest}
 import co.datainsider.semantic.domain._
-import co.datainsider.semantic.service.{InMemoryMetricRepository, MetricServiceImpl, MetricUsage, MetricUsageFinder}
+import co.datainsider.semantic.service.{AlwaysHealthy, InMemoryMetricRepository, MetricServiceImpl, MetricUsage, MetricUsageFinder}
 import com.twitter.util.{Await, Future}
 import org.scalatest.FunSuite
 
@@ -47,7 +47,7 @@ class MetricExpanderTest extends FunSuite {
   private val qtyFilter: Seq[Condition] = Seq(Equal(TableField("db", "orders", "qty", "Int32"), "5"))
 
   private def fixture() = {
-    val service = new MetricServiceImpl(new InMemoryMetricRepository, NoUsages)
+    val service = new MetricServiceImpl(new InMemoryMetricRepository, NoUsages, AlwaysHealthy)
     (service, new MetricExpanderImpl(service, new StubSchemaClient))
   }
 

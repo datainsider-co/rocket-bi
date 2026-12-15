@@ -8,10 +8,14 @@ import co.datainsider.schema.client.SchemaClientService
 import co.datainsider.semantic.compiler.{MetricExpander, MetricExpanderImpl}
 import co.datainsider.semantic.repository.{MetricRepository, MySqlMetricRepository}
 import co.datainsider.semantic.service.{
+  MetricHealthChecker,
+  MetricHealthCheckerImpl,
   MetricService,
   MetricServiceImpl,
   MetricUsageFinder,
   MetricUsageFinderImpl,
+  SchemaClientLookup,
+  SchemaLookup,
   SemanticCatalogService,
   SemanticCatalogServiceImpl,
   SemanticQueryService,
@@ -41,8 +45,24 @@ object SemanticModule extends TwitterModule {
 
   @Singleton
   @Provides
-  def provideMetricService(repository: MetricRepository, usageFinder: MetricUsageFinder): MetricService = {
-    new MetricServiceImpl(repository, usageFinder)
+  def provideSchemaLookup(schemaClientService: SchemaClientService): SchemaLookup = {
+    new SchemaClientLookup(schemaClientService)
+  }
+
+  @Singleton
+  @Provides
+  def provideMetricHealthChecker(repository: MetricRepository, schemaLookup: SchemaLookup): MetricHealthChecker = {
+    new MetricHealthCheckerImpl(repository, schemaLookup)
+  }
+
+  @Singleton
+  @Provides
+  def provideMetricService(
+      repository: MetricRepository,
+      usageFinder: MetricUsageFinder,
+      healthChecker: MetricHealthChecker
+  ): MetricService = {
+    new MetricServiceImpl(repository, usageFinder, healthChecker)
   }
 
   @Singleton

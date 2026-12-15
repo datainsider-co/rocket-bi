@@ -13,10 +13,13 @@ import co.datainsider.schema.client.SchemaClientService
 import co.datainsider.semantic.compiler.{MetricExpander, MetricExpanderImpl}
 import co.datainsider.semantic.repository.{MetricRepository, MySqlMetricRepository}
 import co.datainsider.semantic.service.{
+  MetricHealthChecker,
   MetricService,
   MetricServiceImpl,
   MetricUsageFinder,
   MetricUsageFinderImpl,
+  SchemaClientLookup,
+  SchemaLookup,
   SemanticQueryService,
   SemanticQueryServiceImpl
 }
@@ -24,6 +27,8 @@ import co.datainsider.share.service.{MockPermissionAssigner, MockShareService, P
 import com.google.inject.name.Named
 import com.google.inject.{Inject, Provides, Singleton}
 import com.twitter.inject.TwitterModule
+import com.twitter.util.Future
+import co.datainsider.semantic.domain.MetricDefinition
 import education.x.commons.SsdbKVS
 import org.nutz.ssdb4j.spi.SSDB
 import org.quartz.impl.StdSchedulerFactory
@@ -168,8 +173,29 @@ object TestModule extends TwitterModule {
 
   @Singleton
   @Provides
-  def provideMetricService(repository: MetricRepository, usageFinder: MetricUsageFinder): MetricService = {
-    new MetricServiceImpl(repository, usageFinder)
+  def provideSchemaLookup(schemaClientService: SchemaClientService): SchemaLookup = {
+    new SchemaClientLookup(schemaClientService)
+  }
+
+  @Singleton
+  @Provides
+  def provideMetricHealthChecker(): MetricHealthChecker = {
+    // MockSchemaClientService serves a fixed schema that knows none of the tables the semantic tests create in
+    // ClickHouse, so a real checker would mark every test metric broken. Health logic is covered by
+    // MetricHealthCheckerTest with an InMemorySchemaLookup.
+    new MetricHealthChecker {
+      override def check(orgId: Long, definition: MetricDefinition): Future[Option[String]] = Future.value(None)
+    }
+  }
+
+  @Singleton
+  @Provides
+  def provideMetricService(
+      repository: MetricRepository,
+      usageFinder: MetricUsageFinder,
+      healthChecker: MetricHealthChecker
+  ): MetricService = {
+    new MetricServiceImpl(repository, usageFinder, healthChecker)
   }
 
   @Singleton
