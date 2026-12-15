@@ -8,8 +8,10 @@ import co.datainsider.bi.util.ZConfig
 import co.datainsider.schema.client.SchemaClientService
 import co.datainsider.schema.service.SchemaRefreshListener
 import co.datainsider.semantic.compiler.{MetricExpander, MetricExpanderImpl}
-import co.datainsider.semantic.repository.{MetricRepository, MySqlMetricRepository}
+import co.datainsider.semantic.repository.{ColumnSemanticRepository, MetricRepository, MySqlColumnSemanticRepository, MySqlMetricRepository}
 import co.datainsider.semantic.service.{
+  ColumnSemanticService,
+  ColumnSemanticServiceImpl,
   MetricHealthChecker,
   MetricHealthCheckerImpl,
   MetricService,
@@ -32,11 +34,27 @@ object SemanticModule extends TwitterModule {
   val tblMetricName: String = ZConfig.getString("database_schema.table.metric.name")
   val tblMetricVersionName: String = ZConfig.getString("database_schema.table.metric_version.name")
   val tblMetricTargetName: String = ZConfig.getString("database_schema.table.metric_target.name")
+  val tblColumnSemanticName: String = ZConfig.getString("database_schema.table.column_semantic.name")
 
   @Singleton
   @Provides
   def provideMetricRepository(@Named("mysql") client: JdbcClient): MetricRepository = {
     new MySqlMetricRepository(client, dbLiveName, tblMetricName, tblMetricVersionName, tblMetricTargetName)
+  }
+
+  @Singleton
+  @Provides
+  def provideColumnSemanticRepository(@Named("mysql") client: JdbcClient): ColumnSemanticRepository = {
+    new MySqlColumnSemanticRepository(client, dbLiveName, tblColumnSemanticName)
+  }
+
+  @Singleton
+  @Provides
+  def provideColumnSemanticService(
+      repository: ColumnSemanticRepository,
+      schemaLookup: SchemaLookup
+  ): ColumnSemanticService = {
+    new ColumnSemanticServiceImpl(repository, schemaLookup)
   }
 
   @Singleton
@@ -89,9 +107,10 @@ object SemanticModule extends TwitterModule {
   def provideSemanticCatalogService(
       metricService: MetricService,
       relationshipService: RelationshipService,
-      schemaClientService: SchemaClientService
+      schemaClientService: SchemaClientService,
+      columnSemanticRepository: ColumnSemanticRepository
   ): SemanticCatalogService = {
-    new SemanticCatalogServiceImpl(metricService, relationshipService, schemaClientService)
+    new SemanticCatalogServiceImpl(metricService, relationshipService, schemaClientService, columnSemanticRepository)
   }
 
   @Singleton

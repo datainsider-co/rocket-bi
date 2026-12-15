@@ -3,12 +3,23 @@ package co.datainsider.semantic.service
 import co.datainsider.bi.service.RelationshipService
 import co.datainsider.common.client.exception.{BadRequestError, NotFoundError}
 import co.datainsider.schema.client.SchemaClientService
+import co.datainsider.schema.domain.column.Column
 import co.datainsider.semantic.compiler.DimensionResolver
 import co.datainsider.semantic.domain._
+import co.datainsider.semantic.repository.ColumnSemanticRepository
 import com.twitter.util.Future
 
-/** description is empty when the schema has none */
-case class CatalogColumn(name: String, `type`: String, description: String)
+/**
+  * name is always the warehouse column name, the one queries use; displayName is the label set by an admin, if any.
+  * description is empty when neither the schema nor the admin gave one.
+  */
+case class CatalogColumn(
+    name: String,
+    `type`: String,
+    description: String,
+    displayName: Option[String] = None,
+    synonyms: Seq[String] = Seq.empty
+)
 
 case class CatalogTable(dbName: String, tblName: String, columns: Seq[CatalogColumn])
 
@@ -34,6 +45,7 @@ class SemanticCatalogServiceImpl(
     metricService: MetricService,
     relationshipService: RelationshipService,
     schemaClientService: SchemaClientService,
+    columnSemanticRepository: ColumnSemanticRepository,
     pageSize: Int = 200
 ) extends SemanticCatalogService {
 
@@ -101,13 +113,38 @@ class SemanticCatalogServiceImpl(
   }
 
   private def loadColumns(orgId: Long, tables: Set[Table]): Future[Map[Table, Seq[CatalogColumn]]] = {
-    Future
-      .collect(tables.toSeq.map { table =>
+    for {
+      settings <- loadColumnSemantics(orgId, tables)
+      loaded <- Future.collect(tables.toSeq.map { table =>
         schemaClientService
           .getTable(orgId, table._1, table._2)
-          .map(schema => table -> schema.columns.map(c => CatalogColumn(c.name, c.getColumnType, c.description.getOrElse(""))))
+          .map { schema =>
+            val tableSettings = settings.getOrElse(table, Map.empty)
+            table -> schema.columns.flatMap(c => toCatalogColumn(c, tableSettings.get(c.name)))
+          }
           .handle { case _: NotFoundError => table -> Seq.empty[CatalogColumn] }
       })
-      .map(_.toMap)
+    } yield loaded.toMap
+  }
+
+  /** Hidden columns are left out; an admin's description replaces the schema's. */
+  private def toCatalogColumn(column: Column, settings: Option[ColumnSemantic]): Option[CatalogColumn] = {
+    if (settings.exists(_.hidden)) None
+    else
+      Some(
+        CatalogColumn(
+          name = column.name,
+          `type` = column.getColumnType,
+          description = settings.flatMap(_.description).orElse(column.description).getOrElse(""),
+          displayName = settings.flatMap(_.displayName),
+          synonyms = settings.map(_.synonyms).getOrElse(Seq.empty)
+        )
+      )
+  }
+
+  private def loadColumnSemantics(orgId: Long, tables: Set[Table]): Future[Map[Table, Map[String, ColumnSemantic]]] = {
+    Future
+      .collect(tables.map(_._1).toSeq.map(db => columnSemanticRepository.list(orgId, db, None)))
+      .map(_.flatten.groupBy(c => (c.dbName, c.tblName)).mapValues(_.map(c => c.columnName -> c).toMap))
   }
 }

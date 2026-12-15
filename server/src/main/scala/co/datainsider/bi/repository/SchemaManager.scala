@@ -57,6 +57,7 @@ class BIServiceSchemaManager @Inject() (
     val tblMetric: String = ZConfig.getString("database_schema.table.metric.name")
     val tblMetricVersion: String = ZConfig.getString("database_schema.table.metric_version.name")
     val tblMetricTarget: String = ZConfig.getString("database_schema.table.metric_target.name")
+    val tblColumnSemantic: String = ZConfig.getString("database_schema.table.column_semantic.name")
 
     val dashboardFields: Set[String] = ZConfig.getStringList("database_schema.table.dashboard.fields").toSet
     val directoryFields: Set[String] = ZConfig.getStringList("database_schema.table.directory.fields").toSet
@@ -81,6 +82,8 @@ class BIServiceSchemaManager @Inject() (
     val metricFields: Set[String] = ZConfig.getStringList("database_schema.table.metric.fields").toSet
     val metricVersionFields: Set[String] = ZConfig.getStringList("database_schema.table.metric_version.fields").toSet
     val metricTargetFields: Set[String] = ZConfig.getStringList("database_schema.table.metric_target.fields").toSet
+    val columnSemanticFields: Set[String] =
+      ZConfig.getStringList("database_schema.table.column_semantic.fields").toSet
 
     Future
       .collect(
@@ -100,7 +103,8 @@ class BIServiceSchemaManager @Inject() (
           ensureConnectionsTable(tblConnectionName),
           ensureMetricTable(tblMetric, metricFields),
           ensureMetricVersionTable(tblMetricVersion, metricVersionFields),
-          ensureMetricTargetTable(tblMetricTarget, metricTargetFields)
+          ensureMetricTargetTable(tblMetricTarget, metricTargetFields),
+          ensureColumnSemanticTable(tblColumnSemantic, columnSemanticFields)
         )
       )
       .map(results => results.forall(success => success))
@@ -223,6 +227,13 @@ class BIServiceSchemaManager @Inject() (
       if (isTblExist(dbName, tblMetricTarget)) {
         isAllTblFieldValid(s"$dbName.$tblMetricTarget", metricTargetFields)
       } else createMetricTargetTable(tblMetricTarget)
+    }
+
+  def ensureColumnSemanticTable(tblColumnSemantic: String, columnSemanticFields: Set[String]): Future[Boolean] =
+    Future {
+      if (isTblExist(dbName, tblColumnSemantic)) {
+        isAllTblFieldValid(s"$dbName.$tblColumnSemantic", columnSemanticFields)
+      } else createColumnSemanticTable(tblColumnSemantic)
     }
 
   def ensureConnectionsTable(tableName: String): Future[Boolean] =
@@ -459,6 +470,24 @@ class BIServiceSchemaManager @Inject() (
          |  valid_from VARCHAR(32),
          |  valid_to VARCHAR(32),
          |  KEY idx_metric_id (metric_id)
+         |) ENGINE=INNODB DEFAULT CHARSET=utf8mb4;
+         |""".stripMargin) >= 0
+  }
+
+  def createColumnSemanticTable(tblColumnSemantic: String): Boolean = {
+    client.executeUpdate(s"""
+         |create table $dbName.$tblColumnSemantic(
+         |  org_id BIGINT NOT NULL,
+         |  db_name VARCHAR(128) NOT NULL,
+         |  tbl_name VARCHAR(128) NOT NULL,
+         |  column_name VARCHAR(128) NOT NULL,
+         |  display_name VARCHAR(255),
+         |  description TEXT,
+         |  synonyms TEXT,
+         |  hidden BOOLEAN NOT NULL DEFAULT FALSE,
+         |  updated_by VARCHAR(255) NOT NULL,
+         |  updated_at BIGINT NOT NULL,
+         |  PRIMARY KEY (org_id, db_name, tbl_name, column_name)
          |) ENGINE=INNODB DEFAULT CHARSET=utf8mb4;
          |""".stripMargin) >= 0
   }

@@ -10,10 +10,13 @@ import co.datainsider.bi.util.Implicits.FutureEnhance
 import co.datainsider.bi.util.{Using, ZConfig}
 import co.datainsider.caas.user_profile.client.{MockOrgAuthorizationClientService, MockProfileClientServiceImpl}
 import co.datainsider.schema.client.SchemaClientService
+import co.datainsider.schema.domain.TableSchema
 import co.datainsider.semantic.compiler.{MetricExpander, MetricExpanderImpl}
 import co.datainsider.semantic.scan.{CardinalityInferrer, CardinalityInfererImpl, MetricScanService, MetricScanServiceImpl}
-import co.datainsider.semantic.repository.{MetricRepository, MySqlMetricRepository}
+import co.datainsider.semantic.repository.{ColumnSemanticRepository, MetricRepository, MySqlColumnSemanticRepository, MySqlMetricRepository}
 import co.datainsider.semantic.service.{
+  ColumnSemanticService,
+  ColumnSemanticServiceImpl,
   MetricHealthChecker,
   MetricService,
   MetricServiceImpl,
@@ -164,6 +167,34 @@ object TestModule extends TwitterModule {
       ZConfig.getString("database_schema.table.metric_version.name"),
       ZConfig.getString("database_schema.table.metric_target.name")
     )
+  }
+
+  @Singleton
+  @Provides
+  def provideColumnSemanticRepository(@Named("mysql") client: JdbcClient): ColumnSemanticRepository = {
+    new MySqlColumnSemanticRepository(
+      client,
+      dbTestName,
+      ZConfig.getString("database_schema.table.column_semantic.name")
+    )
+  }
+
+  @Singleton
+  @Provides
+  def provideColumnSemanticService(
+      repository: ColumnSemanticRepository,
+      schemaClientService: SchemaClientService
+  ): ColumnSemanticService = {
+    // MockSchemaClientService.getTable answers with one fixed table whatever db and table it is asked for, and the
+    // test ClickHouse tables are not in its database list, so the real SchemaClientLookup would reject them. This
+    // lookup follows getTable instead, which is also what the catalog reads columns from. Validation against a
+    // real schema is covered by ColumnSemanticServiceTest with an InMemorySchemaLookup.
+    val lookup = new SchemaLookup {
+      override def getTable(orgId: Long, db: String, tbl: String): Future[Option[TableSchema]] =
+        schemaClientService.getTable(orgId, db, tbl).map(Option(_))
+      override def listTables(orgId: Long): Future[Seq[TableSchema]] = Future.value(Seq.empty)
+    }
+    new ColumnSemanticServiceImpl(repository, lookup)
   }
 
   @Singleton

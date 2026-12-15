@@ -28,6 +28,7 @@ class SemanticController @Inject() (
     queryService: SemanticQueryService,
     catalogService: SemanticCatalogService,
     scanService: MetricScanService,
+    columnSemanticService: ColumnSemanticService,
     relationshipService: RelationshipService,
     permissionFilter: PermissionFilter
 ) extends Controller {
@@ -115,6 +116,22 @@ class SemanticController @Inject() (
   get("/semantic/catalog") { request: Request =>
     Profiler("/semantic/catalog GET") {
       Future(request.getOrganizationId()).flatMap(catalogService.catalog(_))
+    }
+  }
+
+  get("/semantic/columns") { request: ListColumnSemanticsRequest =>
+    Profiler("/semantic/columns GET") {
+      Future(request.getOrganizationId()).flatMap(columnSemanticService.list(_, request.dbName, request.tblName))
+    }
+  }
+
+  filter(adminOnly).put("/semantic/columns") { request: UpdateColumnSemanticsRequest =>
+    Profiler("/semantic/columns PUT") {
+      track(request.request, "UpdateColumnSemanticsRequest", ActionType.Update, null, "update column semantics") {
+        Future(request.getOrganizationId()).flatMap { orgId =>
+          columnSemanticService.update(orgId, request.currentUsername, request.columns)
+        }
+      }
     }
   }
 

@@ -106,7 +106,7 @@ object TestContainerModule extends TwitterModule {
     val port = dockerContainer.getServicePort(mysqlServiceName, mysqlServicePort)
 //    val host = "localhost"
 //    val port = 3306
-    s"jdbc:mysql://$host:$port?useLegacyDatetimeCode=false&serverTimezone=Asia/Ho_Chi_Minh"
+    s"jdbc:mysql://$host:$port?useUnicode=true&characterEncoding=UTF-8&useLegacyDatetimeCode=false&serverTimezone=Asia/Ho_Chi_Minh"
   }
 
   @Provides

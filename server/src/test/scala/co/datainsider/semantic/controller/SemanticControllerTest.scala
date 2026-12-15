@@ -245,6 +245,41 @@ class SemanticControllerTest extends FeatureTest {
     assert(Await.result(relationshipService.getGlobal(orgId)).relationships.size == 2)
   }
 
+  test("admin updates column semantics, any member reads them and the catalog applies them") {
+    val body =
+      s"""{"columns":[
+         |{"db_name":"$db","tbl_name":"$products","column_name":"branding","display_name":"Brand","synonyms":[" thương hiệu ",""," "]},
+         |{"db_name":"$db","tbl_name":"$products","column_name":"comments","hidden":true}]}""".stripMargin
+    val saved = json(server.httpPut("/semantic/columns", body, andExpect = Status.Ok))
+    assert(saved.size() == 2)
+
+    val read = json(server.httpGet(s"/semantic/columns?db_name=$db&tbl_name=$products", headers = member, andExpect = Status.Ok))
+    val byColumn = read.elements().asScala.map(c => c.path("column_name").asText() -> c).toMap
+    assert(byColumn.keySet == Set("branding", "comments"))
+    assert(byColumn("branding").path("display_name").asText() == "Brand")
+    assert(byColumn("branding").path("synonyms").elements().asScala.map(_.asText()).toSeq == Seq("thương hiệu"))
+    assert(byColumn("comments").path("hidden").asBoolean())
+    assert(json(server.httpGet(s"/semantic/columns?db_name=$db", andExpect = Status.Ok)).size() == 2)
+
+    val catalog = json(server.httpGet("/semantic/catalog", headers = member, andExpect = Status.Ok))
+    val entry = catalog.elements().asScala.find(_.path("name").asText() == certifiedName).get
+    val table = entry.path("tables").elements().asScala.find(_.path("tbl_name").asText() == products).get
+    val columns = table.path("columns").elements().asScala.map(c => c.path("name").asText() -> c).toMap
+    assert(!columns.contains("comments"))
+    assert(columns("branding").path("display_name").asText() == "Brand")
+  }
+
+  test("a regular user cannot update column semantics") {
+    val body = s"""{"columns":[{"db_name":"$db","tbl_name":"$products","column_name":"branding","hidden":true}]}"""
+    server.httpPut("/semantic/columns", body, headers = member, andExpect = Status.Forbidden)
+  }
+
+  test("column semantics reject an unknown column and a missing database name") {
+    val body = s"""{"columns":[{"db_name":"$db","tbl_name":"$products","column_name":"no_such_column"}]}"""
+    server.httpPut("/semantic/columns", body, andExpect = Status.BadRequest)
+    server.httpGet("/semantic/columns", andExpect = Status.BadRequest)
+  }
+
   test("delete removes a metric") {
     val id = create(s"semctl_gone_$suffix")
     server.httpDelete(s"/semantic/metrics/$id", andExpect = Status.Ok)

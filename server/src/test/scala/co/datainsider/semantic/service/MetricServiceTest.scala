@@ -284,7 +284,7 @@ class MetricServiceTest extends FunSuite {
       override def delete(orgId: Long, dashboardId: Long) = Future.True
       override def cleanup(orgId: Long) = Future.True
     }
-    val catalog = new SemanticCatalogServiceImpl(svc, relationships, MockSchemaClientService())
+    val catalog = new SemanticCatalogServiceImpl(svc, relationships, MockSchemaClientService(), new InMemoryColumnSemanticRepository)
 
     val pool = FuturePool.unboundedPool
     val result = Await.result(pool(catalog.catalog(org)).flatten, Duration.fromSeconds(10))
