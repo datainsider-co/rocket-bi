@@ -138,17 +138,30 @@ class MetricScanServiceImpl(
   }
 
   /**
-    * One candidate per `CandidateKey`. Widget candidates come first, in harvest order, and win the source, name,
-    * display name and time field; a measure with the same key adds its `measure` to the evidence. Among measures
-    * with the same key the first one (tables sorted by db and name) wins.
+    * One candidate per `CandidateKey`. Widget candidates come first, in harvest order, and keep their source, display
+    * name, time field and evidence; a measure with the same key gives its name (a column name chosen by a person beats
+    * a generated one) and adds its `measure` to the evidence. Among measures with the same key, the first one with a
+    * name of its own wins over generated ones (ratio components), else the first (tables sorted by db and name).
     */
   private[scan] def mergeCandidates(widgets: Seq[ScanCandidate], measures: Seq[ScanCandidate]): Seq[ScanCandidate] = {
+    def generated(c: ScanCandidate): Boolean = c.suggestedName == MetricNames.suggest(c.definition)
     val firstMeasure = mutable.LinkedHashMap.empty[String, ScanCandidate]
-    measures.foreach(c => firstMeasure.getOrElseUpdate(CandidateKey.of(c.definition), c))
+    measures.foreach { c =>
+      val key = CandidateKey.of(c.definition)
+      firstMeasure.get(key) match {
+        case None                                         => firstMeasure(key) = c
+        case Some(prev) if generated(prev) && !generated(c) => firstMeasure(key) = c
+        case Some(_)                                      => ()
+      }
+    }
     val merged = widgets.distinctBy(c => CandidateKey.of(c.definition)).map { w =>
       firstMeasure.remove(CandidateKey.of(w.definition)) match {
-        case Some(m) => w.copy(evidence = w.evidence.copy(measure = w.evidence.measure.orElse(m.evidence.measure)))
-        case None    => w
+        case Some(m) =>
+          w.copy(
+            suggestedName = m.suggestedName,
+            evidence = w.evidence.copy(measure = w.evidence.measure.orElse(m.evidence.measure))
+          )
+        case None => w
       }
     }
     merged ++ firstMeasure.values

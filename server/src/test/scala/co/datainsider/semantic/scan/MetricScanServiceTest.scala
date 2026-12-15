@@ -123,7 +123,7 @@ class MetricScanServiceTest extends FunSuite {
       Seq.empty, MetricSources.Manual, userModified, None, None, "alice", 42L)
 
   private val expectedNames =
-    Set("sum_orders_amount", "sum_orders_amount_2", "sum_orders_amount_discount", "count_orders_order_id", "aov")
+    Set("sum_orders_amount", "sum_orders_amount_2", "revenue_net", "count_orders_order_id", "aov")
 
   test("first scan creates one draft per candidate with the right source and evidence") {
     val f = fixture()
@@ -151,7 +151,8 @@ class MetricScanServiceTest extends FunSuite {
     assert(filtered.draftDefinition.exists(_.asInstanceOf[SimpleDefinition].filters == Seq(notCancelled)))
     assert(filtered.evidence.contains(MetricEvidence(1, Seq(2L), Seq(100L), None)))
 
-    val netMetric = f.byName("sum_orders_amount_discount")
+    // merged with the revenue_net measure: the measure's name, the widget's display name and source
+    val netMetric = f.byName("revenue_net")
     assert(netMetric.source == MetricSources.ScanWidget)
     assert(netMetric.displayName == "Net")
     assert(netMetric.evidence.exists(e => e.widgetIds == Seq(4L) && e.measure.contains("sales.orders.revenue_net")))
@@ -235,7 +236,7 @@ class MetricScanServiceTest extends FunSuite {
     // the net widget goes away, the revenue_net measure stays: the metric now only matches the measure
     f.dashboards.dashboards = Seq(dashboard(200, revenueDated), dashboard(100, revenueFiltered, revenue))
     f.scan()
-    assert(f.byName("sum_orders_amount_discount").evidence.contains(MetricEvidence(0, Seq.empty, Seq.empty, Some("sales.orders.revenue_net"))))
+    assert(f.byName("revenue_net").evidence.contains(MetricEvidence(0, Seq.empty, Seq.empty, Some("sales.orders.revenue_net"))))
   }
 
   test("a dropped table breaks its metric and its return recovers it") {
@@ -306,5 +307,28 @@ class MetricScanServiceTest extends FunSuite {
     Await.result(f.repo.update(aov.copy(name = "average_order_value")))
     assert(f.scan().created == 0)
     assert(f.metrics.count(_.draftDefinition.exists(_.isInstanceOf[RatioDefinition])) == 1)
+  }
+
+  test("a merged measure name taken in the organization gets a numeric suffix") {
+    val repo = new InMemoryMetricRepository
+    Await.result(repo.create(manual("revenue_net", sumAmount.copy(aggregation = "MAX"))))
+    val f = fixture(repo = repo)
+    assert(f.scan().created == 5)
+    val net = f.byName("revenue_net_2")
+    assert(net.source == MetricSources.ScanWidget && net.displayName == "Net")
+    assert(net.evidence.exists(e => e.widgetIds == Seq(4L) && e.measure.contains("sales.orders.revenue_net")))
+    assert(f.byName("revenue_net").source == MetricSources.Manual)
+  }
+
+  test("a ratio whose component cannot be created is skipped") {
+    val repo = new InMemoryMetricRepository {
+      override def create(m: Metric): Future[Long] =
+        if (m.name == "count_orders_order_id") Future.exception(new IllegalStateException("boom"))
+        else super.create(m)
+    }
+    val f = fixture(repo = repo)
+    assert(f.scan().created == 3)
+    assert(!f.metrics.exists(_.draftDefinition.exists(_.isInstanceOf[RatioDefinition])))
+    assert(!f.metrics.exists(_.name == "aov"))
   }
 }
