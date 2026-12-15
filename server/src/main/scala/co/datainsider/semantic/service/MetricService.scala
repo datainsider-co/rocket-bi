@@ -266,15 +266,25 @@ class MetricServiceImpl(repository: MetricRepository, usageFinder: MetricUsageFi
       effectiveDefinitionOf(metric).flatMap {
         case None => Future.value(metric)
         case Some(definition) =>
-          healthChecker.check(orgId, definition).flatMap {
-            case Some(reason) =>
-              if (metric.status == MetricStatuses.Broken && metric.brokenReason.contains(reason)) Future.value(metric)
-              else save(metric.copy(status = MetricStatuses.Broken, brokenReason = Some(reason)))
-            case None if metric.status == MetricStatuses.Broken =>
-              val restored = if (metric.publishedVersionId.isDefined) MetricStatuses.Certified else MetricStatuses.Draft
-              save(metric.copy(status = restored, brokenReason = None))
-            case None if metric.brokenReason.isDefined => save(metric.copy(brokenReason = None))
-            case None                                  => Future.value(metric)
+          healthChecker.check(orgId, definition).flatMap { result =>
+            val target: Option[(String, Option[String])] = result match {
+              case Some(reason) =>
+                if (metric.status == MetricStatuses.Broken && metric.brokenReason.contains(reason)) None
+                else Some(MetricStatuses.Broken -> Some(reason))
+              case None if metric.status == MetricStatuses.Broken =>
+                val restored =
+                  if (metric.publishedVersionId.isDefined) MetricStatuses.Certified else MetricStatuses.Draft
+                Some(restored -> None)
+              case None if metric.brokenReason.isDefined => Some(metric.status -> None)
+              case None                                  => None
+            }
+            target match {
+              case None => Future.value(metric)
+              // Only status and broken_reason are written, guarded by the status we read: a concurrent edit of
+              // anything else is kept, and a concurrent status change makes this a no-op that returns the new row.
+              case Some((status, reason)) =>
+                repository.updateHealth(orgId, id, status, reason, metric.status).flatMap(_ => get(orgId, id))
+            }
           }
       }
     }

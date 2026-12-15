@@ -23,6 +23,18 @@ trait MetricRepository {
 
   def update(m: Metric): Future[Boolean]
 
+  /**
+    * Narrow write for health checks: sets only status and broken_reason, and only while the status is still
+    * expectedStatus, so a concurrent edit of other columns is never overwritten. False when nothing was updated.
+    */
+  def updateHealth(
+      orgId: Long,
+      id: Long,
+      status: String,
+      brokenReason: Option[String],
+      expectedStatus: String
+  ): Future[Boolean]
+
   def delete(orgId: Long, id: Long): Future[Boolean]
 
   def createVersion(v: MetricVersion): Future[Long]
@@ -168,6 +180,24 @@ class MySqlMetricRepository(
         orNull(m.brokenReason),
         m.orgId,
         m.id
+      ) > 0
+    }
+
+  override def updateHealth(
+      orgId: Long,
+      id: Long,
+      status: String,
+      brokenReason: Option[String],
+      expectedStatus: String
+  ): Future[Boolean] =
+    Future {
+      client.executeUpdate(
+        s"update $dbName.$tblMetric set status = ?, broken_reason = ? where org_id = ? and id = ? and status = ?",
+        status,
+        orNull(brokenReason),
+        orgId,
+        id,
+        expectedStatus
       ) > 0
     }
 

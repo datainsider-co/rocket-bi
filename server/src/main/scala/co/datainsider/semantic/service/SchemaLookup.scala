@@ -1,6 +1,6 @@
 package co.datainsider.semantic.service
 
-import co.datainsider.common.client.exception.NotFoundError
+import co.datainsider.common.client.exception.{DbNotFoundError, NotFoundError, TableNotFoundError}
 import co.datainsider.schema.client.SchemaClientService
 import co.datainsider.schema.domain.TableSchema
 import com.twitter.util.Future
@@ -17,8 +17,23 @@ trait SchemaLookup {
 
 class SchemaClientLookup(client: SchemaClientService) extends SchemaLookup {
 
-  override def getTable(orgId: Long, db: String, tbl: String): Future[Option[TableSchema]] =
-    client.getTable(orgId, db, tbl).map(Option(_)).handle { case _: NotFoundError => None }
+  /**
+    * Existence is checked explicitly: getTable throws TableNotFoundError, IllegalArgumentException (MySQL metadata
+    * storage) or DbNotFoundError depending on the storage, none of which reliably means "dropped". Only those
+    * not-found errors map to None; anything else propagates.
+    */
+  override def getTable(orgId: Long, db: String, tbl: String): Future[Option[TableSchema]] = {
+    client.getDatabases(orgId).flatMap { dbs =>
+      if (!dbs.exists(_.name == db)) Future.None
+      else
+        client
+          .getDatabaseSchema(orgId, db)
+          .map(_.findTableAsOption(tbl))
+          .handle {
+            case _: NotFoundError | _: TableNotFoundError | _: DbNotFoundError => None
+          }
+    }
+  }
 
   override def listTables(orgId: Long): Future[Seq[TableSchema]] = {
     client.getDatabases(orgId).flatMap { dbs =>

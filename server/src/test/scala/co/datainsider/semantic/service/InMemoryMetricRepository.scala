@@ -46,6 +46,18 @@ class InMemoryMetricRepository extends MetricRepository {
     Future.value(exists)
   }
 
+  override def updateHealth(
+      orgId: Long,
+      id: Long,
+      status: String,
+      brokenReason: Option[String],
+      expectedStatus: String
+  ): Future[Boolean] = synchronized {
+    val matches = metrics.get(id).exists(m => m.orgId == orgId && m.status == expectedStatus)
+    if (matches) metrics(id) = metrics(id).copy(status = status, brokenReason = brokenReason)
+    Future.value(matches)
+  }
+
   override def delete(orgId: Long, id: Long): Future[Boolean] = synchronized {
     val exists = metrics.get(id).exists(_.orgId == orgId)
     if (exists) {

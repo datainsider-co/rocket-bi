@@ -252,4 +252,22 @@ class MetricRepositoryTest extends IntegrationTest {
       client.executeUpdate(s"drop table if exists $dbName.$tmp")
     }
   }
+
+  test("updateHealth writes only status and broken_reason, and only for the expected status") {
+    val id = await(repo.create(newMetric("health_target", status = "certified").copy(updatedBy = "alice")))
+    assert(await(repo.updateHealth(orgId, id, "broken", Some("table gone"), "certified")))
+    val broken = await(repo.get(orgId, id)).get
+    assert(broken.status == "broken" && broken.brokenReason.contains("table gone"))
+    assert(broken.updatedBy == "alice" && broken.updatedAt == 1000L && broken.displayName == "Display health_target")
+
+    // status no longer matches: nothing changes
+    assert(!await(repo.updateHealth(orgId, id, "certified", None, "certified")))
+    assert(await(repo.get(orgId, id)).get.status == "broken")
+    // another organization cannot touch it
+    assert(!await(repo.updateHealth(orgId + 1, id, "certified", None, "broken")))
+
+    assert(await(repo.updateHealth(orgId, id, "certified", None, "broken")))
+    val back = await(repo.get(orgId, id)).get
+    assert(back.status == "certified" && back.brokenReason.isEmpty)
+  }
 }

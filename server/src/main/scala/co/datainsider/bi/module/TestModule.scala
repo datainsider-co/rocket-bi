@@ -18,8 +18,6 @@ import co.datainsider.semantic.service.{
   MetricServiceImpl,
   MetricUsageFinder,
   MetricUsageFinderImpl,
-  SchemaClientLookup,
-  SchemaLookup,
   SemanticQueryService,
   SemanticQueryServiceImpl
 }
@@ -173,16 +171,10 @@ object TestModule extends TwitterModule {
 
   @Singleton
   @Provides
-  def provideSchemaLookup(schemaClientService: SchemaClientService): SchemaLookup = {
-    new SchemaClientLookup(schemaClientService)
-  }
-
-  @Singleton
-  @Provides
   def provideMetricHealthChecker(): MetricHealthChecker = {
     // MockSchemaClientService serves a fixed schema that knows none of the tables the semantic tests create in
-    // ClickHouse, so a real checker would mark every test metric broken. Health logic is covered by
-    // MetricHealthCheckerTest with an InMemorySchemaLookup.
+    // ClickHouse, so a real checker (even over SchemaClientLookup) would mark every test metric broken. Health
+    // logic is covered by MetricHealthCheckerTest with an InMemorySchemaLookup.
     new MetricHealthChecker {
       override def check(orgId: Long, definition: MetricDefinition): Future[Option[String]] = Future.value(None)
     }
