@@ -1,7 +1,9 @@
 package co.datainsider.semantic.scan
 
 import co.datainsider.common.client.exception.BadRequestError
-import com.twitter.util.{Await, Future}
+import com.twitter.conversions.DurationOps._
+import com.twitter.util.{Await, Future, Promise}
+import java.util.concurrent.CountDownLatch
 import org.scalatest.FunSuite
 
 class SemanticSchemaRefreshListenerTest extends FunSuite {
@@ -36,5 +38,26 @@ class SemanticSchemaRefreshListenerTest extends FunSuite {
   test("a scan that throws synchronously does not fail the listener") {
     val scan = new FakeScan(throw new IllegalStateException("boom"))
     Await.result(new SemanticSchemaRefreshListener(scan).onRefreshed(7L))
+  }
+
+  test("a scan that blocks its calling thread does not block onRefreshed") {
+    val started = new CountDownLatch(1)
+    val release = new CountDownLatch(1)
+    val scan = new FakeScan({
+      started.countDown()
+      release.await()
+      Future.value(report)
+    })
+    try {
+      val done = new SemanticSchemaRefreshListener(scan).onRefreshed(7L)
+      assert(!done.isDefined)
+      assert(started.await(5, java.util.concurrent.TimeUnit.SECONDS))
+    } finally release.countDown()
+  }
+
+  test("a scan that never completes does not complete or block onRefreshed") {
+    val scan = new FakeScan(new Promise[ScanReport])
+    val done = new SemanticSchemaRefreshListener(scan).onRefreshed(7L)
+    assert(!done.isDefined)
   }
 }

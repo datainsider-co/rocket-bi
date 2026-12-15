@@ -6,6 +6,7 @@ import co.datainsider.caas.user_profile.domain.org.Organization
 import co.datainsider.schema.domain.RefreshSchemaHistory
 import co.datainsider.schema.repository.RefreshSchemaHistoryRepository
 import com.twitter.util.{Await, Future}
+import co.datainsider.semantic.scan.{MetricScanService, ScanReport, SemanticSchemaRefreshListener}
 import org.scalatest.FunSuite
 import org.mockito.Mockito.mock
 
@@ -95,5 +96,18 @@ class RefreshSchemaServiceListenerTest extends FunSuite {
     val listener = new RecordingListener(throw new IllegalStateException("boom"))
     refresh(new FakeWorker((orgId, report) => report(stage(orgId, StageName.Completed, StageStatus.Success))), listener)
     assert(listener.orgIds == Seq(5L))
+  }
+
+  test("a listener that blocks does not stall the refresh") {
+    val release = new java.util.concurrent.CountDownLatch(1)
+    val blocking = new SemanticSchemaRefreshListener(new MetricScanService {
+      override def scan(orgId: Long, user: String): Future[ScanReport] = {
+        release.await()
+        Future.value(ScanReport(0, 0, 0, 0, 0, 0))
+      }
+    })
+    try {
+      refresh(new FakeWorker((orgId, report) => report(stage(orgId, StageName.Completed, StageStatus.Success))), blocking)
+    } finally release.countDown()
   }
 }

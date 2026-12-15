@@ -72,7 +72,7 @@ class SemanticController @Inject() (
 
   filter(adminOnly).post("/semantic/metrics/scan") { request: Request =>
     Profiler("/semantic/metrics/scan POST") {
-      track(request, "ScanMetricsRequest", ActionType.Update, null, "scan metrics") {
+      track(request, "ScanMetricsRequest", ActionType.Update, "scan", "scan metrics") {
         scanService.scan(request.getOrganizationId(), request.currentUsername)
       }
     }
