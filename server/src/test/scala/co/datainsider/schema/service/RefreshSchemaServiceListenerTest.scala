@@ -7,6 +7,7 @@ import co.datainsider.schema.domain.RefreshSchemaHistory
 import co.datainsider.schema.repository.RefreshSchemaHistoryRepository
 import com.twitter.util.{Await, Future}
 import co.datainsider.semantic.scan.{MetricScanService, ScanReport, SemanticSchemaRefreshListener}
+import co.datainsider.semantic.service.InMemorySchemaLookup
 import org.scalatest.FunSuite
 import org.mockito.Mockito.mock
 
@@ -105,7 +106,7 @@ class RefreshSchemaServiceListenerTest extends FunSuite {
         release.await()
         Future.value(ScanReport(0, 0, 0, 0, 0, 0))
       }
-    })
+    }, new InMemorySchemaLookup(Seq.empty))
     try {
       refresh(new FakeWorker((orgId, report) => report(stage(orgId, StageName.Completed, StageStatus.Success))), blocking)
     } finally release.countDown()

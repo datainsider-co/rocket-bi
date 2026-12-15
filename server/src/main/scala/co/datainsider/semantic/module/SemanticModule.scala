@@ -144,7 +144,7 @@ object SemanticModule extends TwitterModule {
 
   @Singleton
   @Provides
-  def provideSchemaRefreshListener(scanService: MetricScanService): SchemaRefreshListener = {
-    new SemanticSchemaRefreshListener(scanService)
+  def provideSchemaRefreshListener(scanService: MetricScanService, schemaLookup: SchemaLookup): SchemaRefreshListener = {
+    new SemanticSchemaRefreshListener(scanService, schemaLookup)
   }
 }

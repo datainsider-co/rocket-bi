@@ -9,6 +9,7 @@ import com.twitter.conversions.DurationOps._
 import com.twitter.finagle.util.DefaultTimer
 import com.twitter.util.{Duration, Future}
 
+import java.util.concurrent.ConcurrentHashMap
 import scala.collection.mutable
 
 trait CardinalityInferrer {
@@ -27,14 +28,23 @@ object CardinalityRules {
     }
 }
 
+/**
+  * @param failureTtl how long a uniqueness check that failed or timed out is skipped by later runs
+  * @param clock      current time in milliseconds
+  */
 class CardinalityInfererImpl(
     relationshipService: RelationshipService,
     queryExecutor: QueryExecutor,
-    queryTimeout: Duration = 60.seconds
+    queryTimeout: Duration = 60.seconds,
+    failureTtl: Duration = 24.hours,
+    clock: () => Long = () => System.currentTimeMillis()
 ) extends CardinalityInferrer
     with Logging {
 
   private val timer = DefaultTimer
+
+  /** (org, db, table, sorted key columns) -> when its uniqueness check last failed; kept across runs. */
+  private val failedAt = new ConcurrentHashMap[(Long, String, String, Seq[String]), java.lang.Long]()
 
   override def infer(orgId: Long): Future[Int] = {
     relationshipService.getGlobal(orgId).flatMap { info =>
@@ -100,8 +110,12 @@ class CardinalityInfererImpl(
       cache: mutable.Map[(String, String, Seq[String]), Boolean]
   ): Future[Boolean] = {
     val key = (view.dbName, view.tblName, columns.collect { case f: TableField => f.fieldName }.sorted)
+    val failureKey = (orgId, key._1, key._2, key._3)
+    val lastFailure = Option(failedAt.get(failureKey)).map(_.longValue)
     cache.get(key) match {
       case Some(v) => Future.value(v)
+      case None if lastFailure.exists(at => clock() - at < failureTtl.inMillis) =>
+        Future.exception(new IllegalStateException(s"uniqueness check failed recently, retried after $failureTtl"))
       case None =>
         val query = ObjectQuery(
           functions = columns.map(c => GroupBy(c)) :+ Count(columns.head),
@@ -119,8 +133,10 @@ class CardinalityInfererImpl(
           .map { table =>
             val unique = table.records.isEmpty
             cache.put(key, unique)
+            failedAt.remove(failureKey)
             unique
           }
+          .onFailure(_ => failedAt.put(failureKey, clock()))
     }
   }
 }

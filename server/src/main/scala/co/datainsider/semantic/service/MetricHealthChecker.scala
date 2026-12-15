@@ -9,6 +9,10 @@ trait MetricHealthChecker {
 
   /** None when the definition is healthy, otherwise the reason it is broken. */
   def check(orgId: Long, definition: MetricDefinition): Future[Option[String]]
+
+  /** Like `check`, reading the schema through `schema` (for example a run-scoped, cached lookup). */
+  def check(orgId: Long, definition: MetricDefinition, schema: SchemaLookup): Future[Option[String]] =
+    check(orgId, definition)
 }
 
 /**
@@ -18,19 +22,27 @@ trait MetricHealthChecker {
 class MetricHealthCheckerImpl(repository: MetricRepository, schema: SchemaLookup) extends MetricHealthChecker {
 
   override def check(orgId: Long, definition: MetricDefinition): Future[Option[String]] =
-    check(orgId, definition, Set.empty)
+    check(orgId, definition, schema, Set.empty)
 
-  private def check(orgId: Long, definition: MetricDefinition, visiting: Set[Long]): Future[Option[String]] =
+  override def check(orgId: Long, definition: MetricDefinition, lookup: SchemaLookup): Future[Option[String]] =
+    check(orgId, definition, lookup, Set.empty)
+
+  private def check(
+      orgId: Long,
+      definition: MetricDefinition,
+      schema: SchemaLookup,
+      visiting: Set[Long]
+  ): Future[Option[String]] =
     definition match {
-      case d: SimpleDefinition => checkSimple(orgId, d)
+      case d: SimpleDefinition => checkSimple(orgId, d, schema)
       case r: RatioDefinition =>
-        checkComponent(orgId, r.numeratorId, visiting).flatMap {
+        checkComponent(orgId, r.numeratorId, schema, visiting).flatMap {
           case broken @ Some(_) => Future.value(broken)
-          case None             => checkComponent(orgId, r.denominatorId, visiting)
+          case None             => checkComponent(orgId, r.denominatorId, schema, visiting)
         }
     }
 
-  private def checkSimple(orgId: Long, d: SimpleDefinition): Future[Option[String]] = {
+  private def checkSimple(orgId: Long, d: SimpleDefinition, schema: SchemaLookup): Future[Option[String]] = {
     schema.getTable(orgId, d.dbName, d.tblName).map {
       case None => Some(s"table ${d.dbName}.${d.tblName} not found")
       case Some(table) =>
@@ -41,7 +53,12 @@ class MetricHealthCheckerImpl(repository: MetricRepository, schema: SchemaLookup
     }
   }
 
-  private def checkComponent(orgId: Long, id: Long, visiting: Set[Long]): Future[Option[String]] = {
+  private def checkComponent(
+      orgId: Long,
+      id: Long,
+      schema: SchemaLookup,
+      visiting: Set[Long]
+  ): Future[Option[String]] = {
     if (visiting.contains(id)) return Future.value(Some(s"component metric id $id is part of a cycle"))
     repository.get(orgId, id).flatMap {
       case None => Future.value(Some(s"component metric id $id not found"))
@@ -51,7 +68,7 @@ class MetricHealthCheckerImpl(repository: MetricRepository, schema: SchemaLookup
         effectiveDefinition(m).flatMap {
           case None => Future.value(Some(s"component metric '${m.name}' has no definition"))
           case Some(d) =>
-            check(orgId, d, visiting + id).map(_.map(reason => s"component metric '${m.name}' is broken: $reason"))
+            check(orgId, d, schema, visiting + id).map(_.map(reason => s"component metric '${m.name}' is broken: $reason"))
         }
     }
   }

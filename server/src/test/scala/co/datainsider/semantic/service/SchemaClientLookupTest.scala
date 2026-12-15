@@ -12,30 +12,13 @@ class SchemaClientLookupTest extends FunSuite {
   private val orders = TableSchema("orders", "sales", org, "Orders", Seq(DoubleColumn("amount", "Amount")))
   private val temp = TableSchema("__di_orders_1700000000000", "sales", org, "tmp", Seq.empty)
 
-  /** Only the methods the lookup uses are implemented. */
+  private def defaultSchema(db: String): Future[DatabaseSchema] =
+    Future.value(DatabaseSchema(db, org, db, tables = Seq(orders, temp)))
+
   private class StubClient(
       dbs: Seq[String] = Seq("sales"),
-      schema: String => Future[DatabaseSchema] = db =>
-        Future.value(DatabaseSchema(db, org, db, tables = Seq(orders, temp)))
-  ) extends SchemaClientService {
-    override def getDatabases(organizationId: Long): Future[Seq[DatabaseShortInfo]] =
-      Future.value(dbs.map(DatabaseShortInfo(_, org, "u", "", 0, 0)))
-    override def getDatabaseSchema(organizationId: Long, dbName: String): Future[DatabaseSchema] = schema(dbName)
-    override def getTable(organizationId: Long, dbName: String, tblName: String): Future[TableSchema] = ???
-    override def ensureDatabaseCreated(o: Long, n: String, d: Option[String]): Future[Unit] = ???
-    override def createOrMergeTableSchema(schema: TableSchema): Future[TableSchema] = ???
-    override def renameTableSchema(o: Long, d: String, t: String, n: String): Future[Boolean] = ???
-    override def deleteTableSchema(o: Long, d: String, t: String): Future[Boolean] = ???
-    override def getTemporaryTables(o: Long, d: String): Future[DatabaseSchema] = ???
-    override def mergeSchemaByProperties(o: Long, d: String, t: String, p: Map[String, Any]): Future[TableSchema] = ???
-    override def getExpressions(d: String, t: String) = ???
-    override def isDbExists(o: Long, d: String, u: Boolean): Future[Boolean] = ???
-    override def isTblExists(o: Long, d: String, t: String, c: Seq[String]): Future[Boolean] = ???
-    override def deleteDatabase(o: Long, d: String): Future[Boolean] = ???
-    override def createTableSchema(schema: TableSchema): Future[TableSchema] = ???
-    override def createTableFromQueryInfo(o: Long, t: co.datainsider.schema.domain.requests.TableFromQueryInfo) = ???
-    override def createDatabaseFromSchema(db: DatabaseSchema): Future[DatabaseSchema] = ???
-  }
+      schema: String => Future[DatabaseSchema] = defaultSchema
+  ) extends StubSchemaClient(org, dbs, schema)
 
   private def lookup(c: SchemaClientService) = new SchemaClientLookup(c)
 
@@ -67,5 +50,23 @@ class SchemaClientLookupTest extends FunSuite {
 
   test("listTables skips temporary tables") {
     assert(Await.result(lookup(new StubClient).listTables(org)).map(_.name) == Seq("orders"))
+  }
+
+  test("a run-scoped lookup reads the database list once and each database schema once") {
+    val client = new StubClient(dbs = Seq("sales", "crm"))
+    val run = lookup(client).runScoped()
+    assert(Await.result(run.listTables(org)).map(_.name) == Seq("orders", "orders"))
+    assert(Await.result(run.getTable(org, "sales", "orders")).isDefined)
+    assert(Await.result(run.getTable(org, "sales", "refunds")).isEmpty)
+    assert(Await.result(run.getTable(org, "crm", "orders")).isDefined)
+    assert(Await.result(run.getTable(org, "gone", "orders")).isEmpty)
+    assert(client.databaseCalls.get == 1)
+    assert(client.schemaCalls("sales") == 1 && client.schemaCalls("crm") == 1)
+
+    // a new run reads again; the plain lookup never caches
+    Await.result(lookup(client).runScoped().getTable(org, "sales", "orders"))
+    Await.result(lookup(client).getTable(org, "sales", "orders"))
+    Await.result(lookup(client).getTable(org, "sales", "orders"))
+    assert(client.schemaCalls("sales") == 4)
   }
 }

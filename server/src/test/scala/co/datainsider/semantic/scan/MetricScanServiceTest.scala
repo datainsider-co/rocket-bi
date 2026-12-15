@@ -400,4 +400,24 @@ class MetricScanServiceTest extends FunSuite {
     assert(f.scan().created == 4)
     assert(!f.metrics.exists(_.name == "count_orders_order_id"))
   }
+
+  test("one scan run reads each database schema once, health refresh included") {
+    val client = new StubSchemaClient(
+      org,
+      Seq("sales", "crm"),
+      db => Future.value(co.datainsider.schema.domain.DatabaseSchema(db, org, db, tables = if (db == "sales") Seq(orders) else Seq.empty))
+    )
+    val lookup = new SchemaClientLookup(client)
+    val repo = new InMemoryMetricRepository
+    val metricService = new MetricServiceImpl(repo, NoUsages, new MetricHealthCheckerImpl(repo, lookup))
+    val service = new MetricScanServiceImpl(repo, lookup, new FakeDashboardRepository(allDashboards), metricService, NoCardinality)
+    assert(Await.result(service.scan(org, user)).created == 5)
+    assert(client.databaseCalls.get == 1)
+    assert(client.schemaCalls("sales") == 1 && client.schemaCalls("crm") == 1)
+
+    // the next run reads again, once
+    Await.result(service.scan(org, user))
+    assert(client.databaseCalls.get == 2)
+    assert(client.schemaCalls("sales") == 2 && client.schemaCalls("crm") == 2)
+  }
 }

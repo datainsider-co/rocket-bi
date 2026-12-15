@@ -28,6 +28,9 @@ trait MetricService {
     */
   def refreshHealth(orgId: Long, id: Long): Future[Metric]
 
+  /** Like `refreshHealth`, reading the schema through `schema` (for example a run-scoped, cached lookup). */
+  def refreshHealth(orgId: Long, id: Long, schema: SchemaLookup): Future[Metric]
+
   def list(
       orgId: Long,
       statuses: Set[String],
@@ -261,12 +264,22 @@ class MetricServiceImpl(repository: MetricRepository, usageFinder: MetricUsageFi
     repository.get(orgId, id).map(_.getOrElse(throw NotFoundError(s"metric $id not found")))
   }
 
-  override def refreshHealth(orgId: Long, id: Long): Future[Metric] = {
+  override def refreshHealth(orgId: Long, id: Long): Future[Metric] =
+    refreshHealthWith(orgId, id, healthChecker.check(orgId, _))
+
+  override def refreshHealth(orgId: Long, id: Long, schema: SchemaLookup): Future[Metric] =
+    refreshHealthWith(orgId, id, healthChecker.check(orgId, _, schema))
+
+  private def refreshHealthWith(
+      orgId: Long,
+      id: Long,
+      check: MetricDefinition => Future[Option[String]]
+  ): Future[Metric] = {
     get(orgId, id).flatMap { metric =>
       effectiveDefinitionOf(metric).flatMap {
         case None => Future.value(metric)
         case Some(definition) =>
-          healthChecker.check(orgId, definition).flatMap { result =>
+          check(definition).flatMap { result =>
             val target: Option[(String, Option[String])] = result match {
               case Some(reason) =>
                 if (metric.status == MetricStatuses.Broken && metric.brokenReason.contains(reason)) None

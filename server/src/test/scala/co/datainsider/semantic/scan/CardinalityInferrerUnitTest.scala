@@ -113,4 +113,21 @@ class CardinalityInferrerUnitTest extends FunSuite {
     assert(Await.result(new CardinalityInfererImpl(rels, executor).infer(1L), 5.seconds) == 0)
     assert(writes == 0)
   }
+
+  test("a timed-out key is not retried by the next run within the TTL, and is retried after it") {
+    val rels = new FakeRelationships(info(rel("slow", "customers"), rel("orders", "customers")))
+    val executor = new FakeExecutor(hang = Set("slow"))
+    var now = 1000000L
+    val inferrer = new CardinalityInfererImpl(rels, executor, 100.millis, failureTtl = 24.hours, clock = () => now)
+    assert(Await.result(inferrer.infer(1L), 5.seconds) == 1)
+    assert(executor.executed.get == 3)
+
+    now += 23.hours.inMillis
+    assert(Await.result(inferrer.infer(1L), 5.seconds) == 0)
+    assert(executor.executed.get == 3)
+
+    now += 2.hours.inMillis
+    assert(Await.result(inferrer.infer(1L), 5.seconds) == 0)
+    assert(executor.executed.get == 4)
+  }
 }

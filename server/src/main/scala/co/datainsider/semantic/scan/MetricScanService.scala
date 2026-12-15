@@ -91,8 +91,10 @@ class MetricScanServiceImpl(
   }
 
   private def runScan(orgId: Long, user: String): Future[ScanReport] = {
+    // one schema read per database for the whole run: harvesting and every metric's health check share it
+    val schema = schemaLookup.runScoped()
     for {
-      inputs <- Future.join(schemaLookup.listTables(orgId), listDashboards(orgId), repository.listAll(orgId))
+      inputs <- Future.join(schema.listTables(orgId), listDashboards(orgId), repository.listAll(orgId))
       (tables, dashboards, metrics) = inputs
       known <- Future.collect(metrics.map(loadKnown))
       dismissed <- repository.listDismissedScanKeys(orgId)
@@ -107,7 +109,7 @@ class MetricScanServiceImpl(
       _ <- sequentially(mergeCandidates(widgetCandidates, measures.simples))(processSimple(run, _))
       _ <- sequentially(dedupeRatios(measures.ratios))(processRatio(run, _))
       evidenceUpdated <- writeEvidence(run, known)
-      health <- refreshHealth(orgId)
+      health <- refreshHealth(orgId, schema)
       cardinalities <- inferCardinality(orgId)
     } yield ScanReport(run.created, evidenceUpdated, health._1, health._2, cardinalities, skippedWidgets)
   }
@@ -308,14 +310,14 @@ class MetricScanServiceImpl(
    * Refreshes every metric, simple ones before ratios: a ratio's health depends on its components' status.
    * @return (newly broken, recovered)
    */
-  private def refreshHealth(orgId: Long): Future[(Int, Int)] = {
+  private def refreshHealth(orgId: Long, schema: SchemaLookup): Future[(Int, Int)] = {
     for {
       metrics <- repository.listAll(orgId)
       known <- Future.collect(metrics.map(loadKnown))
       (ratios, simples) = known.partition(_.effective.exists(_.isInstanceOf[RatioDefinition]))
       results <- sequentially(simples.sortBy(_.metric.id) ++ ratios.sortBy(_.metric.id)) { k =>
         metricService
-          .refreshHealth(orgId, k.metric.id)
+          .refreshHealth(orgId, k.metric.id, schema)
           .map(after => Option(k.metric.status -> after.status))
           .handle {
             case e: Throwable =>
