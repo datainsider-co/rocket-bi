@@ -268,4 +268,22 @@ class WidgetMetricHarvesterTest extends FunSuite {
     assert(distinct.displayName == "Customers")
     assert(distinct.definition.timeField.contains("created_at"))
   }
+
+  test("a widget on a column the renderer cannot write yields no candidate and is counted as skipped") {
+    val vnOrders = orders.copy(columns = orders.columns ++ Seq(DoubleColumn("doanh số", "Doanh số")))
+    val widget = chart(1, "Doanh số", Sum(ordersField("doanh số")))
+    val (candidates, skipped) =
+      WidgetMetricHarvester.harvestWithStats(Seq(dashboard(1, widget)), Map(("sales", "orders") -> vnOrders))
+    assert(candidates.isEmpty)
+    assert(skipped == 1)
+  }
+
+  test("a date column the renderer cannot write is never the time field") {
+    val vnOrders = orders.copy(columns = Seq(DoubleColumn("amount", "Amount"), DateTimeColumn("ngày tạo", "Ngày tạo")))
+    val widget = chart(1, "Revenue", Sum(amount), Array(GreaterThan(ordersField("ngày tạo", "datetime"), "2024-01-01")))
+    val (candidates, skipped) =
+      WidgetMetricHarvester.harvestWithStats(Seq(dashboard(1, widget)), Map(("sales", "orders") -> vnOrders))
+    assert(skipped == 0)
+    assert(candidates.map(_.definition.timeField) == Seq(None))
+  }
 }

@@ -95,4 +95,11 @@ class MeasureMetricHarvesterTest extends FunSuite {
     val t = orders(broken, measure("rev", "Rev", "sum(amount)"))
     assert(MeasureMetricHarvester.harvest(Seq(t)).simples.map(_.suggestedName) == Seq("rev"))
   }
+
+  test("the only date column is not the time field when the renderer cannot write its name") {
+    val t = orders(measure("revenue", "Revenue", "sum(amount)"))
+      .copy(columns = Seq(DoubleColumn("amount", "Amount"), DateTimeColumn("ngày tạo", "Ngày tạo")))
+    val harvest = MeasureMetricHarvester.harvest(Seq(t))
+    assert(harvest.simples.map(_.definition.timeField) == Seq(None))
+  }
 }

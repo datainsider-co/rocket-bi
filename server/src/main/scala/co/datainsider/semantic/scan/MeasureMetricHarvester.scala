@@ -37,21 +37,27 @@ object MeasureMetricHarvester {
       val evidence = MetricEvidence(0, Seq.empty, Seq.empty, Some(s"${table.dbName}.${table.name}.${column.name}"))
       parsed match {
         case ParsedSimple(aggregate) =>
-          simples += {
-            val def_ = definition(table, aggregate)
-            candidate(def_, normalizeName(column.name).getOrElse(MetricNames.suggest(def_)), column.displayName, evidence)
+          val def_ = definition(table, aggregate)
+          if (valid(def_)) {
+            val name = normalizeName(column.name).getOrElse(MetricNames.suggest(def_))
+            simples += candidate(def_, name, column.displayName, evidence)
           }
         case ParsedRatio(num, den) =>
           val numerator = component(table, num, evidence)
           val denominator = component(table, den, evidence)
-          simples += numerator += denominator
-          val name = normalizeName(column.name)
-            .getOrElse(s"${numerator.suggestedName}_per_${denominator.suggestedName}".take(MaxNameLength))
-          ratios += RatioCandidate(name, column.displayName, numerator, denominator, evidence)
+          if (valid(numerator.definition) && valid(denominator.definition)) {
+            simples += numerator += denominator
+            val name = normalizeName(column.name)
+              .getOrElse(s"${numerator.suggestedName}_per_${denominator.suggestedName}".take(MaxNameLength))
+            ratios += RatioCandidate(name, column.displayName, numerator, denominator, evidence)
+          }
       }
     }
     MeasureHarvest(simples.result(), ratios.result())
   }
+
+  /** A measure the metric rules (column names included) cannot express is skipped. */
+  private def valid(d: SimpleDefinition): Boolean = MetricValidator.validate(d, _ => None).isRight
 
   private def component(table: TableSchema, aggregate: ParsedAggregate, evidence: MetricEvidence): ScanCandidate = {
     val d = definition(table, aggregate)
@@ -65,9 +71,9 @@ object MeasureMetricHarvester {
   private def definition(table: TableSchema, aggregate: ParsedAggregate): SimpleDefinition =
     SimpleDefinition(table.dbName, table.name, aggregate.measure, aggregate.aggregation, Seq.empty, onlyDateColumn(table))
 
-  /** The table's only date/time column, if there is exactly one. */
+  /** The table's only date/time column, if there is exactly one and its name can be written into SQL. */
   private def onlyDateColumn(table: TableSchema): Option[String] =
-    table.columns.filter(WidgetMetricHarvester.isTemporal) match {
+    table.columns.filter(WidgetMetricHarvester.isTimeFieldCandidate) match {
       case Seq(only) => Some(only.name)
       case _         => None
     }

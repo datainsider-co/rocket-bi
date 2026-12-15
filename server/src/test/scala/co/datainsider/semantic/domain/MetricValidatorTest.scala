@@ -59,4 +59,18 @@ class MetricValidatorTest extends FunSuite {
     val r: MetricDefinition = RatioDefinition(1L, 2L)
     assert(Serializer.fromJson[MetricDefinition](Serializer.toJson(r)) == r)
   }
+
+  test("rejects column names the SQL renderer cannot write: measure, filter and time field") {
+    val vn = "doanh số"
+    assert(MetricValidator.validate(simple(measure = ColumnRef(vn)), noResolve).left.exists(_.contains(vn)))
+    assert(
+      MetricValidator.validate(simple(measure = BinaryOp("-", ColumnRef("amount"), ColumnRef("giảm_giá"))), noResolve).isLeft
+    )
+    val f = Equal(TableField("sales", "orders", "trạng thái", "string"), "x")
+    assert(MetricValidator.validate(simple(filters = Seq(f)), noResolve).left.exists(_.contains("trạng thái")))
+    val dated = simple().copy(timeField = Some("ngày tạo"))
+    assert(MetricValidator.validate(dated, noResolve).left.exists(_.contains("ngày tạo")))
+    assert(MetricValidator.validate(simple(measure = ColumnRef("1amount")), noResolve).isLeft)
+    assert(MetricValidator.validate(simple(measure = ColumnRef("_Amount_2")), noResolve).isRight)
+  }
 }

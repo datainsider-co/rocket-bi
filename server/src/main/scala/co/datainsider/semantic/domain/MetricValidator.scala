@@ -21,13 +21,16 @@ object MetricValidator {
       _ <- Either.cond(Aggregations.All.contains(s.aggregation), (), s"unsupported aggregation '${s.aggregation}'")
       _ <- Either.cond(s.dbName.nonEmpty && s.tblName.nonEmpty, (), "base table must be specified")
       _ <- validateMeasure(s.measure)
+      _ <- s.timeField.map(validateColumnName("time field", _)).getOrElse(Right(()))
       _ <- s.filters.foldLeft[Either[String, Unit]](Right(())) { (acc, c) =>
         acc.flatMap(_ => validateCondition(c, s.dbName, s.tblName))
       }
     } yield ()
 
   private def validateMeasure(e: MeasureExpr): Either[String, Unit] = e match {
-    case ColumnRef(column) => Either.cond(column.nonEmpty, (), "measure column must not be empty")
+    case ColumnRef(column) =>
+      if (column == null || column.isEmpty) Left("measure column must not be empty")
+      else validateColumnName("measure column", column)
     case NumberLit(_)      => Right(())
     case BinaryOp(op, l, r) =>
       for {
@@ -58,10 +61,18 @@ object MetricValidator {
     cs.foldLeft[Either[String, Unit]](Right(())) { (acc, c) => acc.flatMap(_ => validateCondition(c, db, tbl)) }
 
   private def validateField(f: Field, db: String, tbl: String): Either[String, Unit] = f match {
-    case t: TableField if t.dbName == db && t.tblName == tbl => Right(())
+    case t: TableField if t.dbName == db && t.tblName == tbl => validateColumnName("filter column", t.fieldName)
     case t: TableField => Left(s"filter on ${t.dbName}.${t.tblName}.${t.fieldName} is not on the base table $db.$tbl")
     case _             => Left("filter must be on a table field of the base table")
   }
+
+  /** Names are written into SQL unquoted, so they must match `SqlIdentifiers.Pattern`. */
+  private def validateColumnName(role: String, name: String): Either[String, Unit] =
+    Either.cond(
+      SqlIdentifiers.isValid(name),
+      (),
+      s"unsupported $role name '$name': must match ${SqlIdentifiers.Pattern.regex}"
+    )
 
   private def validateRatio(r: RatioDefinition, resolve: Long => Option[MetricDefinition]): Either[String, Unit] = {
     def check(role: String, id: Long): Either[String, Unit] = resolve(id) match {

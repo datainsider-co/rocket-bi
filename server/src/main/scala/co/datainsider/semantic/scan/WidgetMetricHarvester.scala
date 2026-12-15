@@ -243,6 +243,10 @@ object WidgetMetricHarvester {
   private def isTemporalColumn(table: TableSchema, name: String): Boolean =
     table.columns.exists(column => column.name == name && isTemporal(column))
 
+  /** A date column that can be a metric's time field: temporal, and a name the SQL renderer can write. */
+  private[scan] def isTimeFieldCandidate(column: Column): Boolean =
+    isTemporal(column) && SqlIdentifiers.isValid(column.name)
+
   private def toCandidate(group: Seq[Occurrence], tables: Map[(String, String), TableSchema]): ScanCandidate = {
     val first = group.head.definition
     val widgetIds = group.map(_.widgetId).distinct
@@ -261,9 +265,14 @@ object WidgetMetricHarvester {
 
   /** The base-table date column most widgets group or filter by; else the table's only date column. */
   private def timeFieldOf(group: Seq[Occurrence], table: Option[TableSchema]): Option[String] = {
-    val usedPerWidget = group.groupBy(_.widgetId).values.toSeq.flatMap(_.flatMap(_.timeColumns).distinct)
+    val usedPerWidget = group
+      .groupBy(_.widgetId)
+      .values
+      .toSeq
+      .flatMap(_.flatMap(_.timeColumns).distinct)
+      .filter(SqlIdentifiers.isValid)
     mostCommon(usedPerWidget).orElse {
-      table.map(_.columns.filter(isTemporal)) match {
+      table.map(_.columns.filter(isTimeFieldCandidate)) match {
         case Some(Seq(only)) => Some(only.name)
         case _               => None
       }

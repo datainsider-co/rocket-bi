@@ -36,7 +36,6 @@ object TimeRange {
 
 /** Renders metric definitions to a single aggregate SQL expression using syntax common to all supported engines. */
 object MetricSqlRenderer {
-  private val IdentPattern = "^[A-Za-z_][A-Za-z0-9_]*$".r
   private val NumericTypes = Set(
     ColType.Int8, ColType.Int16, ColType.Int32, ColType.Int64,
     ColType.UInt8, ColType.UInt16, ColType.UInt32, ColType.UInt64,
@@ -131,7 +130,7 @@ object MetricSqlRenderer {
   }
 
   private def ident(name: String): String = {
-    if (!IdentPattern.pattern.matcher(name).matches()) throw new IllegalArgumentException(s"invalid column name '$name'")
+    if (!SqlIdentifiers.isValid(name)) throw new IllegalArgumentException(s"invalid column name '$name'")
     name
   }
 

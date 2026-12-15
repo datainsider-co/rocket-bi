@@ -373,4 +373,11 @@ class MetricServiceTest extends FunSuite {
     val updated = await(svc.update(org, "u", m.id, UpdateMetricRequest(displayName = Some("Rev"))))
     assert(updated.status == "draft" && updated.brokenReason.isEmpty)
   }
+
+  test("create rejects a column name the SQL renderer cannot write") {
+    val (repo, svc) = fixture()
+    val bad = failure(svc.create(org, "u", req(definition = simple("doanh số"))))
+    assert(bad.isInstanceOf[BadRequestError] && bad.getMessage.contains("doanh số"))
+    assert(await(repo.listAll(org)).isEmpty)
+  }
 }
