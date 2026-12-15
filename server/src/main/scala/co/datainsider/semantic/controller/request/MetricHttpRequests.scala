@@ -5,6 +5,7 @@ import co.datainsider.common.client.exception.BadRequestError
 import co.datainsider.semantic.domain.MetricStatuses
 import com.twitter.finagle.http.Request
 import com.twitter.finatra.http.annotations.{QueryParam, RouteParam}
+import com.twitter.finatra.validation.constraints.{Max, Min}
 
 import javax.inject.Inject
 
@@ -22,8 +23,8 @@ case class CertifyMetricsRequest(ids: Seq[Long], @Inject request: Request = null
 case class ListMetricsRequest(
     @QueryParam status: Option[String] = None,
     @QueryParam keyword: Option[String] = None,
-    @QueryParam from: Int = 0,
-    @QueryParam size: Int = 20,
+    @QueryParam @Min(0) from: Int = 0,
+    @QueryParam @Min(1) @Max(1000) size: Int = 20,
     @Inject request: Request = null
 ) extends LoggedInRequest {
 

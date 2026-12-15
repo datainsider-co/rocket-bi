@@ -180,6 +180,22 @@ class SemanticControllerTest extends FeatureTest {
     assert(r.path("records").size() > 0)
   }
 
+  test("query rejects a malformed time range with 400") {
+    val dimension = Serializer.toJson(TableField(db, products, "country", "String"))
+    def body(from: String) =
+      s"""{"metric_ids":[$certifiedId],"dimensions":[{"field":$dimension}],"filters":[],""" +
+        s""""time_range":{"from":${Serializer.toJson(from)},"to":"2024-02-01"}}"""
+
+    server.httpPost("/semantic/query", body("2024-01-01\\' OR 1=1 --"), headers = member, andExpect = Status.BadRequest)
+    server.httpPost("/semantic/query", body("2024-03-01"), headers = member, andExpect = Status.BadRequest)
+  }
+
+  test("list rejects negative paging with 400") {
+    server.httpGet("/semantic/metrics?from=-1", andExpect = Status.BadRequest)
+    server.httpGet("/semantic/metrics?size=-5", andExpect = Status.BadRequest)
+    server.httpGet("/semantic/metrics?size=100000", andExpect = Status.BadRequest)
+  }
+
   test("cardinality is merged into the global relationships") {
     val first = TableField(db, "orders", "customer_id", "UInt32")
     val second = TableField(db, "customers", "id", "UInt32")

@@ -1,5 +1,7 @@
 package co.datainsider.bi.service
 
+import co.datainsider.bi.domain.RelationshipInfo
+import co.datainsider.bi.engine.clickhouse.DataTable
 import co.datainsider.bi.domain.request.{ChartRequest, QueryViewAsRequest, SqlQueryRequest}
 import co.datainsider.bi.domain.response.{ChartResponse, SqlQueryResponse}
 import co.datainsider.bi.repository.ChartResponseRepository
@@ -71,5 +73,8 @@ class BoostedQueryService @Inject() (
   override def exportToFile(request: ChartRequest, fileType: FileType): Future[String] = {
     queryService.exportToFile(request, fileType)
   }
+
+  override def queryUnformatted(request: ChartRequest, relationships: RelationshipInfo): Future[DataTable] =
+    queryService.queryUnformatted(request, relationships)
 
 }

@@ -16,7 +16,15 @@ import co.datainsider.bi.domain.query.{
 import co.datainsider.bi.domain.{FieldPair, Relationship, RelationshipInfo}
 import co.datainsider.bi.module.{TestBIClientModule, TestCommonModule, TestContainerModule, TestModule}
 import co.datainsider.bi.repository.SchemaManager
-import co.datainsider.bi.service.RelationshipService
+import co.datainsider.bi.domain.request.{ChartRequest, QueryViewAsRequest, SqlQueryRequest}
+import co.datainsider.bi.domain.response.{ChartResponse, SqlQueryResponse}
+import co.datainsider.bi.engine.clickhouse.DataTable
+import co.datainsider.bi.repository.FileStorage.FileType.FileType
+import co.datainsider.bi.service.{QueryService, RelationshipService}
+import co.datainsider.semantic.compiler.MetricExpander
+import com.twitter.util.Future
+
+import scala.collection.mutable.ArrayBuffer
 import co.datainsider.bi.util.Implicits.FutureEnhance
 import co.datainsider.caas.user_profile.controller.http.filter.parser.MockUserContext
 import co.datainsider.caas.user_profile.module.MockCaasClientModule
@@ -51,6 +59,14 @@ class SemanticQueryServiceTest extends IntegrationTest {
   private var visitCount: Metric = _
   private var conversion: Metric = _
   private var sales: Metric = _
+  private var hits: Metric = _
+  private var views: Metric = _
+  private var hitRate: Metric = _
+  private var tinyNum: Metric = _
+  private var tinyDen: Metric = _
+  private var tinyRatio: Metric = _
+  private var orderedAmount: Metric = _
+  private var shippedAmount: Metric = _
 
   private val region = DimensionRequest(TableField(db, "customers", "region", "String"), None)
 
@@ -69,7 +85,17 @@ class SemanticQueryServiceTest extends IntegrationTest {
       s"""insert into $db.sales values (1, 10, '2023-01-10'), (2, 7, '2023-12-31'), (3, 20, '2024-01-15'),
          |(4, 5, '2024-02-01')""".stripMargin,
       s"""insert into $db.visits values (1, 1, '2024-01-03'), (2, 1, '2024-01-04'), (3, 1, '2024-02-01'),
-         |(4, 1, '2024-02-02'), (5, 2, '2024-01-10'), (6, 3, '2024-01-11')""".stripMargin
+         |(4, 1, '2024-02-02'), (5, 2, '2024-01-10'), (6, 3, '2024-01-11')""".stripMargin,
+      s"create table $db.rates (page String, hits Float64, views Float64) engine = MergeTree() order by page",
+      s"insert into $db.rates values ('home', 1, 29)",
+      s"create table $db.tiny_num (x Float64) engine = MergeTree() order by x",
+      s"insert into $db.tiny_num values (0.001)",
+      s"create table $db.tiny_den (y Float64) engine = MergeTree() order by y",
+      s"insert into $db.tiny_den values (0.003)",
+      s"""create table $db.shipments (id UInt32, amount Float64, ordered_on Date, shipped_on Date)
+         |engine = MergeTree() order by id""".stripMargin,
+      s"""insert into $db.shipments values (1, 10, '2024-01-05', '2024-02-03'), (2, 20, '2023-12-30', '2024-01-02'),
+         |(3, 40, '2023-06-01', '2023-06-05')""".stripMargin
     ).foreach(sql => clickhouse.executeUpdate(sql))
 
     def manyToOne(fact: String) = Relationship(
@@ -95,10 +121,25 @@ class SemanticQueryServiceTest extends IntegrationTest {
       certified("visit_count", SimpleDefinition(db, "visits", ColumnRef("id"), "COUNT", Seq.empty, Some("visit_date")))
     conversion = certified("conversion", RatioDefinition(orderCount.id, visitCount.id))
     sales = certified("sales", SimpleDefinition(db, "sales", ColumnRef("amount"), "SUM", Seq.empty, Some("sold_on")))
+    hits = certified("hits", SimpleDefinition(db, "rates", ColumnRef("hits"), "SUM", Seq.empty, None))
+    views = certified("views", SimpleDefinition(db, "rates", ColumnRef("views"), "SUM", Seq.empty, None))
+    hitRate = certified("hit_rate", RatioDefinition(hits.id, views.id))
+    tinyNum = certified("tiny_num", SimpleDefinition(db, "tiny_num", ColumnRef("x"), "SUM", Seq.empty, None))
+    tinyDen = certified("tiny_den", SimpleDefinition(db, "tiny_den", ColumnRef("y"), "SUM", Seq.empty, None))
+    tinyRatio = certified("tiny_ratio", RatioDefinition(tinyNum.id, tinyDen.id))
+    orderedAmount = certified(
+      "ordered_amount",
+      SimpleDefinition(db, "shipments", ColumnRef("amount"), "SUM", Seq.empty, Some("ordered_on"))
+    )
+    shippedAmount = certified(
+      "shipped_amount",
+      SimpleDefinition(db, "shipments", ColumnRef("amount"), "SUM", Seq.empty, Some("shipped_on"))
+    )
   }
 
   override def afterAll(): Unit = {
-    Seq(conversion, revenue, orderCount, visitCount, sales).filter(_ != null).foreach { m =>
+    val ratiosFirst = Seq(conversion, hitRate, tinyRatio, revenue, orderCount, visitCount, sales, hits, views)
+    (ratiosFirst ++ Seq(tinyNum, tinyDen, orderedAmount, shippedAmount)).filter(_ != null).foreach { m =>
       await(metricService.delete(orgId, m.id, force = true))
     }
     await(relationshipService.deleteGlobal(orgId))
@@ -139,10 +180,86 @@ class SemanticQueryServiceTest extends IntegrationTest {
     ))
   }
 
+  test("a time range keeps only in-range periods, so a time grain with a limit returns in-range rows") {
+    val r = query(
+      Seq(sales),
+      dimensions = Seq(soldOn("day")),
+      timeRange = Some(TimeRange("2024-01-01", "2024-03-01")),
+      limit = Some(1)
+    )
+
+    assert(r.records == Seq(Seq("2024-01-15", 20.0)))
+  }
+
+  test("metrics of one table with different time fields keep rows in range for any of them") {
+    val id = DimensionRequest(TableField(db, "shipments", "id", "UInt32"), None)
+
+    val r = query(Seq(orderedAmount, shippedAmount), dimensions = Seq(id), timeRange = Some(TimeRange("2024-01-01", "2024-02-01")))
+
+    assert(r.records == Seq(Seq("1", 10.0, null), Seq("2", null, 20.0)))
+  }
+
+  test("a same-table ratio below 0.01 is not rounded") {
+    val r = query(Seq(hitRate), dimensions = Seq.empty)
+
+    assert(r.records.size == 1)
+    assert(math.abs(r.records.head.head.asInstanceOf[Double] - 1.0 / 29) < 1e-12)
+  }
+
+  test("a cross-table ratio divides unrounded parts") {
+    val r = query(Seq(tinyRatio), dimensions = Seq.empty)
+
+    assert(r.records.size == 1)
+    assert(r.records.head.head != null)
+    assert(math.abs(r.records.head.head.asInstanceOf[Double] - 1.0 / 3) < 1e-9)
+  }
+
+  test("semantic queries join through the org's global relationships, never a dashboard's") {
+    val real = injector.instance[QueryService]
+    val chartRequests = ArrayBuffer.empty[ChartRequest]
+    val passedRelationships = ArrayBuffer.empty[RelationshipInfo]
+    val recording = new QueryService {
+      override def query(request: ChartRequest): Future[ChartResponse] = {
+        chartRequests += request
+        real.query(request)
+      }
+      override def queryUnformatted(request: ChartRequest, relationships: RelationshipInfo): Future[DataTable] = {
+        chartRequests += request
+        passedRelationships += relationships
+        real.queryUnformatted(request, relationships)
+      }
+      override def query(request: SqlQueryRequest): Future[SqlQueryResponse] = real.query(request)
+      override def query(request: QueryViewAsRequest): Future[ChartResponse] = real.query(request)
+      override def exportToFile(request: ChartRequest, fileType: FileType): Future[String] =
+        real.exportToFile(request, fileType)
+    }
+    val semantic = new SemanticQueryServiceImpl(
+      recording,
+      metricService,
+      injector.instance[MetricExpander],
+      relationshipService
+    )
+
+    val r = await(semantic.query(SemanticQueryRequest(Seq(revenue.id), Seq(region), Seq.empty, None, None, request)))
+
+    assert(r.records == Seq(Seq("north", 150.0), Seq("south", 30.0), Seq("west", 20.0)))
+    assert(chartRequests.nonEmpty && chartRequests.forall(_.dashboardId.isEmpty))
+    assert(passedRelationships == Seq(await(relationshipService.getGlobal(orgId))))
+  }
+
+  test("a malformed or reversed time range is rejected before querying") {
+    val injected = intercept[BadRequestError](
+      query(Seq(revenue), timeRange = Some(TimeRange("2024-01-01\\' OR 1=1 --", "2024-02-01")))
+    )
+    assert(injected.getMessage.contains("yyyy-MM-dd"))
+    val reversed = intercept[BadRequestError](query(Seq(revenue), timeRange = Some(TimeRange("2024-02-01", "2024-01-01"))))
+    assert(reversed.getMessage.contains("before"))
+  }
+
   test("the savable setting keeps metric references even when a time range is queried") {
     val r = query(Seq(revenue), timeRange = Some(TimeRange("2024-01-01", "2024-02-01")))
 
-    assert(r.records == Seq(Seq("north", 100.0), Seq("south", 30.0), Seq("west", null)))
+    assert(r.records == Seq(Seq("north", 100.0), Seq("south", 30.0)))
     val functions = r.querySetting.get.asInstanceOf[TableChartSetting].columns.map(_.function).toSeq
     assert(functions == Seq(GroupBy(region.field), MetricFunction(revenue.id, "revenue")))
   }

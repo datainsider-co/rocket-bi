@@ -4,11 +4,11 @@ import co.datainsider.bi.domain.RelationshipInfo
 import co.datainsider.bi.domain.chart.{ChartSetting, TableChartSetting, TableColumn}
 import co.datainsider.bi.domain.query._
 import co.datainsider.bi.domain.request.ChartRequest
-import co.datainsider.bi.domain.response.JsonTableResponse
+import co.datainsider.bi.engine.clickhouse.DataTable
 import co.datainsider.bi.service.{QueryService, RelationshipService}
 import co.datainsider.bi.util.{MonthNumFormatter, QuarterNumFormatter, WeekNumFormatter}
 import co.datainsider.common.client.exception.{BadRequestError, InternalError}
-import co.datainsider.semantic.compiler.{DimensionResolver, MetricExpander}
+import co.datainsider.semantic.compiler.{DimensionResolver, MetricExpander, TimeRange}
 import co.datainsider.semantic.controller.request.{DimensionRequest, SemanticQueryRequest}
 import co.datainsider.semantic.domain.{Grains, Metric, RatioDefinition, SimpleDefinition}
 import co.datainsider.semantic.service.SemanticResultMerger.{GroupRow, OutputColumn, RatioOf, ValueOf}
@@ -33,13 +33,10 @@ class SemanticQueryServiceImpl(
   private type Table = (String, String)
 
   /**
-    * QueryService joins tables only with the relationships of the request's dashboard, merged with the org's global
-    * ones. No dashboard has this id, so the query joins through the global relationships only.
+    * A metric queried as one column of its base table's group.
+    * @param timeFields time fields of the definitions the column is computed from
     */
-  private val GlobalRelationshipsOnly: Long = -1L
-
-  /** A simple metric queried as one column of its base table's group. */
-  private case class QueryColumn(metric: Metric, base: Table)
+  private case class QueryColumn(metric: Metric, base: Table, timeFields: Set[String])
 
   /**
     * How one requested metric is computed: from columns of the groups, then one output column.
@@ -61,7 +58,7 @@ class SemanticQueryServiceImpl(
       _ = plans.foreach(p => checkReachable(p, req, info))
       _ = if (req.timeRange.isDefined) plans.foreach(checkTimeField)
       groups = plans.flatMap(_.columns).groupBy(_.metric.id).values.map(_.head).toSeq.groupBy(_.base).values.toSeq
-      rows <- Future.collect(groups.map(queryGroup(orgId, req, _)))
+      rows <- Future.collect(groups.map(queryGroup(orgId, req, info, _)))
     } yield {
       // Groups are queried in full: a per-group limit would drop rows other groups still need.
       val records = SemanticResultMerger.merge(rows, plans.map(_.output), req.dimensions.map(sortKey))
@@ -81,12 +78,13 @@ class SemanticQueryServiceImpl(
       val expected = Grains.All.toSeq.sorted.mkString(", ")
       throw BadRequestError(s"unsupported time grain '$grain', expected one of $expected")
     }
+    req.timeRange.map(TimeRange.validate).foreach(_.left.foreach(msg => throw BadRequestError(msg)))
   }
 
   private def plan(orgId: Long, id: Long): Future[Plan] = {
     metricService.effectiveDefinition(orgId, id).flatMap {
       case (metric, d: SimpleDefinition) =>
-        Future.value(Plan(metric, Seq(QueryColumn(metric, table(d))), ValueOf(metric.id), Seq(d)))
+        Future.value(Plan(metric, Seq(QueryColumn(metric, table(d), d.timeField.toSet)), ValueOf(metric.id), Seq(d)))
       case (metric, r: RatioDefinition) =>
         for {
           numerator <- component(orgId, metric, r.numeratorId)
@@ -96,9 +94,13 @@ class SemanticQueryServiceImpl(
           val (den, denDef) = denominator
           if (table(numDef) == table(denDef)) {
             // MetricExpander renders a same-table ratio as one expression.
-            Plan(metric, Seq(QueryColumn(metric, table(numDef))), ValueOf(metric.id), Seq(numDef, denDef))
+            val timeFields = numDef.timeField.toSet ++ denDef.timeField
+            Plan(metric, Seq(QueryColumn(metric, table(numDef), timeFields)), ValueOf(metric.id), Seq(numDef, denDef))
           } else {
-            val columns = Seq(QueryColumn(num, table(numDef)), QueryColumn(den, table(denDef)))
+            val columns = Seq(
+              QueryColumn(num, table(numDef), numDef.timeField.toSet),
+              QueryColumn(den, table(denDef), denDef.timeField.toSet)
+            )
             Plan(metric, columns, RatioOf(num.id, den.id), Seq(numDef, denDef))
           }
         }
@@ -154,7 +156,12 @@ class SemanticQueryServiceImpl(
     }
   }
 
-  private def queryGroup(orgId: Long, req: SemanticQueryRequest, columns: Seq[QueryColumn]): Future[Seq[GroupRow]] = {
+  private def queryGroup(
+      orgId: Long,
+      req: SemanticQueryRequest,
+      relationships: RelationshipInfo,
+      columns: Seq[QueryColumn]
+  ): Future[Seq[GroupRow]] = {
     val metricFunctions = columns.map(c => MetricFunction(c.metric.id, c.metric.name))
     Future
       .collect(metricFunctions.map(metricExpander.toFunction(orgId, _, req.timeRange)))
@@ -162,33 +169,37 @@ class SemanticQueryServiceImpl(
         val metricColumns = columns.zip(expanded).map { case (c, fn) => TableColumn(c.metric.name, fn) }
         val setting = TableChartSetting(
           columns = dimensionColumns(req) ++ metricColumns,
-          filters = filters(req)
+          filters = filters(req.filters ++ req.timeRange.map(rangeCondition(columns, _)))
         )
-        queryService.query(
-          ChartRequest(
-            querySetting = setting,
-            dashboardId = Some(GlobalRelationshipsOnly),
-            request = req.request
-          )
-        )
+        // Raw values (no rounding), joined through the org's global relationships only.
+        queryService.queryUnformatted(ChartRequest(querySetting = setting, request = req.request), relationships)
       }
-      .map {
-        case r: JsonTableResponse => toRows(r, req.dimensions.size, columns.map(_.metric.id))
-        case other =>
-          throw InternalError(s"unexpected response ${other.getClass.getSimpleName} for a table query")
-      }
+      .map(toRows(_, req.dimensions.size, columns.map(_.metric.id)))
   }
 
-  private def toRows(response: JsonTableResponse, dimensionCount: Int, metricIds: Seq[Long]): Seq[GroupRow] = {
-    def text(record: com.fasterxml.jackson.databind.JsonNode, index: Int): Option[String] =
-      Option(record.get(index.toString)).filterNot(_.isNull).map(_.asText())
+  /**
+    * Keeps only rows inside the range for at least one metric of the group, so out-of-range periods are neither
+    * scanned nor returned. Each metric still applies the range to its own time field in its CASE WHEN.
+    */
+  private def rangeCondition(columns: Seq[QueryColumn], range: TimeRange): Condition = {
+    val (db, tbl) = columns.head.base
+    val perField: Seq[Condition] = columns.flatMap(_.timeFields).distinct.sorted.map { timeField =>
+      val field = TableField(db, tbl, timeField, "String")
+      And(Array[Condition](GreaterThanOrEqual(field, range.from), LessThan(field, range.to)))
+    }
+    perField match {
+      case Seq(one) => one
+      case many     => Or(many.toArray)
+    }
+  }
 
-    (0 until response.records.size()).map { i =>
-      val record = response.records.get(i)
+  private def toRows(table: DataTable, dimensionCount: Int, metricIds: Seq[Long]): Seq[GroupRow] = {
+    table.records.toSeq.map { record =>
+      def value(index: Int): Option[Object] = if (index < record.length) Option(record(index)) else None
       GroupRow(
-        dimensions = (0 until dimensionCount).map(text(record, _).orNull),
+        dimensions = (0 until dimensionCount).map(value(_).map(_.toString).orNull),
         values = metricIds.zipWithIndex.flatMap {
-          case (id, j) => text(record, dimensionCount + j).map(v => id -> number(v))
+          case (id, j) => value(dimensionCount + j).map(v => id -> number(v.toString))
         }.toMap
       )
     }
@@ -219,14 +230,14 @@ class SemanticQueryServiceImpl(
     case _               => identity
   }
 
-  /** TableChartSetting ORs its filters; the request's filters must all hold. */
-  private def filters(req: SemanticQueryRequest): Array[Condition] =
-    if (req.filters.isEmpty) Array.empty else Array(And(req.filters.toArray))
+  /** TableChartSetting ORs its filters; every condition must hold. */
+  private def filters(conditions: Seq[Condition]): Array[Condition] =
+    if (conditions.isEmpty) Array.empty else Array(And(conditions.toArray))
 
   private def savableSetting(req: SemanticQueryRequest, plans: Seq[Plan]): TableChartSetting =
     TableChartSetting(
       columns = dimensionColumns(req) ++
         plans.map(p => TableColumn(p.metric.name, MetricFunction(p.metric.id, p.metric.name))),
-      filters = filters(req)
+      filters = filters(req.filters)
     )
 }
