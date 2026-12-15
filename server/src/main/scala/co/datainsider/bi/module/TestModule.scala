@@ -11,7 +11,7 @@ import co.datainsider.bi.util.{Using, ZConfig}
 import co.datainsider.caas.user_profile.client.{MockOrgAuthorizationClientService, MockProfileClientServiceImpl}
 import co.datainsider.schema.client.SchemaClientService
 import co.datainsider.semantic.compiler.{MetricExpander, MetricExpanderImpl}
-import co.datainsider.semantic.scan.{CardinalityInferrer, CardinalityInfererImpl}
+import co.datainsider.semantic.scan.{CardinalityInferrer, CardinalityInfererImpl, MetricScanService, MetricScanServiceImpl}
 import co.datainsider.semantic.repository.{MetricRepository, MySqlMetricRepository}
 import co.datainsider.semantic.service.{
   MetricHealthChecker,
@@ -19,6 +19,8 @@ import co.datainsider.semantic.service.{
   MetricServiceImpl,
   MetricUsageFinder,
   MetricUsageFinderImpl,
+  SchemaClientLookup,
+  SchemaLookup,
   SemanticQueryService,
   SemanticQueryServiceImpl
 }
@@ -215,6 +217,24 @@ object TestModule extends TwitterModule {
       queryExecutor: QueryExecutor
   ): CardinalityInferrer = {
     new CardinalityInfererImpl(relationshipService, queryExecutor)
+  }
+
+  @Singleton
+  @Provides
+  def provideSchemaLookup(schemaClientService: SchemaClientService): SchemaLookup = {
+    new SchemaClientLookup(schemaClientService)
+  }
+
+  @Singleton
+  @Provides
+  def provideMetricScanService(
+      repository: MetricRepository,
+      schemaLookup: SchemaLookup,
+      dashboardRepository: DashboardRepository,
+      metricService: MetricService,
+      cardinalityInferrer: CardinalityInferrer
+  ): MetricScanService = {
+    new MetricScanServiceImpl(repository, schemaLookup, dashboardRepository, metricService, cardinalityInferrer)
   }
 
   @Singleton

@@ -55,28 +55,49 @@ object WidgetMetricHarvester {
     }
 
   /** Candidates merged by `CandidateKey`, one per key, most used first. */
-  def harvest(dashboards: Seq[Dashboard], tables: Map[(String, String), TableSchema]): Seq[ScanCandidate] = {
-    val occurrences = for {
+  def harvest(dashboards: Seq[Dashboard], tables: Map[(String, String), TableSchema]): Seq[ScanCandidate] =
+    harvestWithStats(dashboards, tables)._1
+
+  /**
+    * Like `harvest`, plus the number of skipped widgets: charts that have aggregates (or cannot be read at all) but
+    * yield no candidate. Charts without aggregates and non-chart widgets are not counted.
+    */
+  def harvestWithStats(
+      dashboards: Seq[Dashboard],
+      tables: Map[(String, String), TableSchema]
+  ): (Seq[ScanCandidate], Int) = {
+    val perWidget = for {
       dashboard <- dashboards
       widget <- dashboard.widgets.getOrElse(Array.empty[Widget]).toSeq
-      occurrence <- harvestWidget(dashboard.id, widget, tables)
-    } yield occurrence
+    } yield harvestWidget(dashboard.id, widget, tables)
 
-    occurrences
+    val candidates = perWidget
+      .flatMap(_.occurrences)
       .groupBy(o => CandidateKey.of(o.definition))
       .toSeq
       .map { case (key, group) => key -> toCandidate(group, tables) }
       .sortBy { case (key, candidate) => (-candidate.evidence.widgetCount, key) }
       .map(_._2)
+    (candidates, perWidget.count(_.skipped))
   }
 
-  private def harvestWidget(dashboardId: Long, widget: Widget, tables: Map[(String, String), TableSchema]): Seq[Occurrence] =
+  private case class WidgetHarvest(occurrences: Seq[Occurrence], skipped: Boolean)
+
+  private def harvestWidget(dashboardId: Long, widget: Widget, tables: Map[(String, String), TableSchema]): WidgetHarvest =
     widget match {
-      case chart: Chart => Try(harvestChart(dashboardId, chart, tables)).getOrElse(Seq.empty)
-      case _            => Seq.empty
+      case chart: Chart =>
+        Try(harvestChart(dashboardId, chart, tables))
+          .map { case (occurrences, hasAggregates) => WidgetHarvest(occurrences, hasAggregates && occurrences.isEmpty) }
+          .getOrElse(WidgetHarvest(Seq.empty, skipped = true))
+      case _ => WidgetHarvest(Seq.empty, skipped = false)
     }
 
-  private def harvestChart(dashboardId: Long, chart: Chart, tables: Map[(String, String), TableSchema]): Seq[Occurrence] = {
+  /** @return the occurrences and whether the chart has any aggregate output column */
+  private def harvestChart(
+      dashboardId: Long,
+      chart: Chart,
+      tables: Map[(String, String), TableSchema]
+  ): (Seq[Occurrence], Boolean) = {
     val tree = Serializer.mapper.underlying.valueToTree[JsonNode](chart.setting)
     val aggregates = ArrayBuffer.empty[AggregateNode]
     val groupedColumns = ArrayBuffer.empty[GroupedColumn]
@@ -84,11 +105,13 @@ object WidgetMetricHarvester {
 
     // Filters are OR-ed together: more than one element cannot be a metric's filter.
     val filters = Option(chart.setting.filters).getOrElse(Array.empty[Condition])
-    if (filters.length > 1) Seq.empty
-    else {
-      val leaves = filters.toSeq.flatMap(CandidateKey.flatten)
-      aggregates.flatMap(aggregate => toOccurrence(aggregate, leaves, groupedColumns, dashboardId, chart.id, tables))
-    }
+    val occurrences =
+      if (filters.length > 1) Seq.empty
+      else {
+        val leaves = filters.toSeq.flatMap(CandidateKey.flatten)
+        aggregates.flatMap(aggregate => toOccurrence(aggregate, leaves, groupedColumns, dashboardId, chart.id, tables))
+      }
+    (occurrences, aggregates.nonEmpty)
   }
 
   /** Finds the chart's output columns (`TableColumn`s) and reads aggregates and group-bys only from them. */

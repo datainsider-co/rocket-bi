@@ -58,6 +58,12 @@ class InMemoryMetricRepository extends MetricRepository {
     Future.value(matches)
   }
 
+  override def updateEvidence(orgId: Long, id: Long, evidence: MetricEvidence): Future[Boolean] = synchronized {
+    val matches = metrics.get(id).exists(_.orgId == orgId)
+    if (matches) metrics(id) = metrics(id).copy(evidence = Some(MetricEvidence.truncated(evidence)))
+    Future.value(matches)
+  }
+
   override def delete(orgId: Long, id: Long): Future[Boolean] = synchronized {
     val exists = metrics.get(id).exists(_.orgId == orgId)
     if (exists) {

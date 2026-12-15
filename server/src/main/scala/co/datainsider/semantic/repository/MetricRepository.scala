@@ -35,6 +35,12 @@ trait MetricRepository {
       expectedStatus: String
   ): Future[Boolean]
 
+  /**
+    * Narrow write for scans: sets only evidence (truncated to MetricEvidence.MaxIds ids), so updated_by, updated_at,
+    * user_modified and any concurrent edit of other columns are kept. False when nothing was updated.
+    */
+  def updateEvidence(orgId: Long, id: Long, evidence: MetricEvidence): Future[Boolean]
+
   def delete(orgId: Long, id: Long): Future[Boolean]
 
   def createVersion(v: MetricVersion): Future[Long]
@@ -198,6 +204,16 @@ class MySqlMetricRepository(
         orgId,
         id,
         expectedStatus
+      ) > 0
+    }
+
+  override def updateEvidence(orgId: Long, id: Long, evidence: MetricEvidence): Future[Boolean] =
+    Future {
+      client.executeUpdate(
+        s"update $dbName.$tblMetric set evidence = ? where org_id = ? and id = ?",
+        Serializer.toJson(MetricEvidence.truncated(evidence)),
+        orgId,
+        id
       ) > 0
     }
 

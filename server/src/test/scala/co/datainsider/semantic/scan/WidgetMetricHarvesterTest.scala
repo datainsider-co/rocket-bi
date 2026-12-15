@@ -110,6 +110,14 @@ class WidgetMetricHarvesterTest extends FunSuite {
     assert(!candidates.exists(_.definition.measure == ColumnRef("discount")))
   }
 
+  test("harvestWithStats counts charts with aggregates that yield no candidate") {
+    val (withStats, skipped) = WidgetMetricHarvester.harvestWithStats(dashboards, tables)
+    assert(withStats == candidates)
+    // 5: sumIf expression, 6: unserializable setting, 7: aggregate without field, 9: OR-ed filters.
+    // 8 (metric function) has no aggregate to harvest, so it is not counted.
+    assert(skipped == 4)
+  }
+
   test("time field and display name") {
     assert(candidates.forall(_.definition.timeField.contains("created_at")))
     val first = candidates.head

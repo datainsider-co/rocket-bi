@@ -270,4 +270,14 @@ class MetricRepositoryTest extends IntegrationTest {
     val back = await(repo.get(orgId, id)).get
     assert(back.status == "certified" && back.brokenReason.isEmpty)
   }
+
+  test("updateEvidence writes only evidence, truncated, scoped to the organization") {
+    val id = await(repo.create(newMetric("evidence_target").copy(updatedBy = "alice", userModified = true)))
+    val evidence = MetricEvidence(60, (1L to 60L), (1L to 3L), Some("sales.orders.revenue"))
+    assert(!await(repo.updateEvidence(orgId + 1, id, evidence)))
+    assert(await(repo.updateEvidence(orgId, id, evidence)))
+    val m = await(repo.get(orgId, id)).get
+    assert(m.evidence.contains(MetricEvidence.truncated(evidence)))
+    assert(m.updatedBy == "alice" && m.updatedAt == 1000L && m.userModified && m.description == "desc")
+  }
 }
