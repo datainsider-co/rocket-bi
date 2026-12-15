@@ -52,6 +52,20 @@ case class MetricVersion(
     createdAt: Long
 )
 
+/**
+  * Where a metric is used and which measure it came from.
+  * @param widgetIds    at most 50 ids
+  * @param dashboardIds at most 50 ids
+  * @param measure      `db.tbl.column` of the source measure
+  */
+case class MetricEvidence(widgetCount: Int, widgetIds: Seq[Long], dashboardIds: Seq[Long], measure: Option[String])
+
+object MetricSources {
+  val Manual = "manual"
+  val ScanWidget = "scan_widget"
+  val ScanMeasure = "scan_measure"
+}
+
 /** @param draftDefinition current definition of a metric that has never been certified */
 case class Metric(
     id: Long,
@@ -72,7 +86,9 @@ case class Metric(
     certifiedBy: Option[String],
     certifiedAt: Option[Long],
     updatedBy: String,
-    updatedAt: Long
+    updatedAt: Long,
+    evidence: Option[MetricEvidence] = None,
+    brokenReason: Option[String] = None
 )
 
 object Aggregations {

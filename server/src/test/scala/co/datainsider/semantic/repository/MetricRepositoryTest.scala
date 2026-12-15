@@ -2,10 +2,14 @@ package co.datainsider.semantic.repository
 
 import co.datainsider.bi.domain.query.{Equal, TableField}
 import co.datainsider.bi.module.{TestBIClientModule, TestCommonModule, TestContainerModule, TestModule}
-import co.datainsider.bi.repository.SchemaManager
+import co.datainsider.bi.client.JdbcClient
+import co.datainsider.bi.util.ZConfig
+import co.datainsider.bi.repository.{BIServiceSchemaManager, SchemaManager}
 import co.datainsider.bi.util.Implicits.FutureEnhance
 import co.datainsider.semantic.domain._
 import com.twitter.inject.app.TestInjector
+import com.google.inject.Key
+import com.google.inject.name.Names
 import com.twitter.inject.{Injector, IntegrationTest}
 
 class MetricRepositoryTest extends IntegrationTest {
@@ -157,5 +161,60 @@ class MetricRepositoryTest extends IntegrationTest {
 
     assert(repo.delete(orgId, id).syncGet())
     assert(repo.listVersions(id).syncGet().isEmpty)
+  }
+
+  test("evidence and broken reason round trip") {
+    val evidence = MetricEvidence(3, Seq(1L, 2L, 3L), Seq(9L), None)
+    val id = repo
+      .create(newMetric("with_evidence").copy(evidence = Some(evidence), brokenReason = Some("table x missing")))
+      .syncGet()
+    val loaded = repo.get(orgId, id).syncGet().get
+    assert(loaded.evidence.contains(evidence))
+    assert(loaded.brokenReason.contains("table x missing"))
+
+    assert(repo.update(loaded.copy(evidence = None, brokenReason = None)).syncGet())
+    val cleared = repo.get(orgId, id).syncGet().get
+    assert(cleared.evidence.isEmpty)
+    assert(cleared.brokenReason.isEmpty)
+  }
+
+  test("listAll returns every status of the organization only") {
+    val otherOrg = orgId + 100
+    repo.create(newMetric("all_draft", status = "draft")).syncGet()
+    repo.create(newMetric("all_cert", status = "certified")).syncGet()
+    repo.create(newMetric("all_broken", status = "broken")).syncGet()
+    repo.create(newMetric("all_other").copy(orgId = otherOrg)).syncGet()
+
+    val names = repo.listAll(orgId).syncGet().map(_.name).toSet
+    assert(Set("all_draft", "all_cert", "all_broken").subsetOf(names))
+    assert(!names.contains("all_other"))
+    assert(repo.listAll(otherOrg).syncGet().map(_.name) == Seq("all_other"))
+  }
+
+  test("ensureMetricTable adds evidence and broken_reason to a Part 1 table") {
+    val client = injector.instance[JdbcClient](Names.named("mysql"))
+    val dbName = ZConfig.getString("database_schema_testing.database.name")
+    val tmp = "metric_upgrade_tmp"
+    val fields = Set("id", "org_id", "name", "evidence", "broken_reason")
+    val columns = () => {
+      val buf = scala.collection.mutable.ArrayBuffer.empty[String]
+      client.executeQuery(s"desc $dbName.$tmp")(rs => while (rs.next()) buf += rs.getString("Field"))
+      buf.toSet
+    }
+    client.executeUpdate(s"drop table if exists $dbName.$tmp")
+    try {
+      client.executeUpdate(
+        s"create table $dbName.$tmp(id BIGINT AUTO_INCREMENT PRIMARY KEY, org_id BIGINT NOT NULL, name VARCHAR(63) NOT NULL)"
+      )
+      assert(!columns().contains("evidence"))
+
+      val manager = new BIServiceSchemaManager(client, dbName)
+      assert(manager.ensureMetricTable(tmp, fields).syncGet())
+      assert(columns().contains("evidence"))
+      assert(columns().contains("broken_reason"))
+      assert(manager.ensureMetricTable(tmp, fields).syncGet())
+    } finally {
+      client.executeUpdate(s"drop table if exists $dbName.$tmp")
+    }
   }
 }

@@ -37,6 +37,9 @@ class InMemoryMetricRepository extends MetricRepository {
     Future.value(PageResult(all.size, all.slice(from, from + size)))
   }
 
+  override def listAll(orgId: Long): Future[Seq[Metric]] =
+    Future.value(metrics.values.filter(_.orgId == orgId).toSeq)
+
   override def update(m: Metric): Future[Boolean] = synchronized {
     val exists = metrics.get(m.id).exists(_.orgId == m.orgId)
     if (exists) metrics(m.id) = m.copy(targets = metrics(m.id).targets)

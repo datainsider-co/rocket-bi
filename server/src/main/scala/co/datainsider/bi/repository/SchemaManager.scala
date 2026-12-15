@@ -206,6 +206,7 @@ class BIServiceSchemaManager @Inject() (
   def ensureMetricTable(tblMetric: String, metricFields: Set[String]): Future[Boolean] =
     Future {
       if (isTblExist(dbName, tblMetric)) {
+        addMissingMetricColumns(tblMetric)
         isAllTblFieldValid(s"$dbName.$tblMetric", metricFields)
       } else createMetricTable(tblMetric)
     }
@@ -399,6 +400,14 @@ class BIServiceSchemaManager @Inject() (
          |""".stripMargin) >= 0
   }
 
+  /** Upgrades a metric table created before evidence and broken_reason existed. */
+  private def addMissingMetricColumns(tblMetric: String): Unit = {
+    val existing = getColumns(s"$dbName.$tblMetric")
+    Seq("evidence", "broken_reason").filterNot(existing.contains).foreach { column =>
+      client.executeUpdate(s"alter table $dbName.$tblMetric add column $column TEXT NULL")
+    }
+  }
+
   def createMetricTable(tblMetric: String): Boolean = {
     client.executeUpdate(s"""
          |create table $dbName.$tblMetric(
@@ -420,6 +429,8 @@ class BIServiceSchemaManager @Inject() (
          |  certified_at BIGINT,
          |  updated_by VARCHAR(255) NOT NULL,
          |  updated_at BIGINT NOT NULL,
+         |  evidence TEXT NULL,
+         |  broken_reason TEXT NULL,
          |  UNIQUE KEY uq_org_name (org_id, name)
          |) ENGINE=INNODB DEFAULT CHARSET=utf8mb4;
          |""".stripMargin) >= 0

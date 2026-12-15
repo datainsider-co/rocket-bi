@@ -18,6 +18,9 @@ trait MetricRepository {
 
   def list(orgId: Long, statuses: Set[String], keyword: Option[String], from: Int, size: Int): Future[PageResult[Metric]]
 
+  /** Every metric of the organization, in any status. */
+  def listAll(orgId: Long): Future[Seq[Metric]]
+
   def update(m: Metric): Future[Boolean]
 
   def delete(orgId: Long, id: Long): Future[Boolean]
@@ -46,9 +49,9 @@ class MySqlMetricRepository(
            |insert into $dbName.$tblMetric(
            |  org_id, name, display_name, description, synonyms, format, direction, status,
            |  published_version_id, pending_version_id, draft_definition, source, user_modified,
-           |  certified_by, certified_at, updated_by, updated_at
+           |  certified_by, certified_at, updated_by, updated_at, evidence, broken_reason
            |)
-           |values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           |values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            |""".stripMargin
 
       client.executeInsert(
@@ -69,7 +72,9 @@ class MySqlMetricRepository(
         orNull(m.certifiedBy),
         orNull(m.certifiedAt),
         m.updatedBy,
-        m.updatedAt
+        m.updatedAt,
+        orNull(m.evidence.map(e => Serializer.toJson(e))),
+        orNull(m.brokenReason)
       )
     }
 
@@ -123,6 +128,13 @@ class MySqlMetricRepository(
       PageResult(total, withTargets(metrics))
     }
 
+  override def listAll(orgId: Long): Future[Seq[Metric]] =
+    Future {
+      val metrics =
+        client.executeQuery(s"select * from $dbName.$tblMetric where org_id = ? order by name, id", orgId)(toMetrics)
+      withTargets(metrics)
+    }
+
   override def update(m: Metric): Future[Boolean] =
     Future {
       val query =
@@ -130,7 +142,7 @@ class MySqlMetricRepository(
            |update $dbName.$tblMetric
            |set name = ?, display_name = ?, description = ?, synonyms = ?, format = ?, direction = ?, status = ?,
            |  published_version_id = ?, pending_version_id = ?, draft_definition = ?, source = ?, user_modified = ?,
-           |  certified_by = ?, certified_at = ?, updated_by = ?, updated_at = ?
+           |  certified_by = ?, certified_at = ?, updated_by = ?, updated_at = ?, evidence = ?, broken_reason = ?
            |where org_id = ? and id = ?
            |""".stripMargin
 
@@ -152,6 +164,8 @@ class MySqlMetricRepository(
         orNull(m.certifiedAt),
         m.updatedBy,
         m.updatedAt,
+        orNull(m.evidence.map(e => Serializer.toJson(e))),
+        orNull(m.brokenReason),
         m.orgId,
         m.id
       ) > 0
@@ -249,7 +263,9 @@ class MySqlMetricRepository(
         certifiedBy = Option(rs.getString("certified_by")),
         certifiedAt = optLong(rs, "certified_at"),
         updatedBy = rs.getString("updated_by"),
-        updatedAt = rs.getLong("updated_at")
+        updatedAt = rs.getLong("updated_at"),
+        evidence = Option(rs.getString("evidence")).map(Serializer.fromJson[MetricEvidence](_)),
+        brokenReason = Option(rs.getString("broken_reason"))
       )
     }
     metrics

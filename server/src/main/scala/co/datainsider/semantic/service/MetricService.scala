@@ -63,7 +63,9 @@ class MetricServiceImpl(repository: MetricRepository, usageFinder: MetricUsageFi
         certifiedBy = None,
         certifiedAt = None,
         updatedBy = user,
-        updatedAt = now
+        updatedAt = now,
+        evidence = None,
+        brokenReason = None
       )
       id <- repository.create(metric)
       _ <- if (req.targets.nonEmpty) repository.replaceTargets(id, req.targets) else Future.True
