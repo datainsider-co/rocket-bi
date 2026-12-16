@@ -1,4 +1,3 @@
-import { asArray, asRecord, type JsonObject } from '@/core/json/json';
 import type { DatabaseSchema, TableSchema } from '@/core/schema/SchemaService';
 import {
   runningDefinitionOf,
@@ -10,8 +9,7 @@ import {
 } from '@/core/semantic/Metric';
 import type { MetricDefinition, SimpleDefinition } from '@/core/semantic/MetricDefinition';
 import type { MetricUsage } from '@/core/semantic/SemanticResults';
-import { describeFilter } from '../../schema/rls/rlsFilter.utils';
-import { filterGroupsOfMetric } from '../metricFilters.utils';
+import { filterText } from '../metricFilterText.utils';
 import { definitionSummary, definitionUnavailableReason, parseFormat } from '../metrics.utils';
 
 /** Shown where the server has nothing to say. */
@@ -111,26 +109,6 @@ export function usageByDashboard(usages: readonly MetricUsage[]): DashboardUsage
       widgets: widgets.map(usage => ({ id: usage.widgetId, name: usage.widgetName.trim() || `Widget #${usage.widgetId}` }))
     };
   });
-}
-
-/** One filter in words, whatever `and` / `or` it nests; `describeFilter` alone only counts what is nested in a group. */
-function conditionText(filter: JsonObject, table: TableSchema): string {
-  const className = filter['class_name'];
-  if (className !== 'and' && className !== 'or') return describeFilter(filterGroupsOfMetric([filter]), table);
-  const parts = asArray(filter['conditions']).map(asRecord);
-  return parts
-    .map(part => {
-      const text = conditionText(part, table);
-      const needsParentheses = className === 'and' && part['class_name'] === 'or' && parts.length > 1;
-      return needsParentheses ? `(${text})` : text;
-    })
-    .filter(Boolean)
-    .join(` ${className} `);
-}
-
-/** A metric's filters, all of which have to hold, in words; `''` without any. */
-export function filterText(filters: readonly JsonObject[], table: TableSchema): string {
-  return conditionText({ class_name: 'and', conditions: [...filters] }, table);
 }
 
 /** `SUM(amount - discount)`: what is computed, without the filters. */

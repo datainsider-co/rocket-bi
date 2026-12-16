@@ -2,8 +2,9 @@ import { Descriptions } from 'antd';
 import type { TableSchema } from '@/core/schema/SchemaService';
 import type { MetricDefinition } from '@/core/semantic/MetricDefinition';
 import { EmptyData } from '@/shared/status/EmptyData';
+import { filterText } from '../metricFilterText.utils';
 import type { MetricNames } from './metricDetail.types';
-import { filterText, formulaOf, tableOfDefinition } from './metricDetail.utils';
+import { formulaOf, tableOfDefinition } from './metricDetail.utils';
 import { MetricLinkView } from './MetricLinkView';
 
 interface DefinitionViewProps {
