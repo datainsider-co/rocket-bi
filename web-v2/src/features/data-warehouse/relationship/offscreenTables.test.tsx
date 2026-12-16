@@ -44,8 +44,8 @@ describe('tables outside the relationship canvas', () => {
     const { save, user } = setup();
     const region = await panel();
 
-    expect(within(region).queryByText('regions')).not.toBeInTheDocument();
     await user.click(await within(region).findByLabelText('Actions of orders'));
+    expect(within(region).queryByText('regions')).not.toBeInTheDocument();
     await user.click(await screen.findByRole('menuitem', { name: 'Remove' }));
     await user.click(within(region).getByRole('button', { name: 'Save' }));
 
