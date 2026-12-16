@@ -98,6 +98,26 @@ describe('createTableNodeBuilder', () => {
     expect(removed[0]?.data.columns.map(column => column.name)).toEqual(['id']);
   });
 
+  it('rebuilds a table whose joined columns changed while their number stayed the same', () => {
+    const build = createTableNodeBuilder(ACTIONS);
+    const nameToB = makeConnection({ tableId: 'a', column: 'name' }, { tableId: 'b', column: 'id' });
+    const before = build(input);
+    const after = build({ ...input, connections: { [nameToB.key]: nameToB } });
+
+    expect(after[0]?.data.columns.map(column => column.name)).toEqual(['id', 'name']);
+    expect(after[1]).toBe(before[1]);
+  });
+
+  it('gives the rows of the new table when an id comes back with another table', () => {
+    const build = createTableNodeBuilder(ACTIONS);
+    build(input);
+    const other: RelationshipTable = { ...tableA, columns: [col('id'), col('code')] };
+    const after = build({ ...input, nodes: [toBaseNode(other, { x: 0, y: 0 }), b, c] });
+
+    expect(after[0]?.data.columns.map(column => column.name)).toEqual(['id']);
+    expect(after[0]?.data.table).toBe(other);
+  });
+
   it('puts a table where it is now after it was removed and added, or moved back', () => {
     const build = createTableNodeBuilder(ACTIONS);
     build({ ...input, nodes: [{ ...a, position: { x: 900, y: 900 } }, b, c] });

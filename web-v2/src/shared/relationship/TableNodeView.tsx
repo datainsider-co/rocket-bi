@@ -11,7 +11,8 @@ const NO_NAME = '<<noname>>';
  * A table on the relationship canvas (v1 `TableSchemaItem`): the database name, the table header that moves it,
  * and one row per shown column. Each row is a handle, so dragging a row onto another table's row joins them. Its
  * menu expands the table, and removes it where tables can be removed (the global relationships). Its size and rows
- * are computed with the node (`tableNodeLayout`), so React Flow does not measure it.
+ * are computed with the node (`tableNodeLayout`), so React Flow can place it before it is drawn; the stylesheet must
+ * draw it at that size, because React Flow still measures it once it is on screen.
  */
 function TableNodeViewImpl({ id, data, isConnectable }: NodeProps<TableNode>) {
   const { table, columns, related, expanded, onToggleExpand, onRemove } = data;
