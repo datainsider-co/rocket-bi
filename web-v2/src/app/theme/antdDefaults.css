@@ -30,6 +30,23 @@
     background: var(--ant-color-bg-container);
   }
 
+  /*
+    v1 `.btn-ghost`, `.btn-icon-text`: regular weight, grey until hovered. Disabled ones keep antd's lighter grey, which
+    tells them apart. A dashboard and the chart builder keep their own.
+  */
+  :root .ant-btn-variant-text.ant-btn-color-default:where(:not(.dashboard-page *, .auth-layout *)) {
+    font-weight: 400;
+  }
+
+  :root .ant-btn-variant-text.ant-btn-color-default:where(:not(:disabled, :hover, .dashboard-page *, .auth-layout *)) {
+    color: var(--secondary-text-color);
+  }
+
+  /* v1 `DiButtonGroup.vue`: the chosen tab stays white on the accent while the tabs are locked. */
+  :root .ant-segmented .ant-segmented-item-selected {
+    color: #fff;
+  }
+
   /* v1 `.modal-content`, `.modal-header`, `DiCustomModal`: no rule under the header, title medium 24px. */
   :root .ant-modal .ant-modal-container {
     padding: 0;

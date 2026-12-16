@@ -18,7 +18,7 @@ export function DirectoryNameCell({ directory }: { directory: Directory }) {
         height={24}
         className="mr-4 shrink-0"
       />
-      <span className="truncate leading-[1.4] font-medium tracking-[0.6px] text-[color:var(--directory-name-color,inherit)]">
+      <span className="truncate leading-[1.4] font-medium tracking-[0.6px] text-[color:var(--text-color)]">
         {directory.name}
       </span>
       {directory.isStarred && <i className="di-icon-star-fill ml-3 text-base" aria-label="Starred" />}

@@ -38,6 +38,44 @@ describe('appTheme', () => {
     expect(appTheme('light').components?.Layout).toEqual({ bodyBg: '#f2f2f7' });
     expect(appTheme('dark').components?.Layout).toBeUndefined();
   });
+
+  it("gives tables v1's rows at the default and middle sizes, not the small one", () => {
+    const table = appTheme('light').components?.Table;
+    expect(table).toMatchObject({
+      cellPaddingBlock: 12,
+      cellPaddingInline: 12,
+      cellPaddingBlockMD: 12,
+      cellPaddingInlineMD: 12,
+      headerSplitColor: 'transparent'
+    });
+    expect(table).toMatchObject({
+      headerBg: '#fafafb',
+      headerColor: '#5f6368',
+      colorText: '#5f6368',
+      bodySortBg: '#ffffff',
+      rowHoverBg: '#f9faff',
+      borderColor: '#0000000f'
+    });
+    expect(table).not.toHaveProperty('cellPaddingBlockSM');
+  });
+
+  it("keeps antd's table colors in dark mode", () => {
+    const table = appTheme('dark').components?.Table;
+    expect(table).toMatchObject({ cellPaddingBlock: 12 });
+    expect(table).not.toHaveProperty('headerBg');
+    expect(table).not.toHaveProperty('colorText');
+  });
+
+  it("draws Segmented as v1's button group", () => {
+    expect(appTheme('light').components?.Segmented).toMatchObject({
+      controlHeight: 34,
+      controlPaddingHorizontal: 21,
+      trackPadding: 0,
+      trackBg: 'var(--primary)',
+      itemSelectedBg: 'var(--accent)',
+      itemSelectedColor: '#fff'
+    });
+  });
 });
 
 describe('authTheme', () => {

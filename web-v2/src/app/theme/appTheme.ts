@@ -79,12 +79,43 @@ const CONTROL_COMPONENTS: Components = {
   Tabs: { titleFontSize: 16, horizontalItemGutter: 32, itemHoverColor: ACCENT, itemActiveColor: ACCENT },
   Slider: { railSize: 6, handleSize: 14, handleSizeHover: 14, handleLineWidth: 2, handleLineWidthHover: 2, railBg: '#d8d8d8', railHoverBg: '#d8d8d8' },
   // The off track; as a page token it would also grey every placeholder and disabled text.
-  Switch: { colorTextQuaternary: '#ccc', handleSizeSM: 10, trackHeightSM: 16, trackMinWidthSM: 27 }
+  Switch: { colorTextQuaternary: '#ccc', handleSizeSM: 10, trackHeightSM: 16, trackMinWidthSM: 27 },
+  // v1 `DiTable`, `CustomTable`: 48px rows, no lines between the headers. `size="small"` keeps antd's lower rows.
+  Table: {
+    cellPaddingBlock: 12,
+    cellPaddingInline: 12,
+    cellPaddingBlockMD: 12,
+    cellPaddingInlineMD: 12,
+    cellFontSize: 14,
+    headerBorderRadius: 4,
+    headerSplitColor: 'transparent'
+  },
+  // v1 `DiButtonGroup.vue`. antd takes the 1px border off the padding, which leaves v1's 20px.
+  Segmented: {
+    controlHeight: 34,
+    controlPaddingHorizontal: 21,
+    trackPadding: 0,
+    trackBg: 'var(--primary)',
+    itemColor: 'var(--secondary-text-color)',
+    itemSelectedBg: 'var(--accent)',
+    itemSelectedColor: '#fff',
+    boxShadowTertiary: 'none'
+  }
 };
 
-/** v1 `--primary`, behind the pages. */
+/** v1's light colors of the page (`--primary`) and the tables (`--directory-*`, `--table-header-color`). */
 const LIGHT_PAGE: Components = {
-  Layout: { bodyBg: '#f2f2f7' }
+  Layout: { bodyBg: '#f2f2f7' },
+  Table: {
+    colorText: '#5f6368',
+    headerBg: '#fafafb',
+    headerColor: '#5f6368',
+    headerSortActiveBg: '#fafafb',
+    headerSortHoverBg: '#fafafb',
+    bodySortBg: '#ffffff',
+    rowHoverBg: '#f9faff',
+    borderColor: '#0000000f'
+  }
 };
 
 /** Adds tokens to components without dropping the ones they have. */
