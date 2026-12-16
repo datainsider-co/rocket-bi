@@ -1,18 +1,20 @@
-import { useQuery } from '@tanstack/react-query';
-import { useDi } from '@/app/di/DiContext';
-import { SemanticService } from '@/core/semantic/SemanticService';
-import { PageHeader } from '@/shared/layout/PageHeader';
-import { getWarehouseSection, WarehouseSection } from '../../warehouse.utils';
-import { metricDetailQueryOptions } from '../metricsQueries';
-
-const SECTION = getWarehouseSection(WarehouseSection.Metrics);
+import { ErrorState } from '@/shared/status/ErrorState';
+import { Loading } from '@/shared/status/Loading';
+import { MetricDetailContent } from './MetricDetailContent';
+import { MetricNotFoundView } from './MetricNotFoundView';
+import { useLoadedMetric } from './useLoadedMetric';
 
 /** One metric: its definition, its value and where it is used. */
 export function MetricDetail({ id }: { id: number }) {
-  const { data } = useQuery(metricDetailQueryOptions(useDi(SemanticService), id));
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <PageHeader icon={SECTION.icon} title={data?.metric.displayName ?? 'Metric'} />
-    </div>
-  );
+  const loaded = useLoadedMetric(id);
+  switch (loaded.status) {
+    case 'loading':
+      return <Loading />;
+    case 'missing':
+      return <MetricNotFoundView />;
+    case 'failed':
+      return <ErrorState message={loaded.message} onRetry={loaded.onRetry} />;
+    case 'ready':
+      return <MetricDetailContent detail={loaded.detail} metricsById={loaded.metricsById} />;
+  }
 }
