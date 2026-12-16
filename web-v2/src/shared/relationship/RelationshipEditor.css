@@ -36,14 +36,14 @@
 }
 
 .relationship-table {
-  width: 209px;
+  width: var(--relationship-table-width);
   color: var(--relationship-text);
   font-size: 14px;
   line-height: 21px;
 }
 
 .relationship-table__db {
-  height: 38px;
+  height: var(--relationship-row-height);
   padding: 16px 12px 0;
   font-weight: 700;
   overflow: hidden;
@@ -66,7 +66,7 @@
 .relationship-table__header {
   display: flex;
   align-items: center;
-  height: 38px;
+  height: var(--relationship-row-height);
   padding: 0 8px 0 12px;
   background: var(--relationship-header-bg);
   border-radius: 4px 4px 0 0;
@@ -101,7 +101,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 38px;
+  height: var(--relationship-row-height);
   padding: 0 12px;
   border-bottom: 1px solid var(--relationship-row-border);
 }
@@ -113,6 +113,34 @@
 .relationship-table__row--related,
 .relationship-canvas--editable .relationship-table__row:hover {
   color: var(--relationship-accent);
+}
+
+/* Zoomed out: a box with only the name, under the empty row where the database name would be. */
+.relationship-table--outline {
+  position: relative;
+  cursor: move;
+}
+
+.relationship-table__outline {
+  position: absolute;
+  inset: var(--relationship-row-height) 0 0;
+  padding: 2px 8px;
+  overflow: hidden;
+  background: var(--relationship-header-bg);
+  border-radius: 4px;
+  outline: 1px solid var(--relationship-text);
+  font-size: 28px;
+  line-height: 34px;
+  overflow-wrap: anywhere;
+}
+
+/* A joined column's handle, on the row it has in the detailed table. The box under it keeps its tooltip. */
+.relationship-table__outline-row {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: var(--relationship-row-height);
+  pointer-events: none;
 }
 
 /* Each row is one handle covering the whole row: drag it to join columns. */

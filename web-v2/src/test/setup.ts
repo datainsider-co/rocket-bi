@@ -31,3 +31,8 @@ if (!window.ResizeObserver) {
     disconnect() {}
   };
 }
+
+// jsdom has no DragEvent, so a dispatched drop has no clientX / clientY; a table dropped on the canvas would land at NaN.
+if (!window.DragEvent) {
+  window.DragEvent = class extends MouseEvent {} as typeof DragEvent;
+}

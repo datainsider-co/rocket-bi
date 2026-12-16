@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { TableView } from '@/core/relationship/QueryView';
 import { makeConnection, type RelationshipTable } from './relationship.utils';
 import {
@@ -12,7 +12,6 @@ import {
   toBaseNodes,
   toEdges,
   toNewConnection,
-  toTableNodes,
   visibleColumns,
   withPositions,
   withoutConnection
@@ -108,35 +107,6 @@ describe('visibleColumns', () => {
 
   it('shows nothing for a collapsed table without such columns', () => {
     expect(visibleColumns([col('name')], new Set(), false)).toEqual([]);
-  });
-});
-
-describe('toTableNodes', () => {
-  it('adds the shown columns, joins and expansion to each node', () => {
-    const base = toBaseNodes([tableA, tableB], {});
-    const toggle = vi.fn<(tableId: string) => void>();
-
-    const [a, b] = toTableNodes(base, CONNECTIONS, new Set(['b']), toggle);
-
-    expect(a?.data).toMatchObject({ table: tableA, expanded: false, onToggleExpand: toggle });
-    expect(a?.data.columns.map(c => c.name)).toEqual(['id', 'city']);
-    expect([...(a?.data.related ?? [])]).toEqual(['city']);
-    expect(b?.data.expanded).toBe(true);
-    expect(b?.data.columns).toEqual(tableB.columns);
-  });
-
-  it('keeps what React Flow measured', () => {
-    const base = toBaseNodes([tableA], {}).map(node => ({ ...node, measured: { width: 209, height: 90 } }));
-    expect(toTableNodes(base, {}, new Set(), vi.fn<(tableId: string) => void>())[0]?.measured).toEqual({ width: 209, height: 90 });
-  });
-
-  it('offers Remove only when given', () => {
-    const base = toBaseNodes([tableA], {});
-    const remove = vi.fn<(tableId: string) => void>();
-    const toggle = vi.fn<(tableId: string) => void>();
-
-    expect(toTableNodes(base, {}, new Set(), toggle)[0]?.data.onRemove).toBeUndefined();
-    expect(toTableNodes(base, {}, new Set(), toggle, remove)[0]?.data.onRemove).toBe(remove);
   });
 });
 

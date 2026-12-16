@@ -53,7 +53,7 @@ export const RELATIONSHIP_JSON = {
     table_positions: {
       sampleV2Sales: { left: 360, top: 40 },
       adhocAnalysisorders: { left: 0, top: 0 },
-      adhocAnalysisregions: { left: 720, top: 120 }
+      adhocAnalysisregions: { left: 0, top: 300 }
     }
   }
 };

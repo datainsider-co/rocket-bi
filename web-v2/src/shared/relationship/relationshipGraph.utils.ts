@@ -13,6 +13,8 @@ export const TABLE_NODE_TYPE = 'table';
 export const RELATIONSHIP_EDGE_TYPE = 'relationship';
 /** Class of the part of a table node that moves it; the column rows start connections instead (v1). */
 export const TABLE_DRAG_HANDLE_CLASS = 'relationship-table__drag-handle';
+/** Shown for a table or database without a name. */
+export const NO_NAME = '<<noname>>';
 
 /** Static part of a table node, set once when the editor loads. */
 export interface TableNodeBase extends Record<string, unknown> {
@@ -93,34 +95,6 @@ export function visibleColumns(
   expanded: boolean
 ): readonly RelationshipColumn[] {
   return expanded ? columns : columns.filter(column => looksLikeKey(column.name) || related.has(column.name));
-}
-
-const NO_COLUMNS: ReadonlySet<string> = new Set();
-
-/** Adds what each table draws to the nodes React Flow holds, keeping their measured size and drag state. */
-export function toTableNodes(
-  nodes: readonly TableBaseNode[],
-  connections: Connections,
-  expanded: ReadonlySet<string>,
-  onToggleExpand: (tableId: string) => void,
-  onRemove?: (tableId: string) => void
-): TableNode[] {
-  const related = relatedColumns(connections);
-  return nodes.map(node => {
-    const isExpanded = expanded.has(node.id);
-    const tableRelated = related.get(node.id) ?? NO_COLUMNS;
-    return {
-      ...node,
-      data: {
-        ...node.data,
-        columns: visibleColumns(node.data.table.columns, tableRelated, isExpanded),
-        related: tableRelated,
-        expanded: isExpanded,
-        onToggleExpand,
-        onRemove
-      }
-    };
-  });
 }
 
 export function toEdges(connections: Connections): RelationshipEdge[] {

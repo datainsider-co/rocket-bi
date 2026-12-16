@@ -1,4 +1,4 @@
-import { useState, type DragEvent, type MouseEvent } from 'react';
+import { memo, useCallback, useState, type DragEvent, type MouseEvent } from 'react';
 import { ConnectionMode, ReactFlow, type EdgeTypes, type NodeTypes } from '@xyflow/react';
 import { MAX_ZOOM, MIN_ZOOM } from './canvasZoom.utils';
 import { ConnectionMenu, type ConnectionMenuAnchor } from './ConnectionMenu';
@@ -6,6 +6,7 @@ import { RelationshipConnectionLine } from './RelationshipConnectionLine';
 import { RelationshipEdgeView } from './RelationshipEdgeView';
 import { RELATIONSHIP_EDGE_TYPE, TABLE_NODE_TYPE, type RelationshipEdge } from './relationshipGraph.utils';
 import { TableNodeView } from './TableNodeView';
+import { TABLE_LAYOUT_VARS } from './tableNodeLayout.utils';
 import type { RelationshipEditorState } from './useRelationshipEditor';
 
 const nodeTypes: NodeTypes = { [TABLE_NODE_TYPE]: TableNodeView };
@@ -33,17 +34,22 @@ interface RelationshipCanvasProps {
 
 /**
  * The tables and their joins. Dragging a table's header moves it, dragging a column onto another table's column
- * joins them (edit mode), the wheel zooms and dragging the background pans, like v1's Konva stage.
+ * joins them (edit mode), the wheel zooms and dragging the background pans, like v1's Konva stage. Zoomed out, a table
+ * is a box with only its name and moves when dragged anywhere.
  */
-export function RelationshipCanvas({ graph, editable, drop, emptyHint }: RelationshipCanvasProps) {
+export const RelationshipCanvas = memo(function RelationshipCanvas({ graph, editable, drop, emptyHint }: RelationshipCanvasProps) {
   const [menu, setMenu] = useState<ConnectionMenuAnchor | null>(null);
 
-  const openMenu = (event: MouseEvent, edge: RelationshipEdge) => {
-    if (!editable) return;
-    const bounds = event.currentTarget.closest('.react-flow')?.getBoundingClientRect();
-    setMenu({ key: edge.id, x: event.clientX - (bounds?.left ?? 0), y: event.clientY - (bounds?.top ?? 0) });
-  };
-  const closeMenu = () => setMenu(null);
+  // Stable, or every edge renders again each time a table is dragged.
+  const openMenu = useCallback(
+    (event: MouseEvent, edge: RelationshipEdge) => {
+      if (!editable) return;
+      const bounds = event.currentTarget.closest('.react-flow')?.getBoundingClientRect();
+      setMenu({ key: edge.id, x: event.clientX - (bounds?.left ?? 0), y: event.clientY - (bounds?.top ?? 0) });
+    },
+    [editable]
+  );
+  const closeMenu = useCallback(() => setMenu(null), []);
 
   return (
     <div className="relative min-h-0 flex-1" onDragOver={drop?.onDragOver} onDrop={drop?.onDrop}>
@@ -55,6 +61,7 @@ export function RelationshipCanvas({ graph, editable, drop, emptyHint }: Relatio
         edges={graph.edges}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
+        style={TABLE_LAYOUT_VARS}
         onNodesChange={graph.onNodesChange}
         onConnect={graph.connect}
         isValidConnection={graph.isValidConnection}
@@ -67,6 +74,7 @@ export function RelationshipCanvas({ graph, editable, drop, emptyHint }: Relatio
         elementsSelectable={false}
         edgesFocusable={false}
         edgesReconnectable={false}
+        onlyRenderVisibleElements
         deleteKeyCode={null}
         zoomOnDoubleClick={false}
         defaultViewport={DEFAULT_VIEWPORT}
@@ -77,4 +85,4 @@ export function RelationshipCanvas({ graph, editable, drop, emptyHint }: Relatio
       <ConnectionMenu anchor={menu} onRemove={graph.removeConnection} onClose={closeMenu} />
     </div>
   );
-}
+});

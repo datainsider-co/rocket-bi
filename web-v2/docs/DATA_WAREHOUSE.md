@@ -527,6 +527,44 @@ Dữ liệu để lại cho các bước sau: database `dw0_probe` (bảng `prod
   reload thấy lại, Remove, hỏi khi rời trang, Discard, kéo bảng về chỗ cũ. Global relationship trả về rỗng như trước. Không lỗi
   console. Trên 375px nút Save nằm dưới cùng, phải cuộn nội dung mới thấy (cây 40vh + canvas 50vh của khung chia đôi).
 
+## Hiệu năng sơ đồ Relationship (2026-12-17)
+
+Sơ đồ lớn làm trang đứng nhiều giây; trên MacBook M1 với dữ liệu thật trang bị treo rồi crash. Áp dụng cho cả trang Relationship
+và cửa sổ Relationship của dashboard vì dùng chung canvas. Thiết kế và các cách đã loại:
+`docs/superpowers/specs/2026-12-16-relationship-canvas-performance-design.md`.
+
+- **Chỉ vẽ lại thứ thay đổi**: `createTableNodeBuilder` nhớ kết quả lần trước của từng bảng, nên bảng không đổi giữ nguyên
+  object. `RelationshipCanvas` bọc `memo`; props truyền vào phải ổn định.
+- **Chỉ vẽ trong màn hình**: `onlyRenderVisibleElements`. Save lấy từ state nên bảng ngoài màn hình vẫn được lưu. Ctrl+F của
+  trình duyệt không tìm ra bảng ngoài màn hình.
+- **Kích thước tính trong code** (`tableNodeLayout.utils`): mọi node có sẵn `measured` và `handles`. Thiếu `measured` thì Fit
+  content phải chờ vẽ đủ mọi bảng; thiếu `handles` thì đường nối tới bảng chưa vẽ bị mất. CSS lấy chiều rộng và chiều cao dòng từ
+  cùng file này.
+- **Dưới 40% zoom chỉ vẽ tên bảng** (`TableOutlineView`), không nối cột được. Mỗi bảng tự đọc mức zoom qua `useZoomedOut`. Đừng đưa
+  trạng thái này vào `data` hoặc loại của node: nó tới React Flow chậm hơn mức zoom một lượt render, nên Fit content vẽ đầy đủ cột
+  của mọi bảng rồi bỏ ngay (tới 31.385 dòng).
+- Khi qua mốc 40%, mọi node phải là object mới để React Flow lấy lại `handles` tính sẵn. Không có bước này thì zoom gần lại, cột chưa
+  nối sẽ không nối được.
+
+Đo bằng Chromium trên máy Linux, 500 bảng × khoảng 60 dòng, bản dev:
+
+| | Trước | Sau |
+|---|---|---|
+| Mở trang, đứng lâu nhất | 5,3 s | 0,25 s |
+| Kéo bảng ở 100%, p95 | 2,9 s | 17 ms |
+| Zoom, p95 | 267 ms | 50–67 ms |
+| Bấm Fit content, đứng lâu nhất | 0,6–2,1 s | 0,5–0,7 s |
+| Bấm về 100% sau khi Fit, đứng lâu nhất | 0,4–0,6 s | 0,7–1,2 s |
+| Sau Fit content: kéo bảng, p95 | 3,3 s | 17 ms |
+| Sau Fit content: pan, p95 | 400 ms | 50 ms |
+| Số phần tử sau Fit content | 196.308 | 7.898 |
+| RAM của tab sau khi Fit, zoom vào và zoom ra | 2,0 GB | 0,8 GB |
+
+Bản production: kéo, pan và zoom p95 đều 17 ms, Fit content đứng 0,1–0,2 s, RAM 1,5–1,7 GB còn 0,6 GB. Bấm về 100% chậm hơn trước vì các
+bảng trong màn hình phải vẽ lại từ khung (production 0,4–0,5 s, trước 0,2–0,4 s).
+
+Chưa kiểm trên M1: chưa tái hiện được cú crash, nên cần người có máy và dữ liệu thật xác nhận.
+
 ## Quyết định ở DW10 (2026-11-02)
 
 - **Monaco chuyển lên `shared/code-editor/`**: `CodeEditor`, `LazyCodeEditor`, `monaco.ts`, `codeEditor.utils` (kèm kiểu
