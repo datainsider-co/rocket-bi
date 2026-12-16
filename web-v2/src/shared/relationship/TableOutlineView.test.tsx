@@ -38,6 +38,7 @@ describe('TableOutlineView', () => {
     const { container } = setup(tableA);
 
     expect(await screen.findByText('a')).toBeInTheDocument();
+    expect(screen.getByTestId('rf__node-a')).toHaveTextContent(/^a$/);
     expect(screen.queryByText('city')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Actions of a' })).not.toBeInTheDocument();
     expect([...container.querySelectorAll('[data-handleid]')].map(h => h.getAttribute('data-handleid'))).toEqual(['city']);

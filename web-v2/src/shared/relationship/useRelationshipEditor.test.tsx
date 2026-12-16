@@ -26,11 +26,15 @@ describe('useRelationshipEditor', () => {
     expect(result.current.editor.dirty).toBe(false);
   });
 
-  it('keeps everything the canvas takes while the zoom stays on the same side of 40%', () => {
+  it.each([
+    [1, 0.8],
+    [0.3, 0.2]
+  ])('keeps everything the canvas takes from zoom %d to %d, on the same side of 40%', (from, to) => {
     const { result, rerender } = setup();
+    act(() => result.current.store.setState({ transform: [0, 0, from] }));
     const { nodes, edges, onNodesChange, isValidConnection, connect, removeConnection } = result.current.editor;
 
-    act(() => result.current.store.setState({ transform: [0, 0, 0.8] }));
+    act(() => result.current.store.setState({ transform: [0, 0, to] }));
     // The editors show the zoom, so they render this hook again on every step.
     rerender();
 
