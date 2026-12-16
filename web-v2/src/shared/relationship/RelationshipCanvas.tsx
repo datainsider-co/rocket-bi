@@ -73,7 +73,7 @@ export const RelationshipCanvas = memo(function RelationshipCanvas({ graph, edit
         elementsSelectable={false}
         edgesFocusable={false}
         edgesReconnectable={false}
-onlyRenderVisibleElements
+        onlyRenderVisibleElements
         deleteKeyCode={null}
         zoomOnDoubleClick={false}
         defaultViewport={DEFAULT_VIEWPORT}

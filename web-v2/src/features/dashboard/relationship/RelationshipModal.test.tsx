@@ -47,7 +47,6 @@ describe('RelationshipModal', () => {
   it('expands a table from its menu', async () => {
     renderModal(true);
 
-    // jsdom does not lay out, so the nodes have no role-visible box to query: find the button by its label.
     await userEvent.click(await screen.findByLabelText('Actions of orders'));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Expand' }));
 

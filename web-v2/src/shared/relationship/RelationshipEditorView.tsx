@@ -17,7 +17,8 @@ interface RelationshipEditorViewProps {
 
 /** The canvas over the control bar. In full screen it covers the page (v1 `DiagramPanel`). */
 export function RelationshipEditorView({ graph, editable, zoom, fullscreen, edit, drop, emptyHint }: RelationshipEditorViewProps) {
-  // `editor` is a new object on every render (the zoom lives in it too); the canvas only gets what it draws.
+  // Callers pass their whole editor, a new object on every render, and every zoom step renders them; keep only the
+  // canvas's fields so the memoised canvas is left alone.
   const { nodes, edges, onNodesChange, isValidConnection, connect, removeConnection } = graph;
   const canvasGraph = useMemo<CanvasGraph>(
     () => ({ nodes, edges, onNodesChange, isValidConnection, connect, removeConnection }),
