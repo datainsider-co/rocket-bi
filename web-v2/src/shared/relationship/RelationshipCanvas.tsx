@@ -4,12 +4,13 @@ import { MAX_ZOOM, MIN_ZOOM } from './canvasZoom.utils';
 import { ConnectionMenu, type ConnectionMenuAnchor } from './ConnectionMenu';
 import { RelationshipConnectionLine } from './RelationshipConnectionLine';
 import { RelationshipEdgeView } from './RelationshipEdgeView';
-import { RELATIONSHIP_EDGE_TYPE, TABLE_NODE_TYPE, type RelationshipEdge } from './relationshipGraph.utils';
+import { RELATIONSHIP_EDGE_TYPE, TABLE_NODE_TYPE, TABLE_OUTLINE_NODE_TYPE, type RelationshipEdge } from './relationshipGraph.utils';
 import { TableNodeView } from './TableNodeView';
 import { TABLE_LAYOUT_VARS } from './tableNodeLayout.utils';
+import { TableOutlineView } from './TableOutlineView';
 import type { RelationshipEditorState } from './useRelationshipEditor';
 
-const nodeTypes: NodeTypes = { [TABLE_NODE_TYPE]: TableNodeView };
+const nodeTypes: NodeTypes = { [TABLE_NODE_TYPE]: TableNodeView, [TABLE_OUTLINE_NODE_TYPE]: TableOutlineView };
 const edgeTypes: EdgeTypes = { [RELATIONSHIP_EDGE_TYPE]: RelationshipEdgeView };
 const DEFAULT_VIEWPORT = { x: 0, y: 0, zoom: 1 };
 
@@ -34,7 +35,8 @@ interface RelationshipCanvasProps {
 
 /**
  * The tables and their joins. Dragging a table's header moves it, dragging a column onto another table's column
- * joins them (edit mode), the wheel zooms and dragging the background pans, like v1's Konva stage.
+ * joins them (edit mode), the wheel zooms and dragging the background pans, like v1's Konva stage. Zoomed out, a table
+ * is a box with only its name and moves when dragged anywhere.
  */
 export const RelationshipCanvas = memo(function RelationshipCanvas({ graph, editable, drop, emptyHint }: RelationshipCanvasProps) {
   const [menu, setMenu] = useState<ConnectionMenuAnchor | null>(null);

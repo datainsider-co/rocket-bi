@@ -1,6 +1,14 @@
 import type { NodeProps } from '@xyflow/react';
 import type { Connections } from './relationship.utils';
-import { relatedColumns, visibleColumns, type TableBaseNode, type TableNode, type TableNodeData } from './relationshipGraph.utils';
+import {
+  TABLE_NODE_TYPE,
+  TABLE_OUTLINE_NODE_TYPE,
+  relatedColumns,
+  visibleColumns,
+  type TableBaseNode,
+  type TableNode,
+  type TableNodeData
+} from './relationshipGraph.utils';
 import { tableNodeLayout, type TableNodeLayout } from './tableNodeLayout.utils';
 
 export interface TableNodeActions {
@@ -12,6 +20,8 @@ export interface TableNodesInput {
   readonly nodes: readonly TableBaseNode[];
   readonly connections: Connections;
   readonly expanded: ReadonlySet<string>;
+  /** Zoomed out: draw only the names. */
+  readonly outline: boolean;
 }
 
 /** What the view reads of a node; React Flow also passes props such as its position that the view ignores. */
@@ -49,7 +59,8 @@ function drawTable(base: TableBaseNode, related: ReadonlySet<string>, expanded: 
 export function createTableNodeBuilder(actions: TableNodeActions): (input: TableNodesInput) => TableNode[] {
   let previous = new Map<string, Built>();
 
-  return ({ nodes, connections, expanded }) => {
+  return ({ nodes, connections, expanded, outline }) => {
+    const type = outline ? TABLE_OUTLINE_NODE_TYPE : TABLE_NODE_TYPE;
     const related = relatedColumns(connections);
     // Replaced whole on every call, so a removed table is forgotten and comes back from what it is now.
     const next = new Map<string, Built>();
@@ -64,14 +75,14 @@ export function createTableNodeBuilder(actions: TableNodeActions): (input: Table
         last.drawn.data.expanded === isExpanded &&
         sameColumns(last.drawn.data.related, tableRelated);
 
-      if (unchanged && last.base === base) {
+      if (unchanged && last.base === base && last.node.type === type) {
         next.set(base.id, last);
         return last.node;
       }
 
       const drawn = unchanged ? last.drawn : drawTable(base, tableRelated, isExpanded, actions);
       // The computed size and rows win over any `measured` React Flow wrote on the base node.
-      const node: TableNode = { ...base, ...drawn };
+      const node: TableNode = { ...base, type, ...drawn };
       next.set(base.id, { base, drawn, node });
       return node;
     });

@@ -21,7 +21,7 @@ const ACTIONS = { onToggleExpand: vi.fn<(tableId: string) => void>(), onRemove: 
 const NONE = new Set<string>();
 
 const [a, b, c] = toBaseNodes([tableA, tableB, tableC], {}) as [TableBaseNode, TableBaseNode, TableBaseNode];
-const input = { nodes: [a, b, c], connections: CONNECTIONS, expanded: NONE };
+const input = { nodes: [a, b, c], connections: CONNECTIONS, expanded: NONE, outline: false };
 
 describe('createTableNodeBuilder', () => {
   it('adds the shown columns, joins and expansion to each node', () => {
@@ -73,6 +73,17 @@ describe('createTableNodeBuilder', () => {
 
     expect(after[2]?.data.columns).toEqual(tableC.columns);
     expect([after[0] === before[0], after[1] === before[1]]).toEqual([true, true]);
+  });
+
+  it('changes only the type of the nodes when zoomed out, and keeps them while another table moves', () => {
+    const build = createTableNodeBuilder(ACTIONS);
+    const detailed = build({ ...input, outline: false });
+    const outlined = build({ ...input, outline: true });
+
+    expect(detailed.map(n => n.type)).toEqual(['table', 'table', 'table']);
+    expect(outlined.map(n => n.type)).toEqual(['table-outline', 'table-outline', 'table-outline']);
+    expect(outlined[0]?.data).toBe(detailed[0]?.data);
+    expect(build({ ...input, outline: true, nodes: [{ ...a, position: { x: 1, y: 1 } }, b, c] })[1]).toBe(outlined[1]);
   });
 
   it('gives every table its size and rows, so none has to be drawn to be measured', () => {

@@ -115,6 +115,34 @@
   color: var(--relationship-accent);
 }
 
+/* Zoomed out: a box with only the name, under the empty row where the database name would be. */
+.relationship-table--outline {
+  position: relative;
+  cursor: move;
+}
+
+.relationship-table__outline {
+  position: absolute;
+  inset: var(--relationship-row-height) 0 0;
+  padding: 2px 8px;
+  overflow: hidden;
+  background: var(--relationship-header-bg);
+  border-radius: 4px;
+  outline: 1px solid var(--relationship-text);
+  font-size: 28px;
+  line-height: 34px;
+  overflow-wrap: anywhere;
+}
+
+/* A joined column's handle, on the row it has in the detailed table. The box under it keeps its tooltip. */
+.relationship-table__outline-row {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: var(--relationship-row-height);
+  pointer-events: none;
+}
+
 /* Each row is one handle covering the whole row: drag it to join columns. */
 .react-flow .relationship-table__handle {
   inset: 0;

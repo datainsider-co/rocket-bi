@@ -2,10 +2,8 @@ import { memo } from 'react';
 import { Dropdown } from 'antd';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { ColumnTypeIcon } from '@/shared/schema/ColumnTypeIcon';
-import { TABLE_DRAG_HANDLE_CLASS, type TableNode } from './relationshipGraph.utils';
+import { NO_NAME, TABLE_DRAG_HANDLE_CLASS, type TableNode } from './relationshipGraph.utils';
 import { sameTableDrawing } from './tableNodes.utils';
-
-const NO_NAME = '<<noname>>';
 
 /**
  * A table on the relationship canvas (v1 `TableSchemaItem`): the database name, the table header that moves it,

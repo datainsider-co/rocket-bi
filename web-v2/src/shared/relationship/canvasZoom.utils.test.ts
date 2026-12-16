@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { steppedZoom, zoomLabel } from './canvasZoom.utils';
+import { isOutlineZoom, steppedZoom, zoomLabel } from './canvasZoom.utils';
 
 describe('steppedZoom', () => {
   it.each([
@@ -17,6 +17,12 @@ describe('steppedZoom', () => {
 
   it('stops above the maximum', () => {
     expect(steppedZoom(3.9, 1)).toBeUndefined();
+  });
+});
+
+describe('isOutlineZoom', () => {
+  it.each([[0.1, true], [0.39, true], [0.4, false], [1, false]])('at zoom %d, outline is %s', (zoom, expected) => {
+    expect(isOutlineZoom(zoom)).toBe(expected);
   });
 });
 

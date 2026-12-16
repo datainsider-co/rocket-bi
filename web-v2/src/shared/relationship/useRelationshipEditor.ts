@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
-import { applyNodeChanges, type Edge, type NodeChange } from '@xyflow/react';
+import { applyNodeChanges, useStore, type Edge, type NodeChange } from '@xyflow/react';
 import type { RelationshipInfo } from '@/core/relationship/RelationshipInfo';
+import { isOutlineZoom } from './canvasZoom.utils';
 import {
   isDirty,
   toEditorState,
@@ -53,7 +54,8 @@ function toggled(set: ReadonlySet<string>, id: string): ReadonlySet<string> {
 /**
  * Editor state over the loaded relationships: which tables are drawn and where, which columns join, which tables are
  * expanded. Loaded data seeds the state once; the container is keyed so a reload starts over. A save makes the
- * current state the one Discard goes back to (`markSaved`).
+ * current state the one Discard goes back to (`markSaved`). Must be used inside `ReactFlowProvider`: the zoom decides
+ * how the tables are drawn.
  */
 export function useRelationshipEditor({ info, columns }: RelationshipData, { editable, allowTableEdit }: RelationshipEditorOptions) {
   const [initial, setInitial] = useState<Snapshot>(() => {
@@ -63,6 +65,8 @@ export function useRelationshipEditor({ info, columns }: RelationshipData, { edi
   const [baseNodes, setBaseNodes] = useState<TableBaseNode[]>(() => toBaseNodes(initial.tables, initial.positions));
   const [connections, setConnections] = useState<Connections>(initial.connections);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+  // Not the zoom itself, so the nodes are built again only when it crosses `OUTLINE_ZOOM`, not on every step.
+  const outline = useStore(state => isOutlineZoom(state.transform[2]));
 
   const toggleExpand = useCallback((tableId: string) => setExpanded(current => toggled(current, tableId)), []);
   const onNodesChange = useCallback(
@@ -80,7 +84,10 @@ export function useRelationshipEditor({ info, columns }: RelationshipData, { edi
   const tables = useMemo(() => baseNodes.map(node => node.data.table), [baseNodes]);
   // The builder remembers the last nodes per table; a new one (new callbacks) only costs one full rebuild.
   const buildNodes = useMemo(() => createTableNodeBuilder({ onToggleExpand: toggleExpand, onRemove }), [toggleExpand, onRemove]);
-  const nodes = useMemo(() => buildNodes({ nodes: baseNodes, connections, expanded }), [buildNodes, baseNodes, connections, expanded]);
+  const nodes = useMemo(
+    () => buildNodes({ nodes: baseNodes, connections, expanded, outline }),
+    [buildNodes, baseNodes, connections, expanded, outline]
+  );
   const edges = useMemo(() => toEdges(connections), [connections]);
   const positions: NodePositions = useMemo(() => nodePositionsOf(baseNodes), [baseNodes]);
 
