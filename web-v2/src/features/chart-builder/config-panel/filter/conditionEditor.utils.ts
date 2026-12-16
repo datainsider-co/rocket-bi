@@ -15,8 +15,10 @@ export function familyOfCondition(condition: ConditionData): ConditionFamily | u
   return FAMILIES[condition.familyType];
 }
 
-export function conditionChoicesOf(family: ConditionFamily | undefined): readonly FilterCondition[] {
-  return family ? FAMILY_CONDITIONS[family] : [];
+/** The conditions offered for a family, only those in `allowed` when given. */
+export function conditionChoicesOf(family: ConditionFamily | undefined, allowed?: readonly FilterCondition[]): readonly FilterCondition[] {
+  const choices = family ? FAMILY_CONDITIONS[family] : [];
+  return allowed ? choices.filter(choice => allowed.includes(choice)) : choices;
 }
 
 /** v1 `SelectionInput.ValueTypeOptions`: values typed in, or taken from a chart control of the dashboard. */

@@ -51,6 +51,10 @@ describe('familyOfCondition and conditionChoicesOf', () => {
   it('lists the conditions of a family', () => {
     expect(conditionChoicesOf(ConditionFamily.String)[0]).toBe('in');
   });
+
+  it('keeps only the allowed conditions, in the order of the family', () => {
+    expect(conditionChoicesOf(ConditionFamily.Date, ['not in', 'between', 'like'])).toEqual(['between', 'not in']);
+  });
 });
 
 describe('draftOf', () => {
