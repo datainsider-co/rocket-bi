@@ -47,6 +47,18 @@ object MeasureParser {
       }
     }
 
+  /** Where `column` first appears as a column (not as a table prefix) in a formula parseArithmeticDetailed accepts. */
+  def positionOf(sql: String, column: String): Option[Int] =
+    tokenizeBounded(sql).toOption.flatMap { case (tokens, starts) =>
+      val index = tokens.indices.find { i =>
+        tokens(i) match {
+          case Ident(name, _) => name == column && !tokens.lift(i + 1).contains(Sym('.'))
+          case _              => false
+        }
+      }
+      index.map(starts(_))
+    }
+
   def parseMeasure(sql: String): Option[ParsedMeasure] =
     tokenizeBounded(sql).toOption.flatMap { case (tokens, _) =>
       val parser = new Parser(tokens)
