@@ -284,8 +284,8 @@ it('saves the tables and joins that are not drawn', async () => {
 
 ### Task 4: Thu gọn bảng khi zoom dưới 40%
 
-> **Sửa ngày 2026-12-17:** khi làm xong, loại node `table-outline` được thay bằng cờ `data.outline` (commit 6a34c414). Lý do ở
-> mục 5 của bản thiết kế. Những chỗ bên dưới nói về loại node thứ hai là cách làm ban đầu.
+> **Sửa ngày 2026-12-17:** khi làm xong, loại node `table-outline` được bỏ; mỗi bảng tự đọc mức zoom khi vẽ (commit 6a34c414
+> và b5ad30fe). Lý do ở mục 5 của bản thiết kế. Những chỗ bên dưới nói về loại node thứ hai là cách làm ban đầu.
 
 **Files:**
 - Create: `web-v2/src/shared/relationship/TableOutlineView.tsx`, `TableOutlineView.test.tsx`, `useRelationshipEditor.test.tsx`

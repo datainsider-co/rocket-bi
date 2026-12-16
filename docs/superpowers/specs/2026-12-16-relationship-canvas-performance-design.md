@@ -92,13 +92,15 @@ Tất cả nằm trong `web-v2/src/shared/relationship/`.
 4. **Tính sẵn kích thước**: hàm thuần nhận danh sách cột đang hiện, trả về `measured` (rộng 209, cao 38 × (số dòng + 2))
    và `handles` (một ô 209 × 38 cho mỗi dòng), gắn vào node. Phải là `measured` chứ không phải `initialWidth`, vì Fit
    content chờ mọi node có `measured`.
-5. **Thu gọn khi zoom xa**: cờ `outline` trong `data` của node, đặt theo `zoom < 0.4`; `TableNodeView` đọc cờ này để vẽ
-   khung chỉ có tên. View thu gọn vẫn phải đặt `Handle` trong suốt, không nối được, ở dòng của các cột **đã nối**: React
-   Flow đọc handle từ trang khi bảng vừa hiện ra, thiếu handle thì đường nối biến mất. Khi cờ đổi, node phải là object
-   **mới**: lúc đó React Flow lấy lại đủ `handles` tính sẵn ở mục 4, nên zoom gần lại thì cột chưa nối vẫn nối được.
+5. **Thu gọn khi zoom xa**: mỗi bảng tự đọc mức zoom (`useZoomedOut`, `zoom < 0.4`) và chỉ vẽ khung có tên. View thu gọn
+   vẫn phải đặt `Handle` trong suốt, không nối được, ở dòng của các cột **đã nối**: React Flow đọc handle từ trang khi bảng
+   vừa hiện ra, thiếu handle thì đường nối biến mất. Khi qua mốc 40%, mọi node phải là object **mới**: lúc đó React Flow
+   lấy lại đủ `handles` tính sẵn ở mục 4, nên zoom gần lại thì cột chưa nối vẫn nối được.
 
-   *Sửa ngày 2026-12-17.* Bản được duyệt dùng một loại node thứ hai, vì tưởng React Flow chỉ lấy lại handle khi loại của
-   bảng đổi. Điều đó sai, và việc đổi loại bắt React Flow đo lại từng bảng một, làm cú bấm Fit content đứng lâu hơn.
+   *Sửa ngày 2026-12-17.* Hai cách làm trước đó đều khiến cú bấm Fit content đứng nhiều giây với 500 bảng:
+   - Một loại node thứ hai (bản được duyệt): React Flow đo lại từng bảng một khi loại đổi.
+   - Đưa trạng thái thu gọn vào node (loại node hoặc `data`): nó tới React Flow chậm hơn mức zoom một lượt render, nên mọi
+     bảng vừa hiện ra bị vẽ đầy đủ cột rồi bỏ ngay.
 
 Người làm tự quyết: tên file và hàm, nơi giữ cache, cách chia sẻ ngưỡng zoom, màu và cỡ chữ của khung thu gọn (theo màu tiêu
 đề bảng hiện có).
