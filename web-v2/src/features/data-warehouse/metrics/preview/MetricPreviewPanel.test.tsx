@@ -36,7 +36,7 @@ describe('MetricPreviewPanel', () => {
   it('asks for the formula first', () => {
     const { service } = renderPanel({});
 
-    expect(screen.getByText('Complete the formula to see a preview')).toBeInTheDocument();
+    expect(screen.getByText('Complete the definition to see a preview')).toBeInTheDocument();
     expect(service.preview).not.toHaveBeenCalled();
   });
 

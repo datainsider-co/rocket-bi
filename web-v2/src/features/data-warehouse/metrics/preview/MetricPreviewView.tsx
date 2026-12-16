@@ -12,7 +12,7 @@ interface MetricPreviewViewProps {
 export function MetricPreviewView({ state, format }: MetricPreviewViewProps) {
   switch (state.kind) {
     case 'incomplete':
-      return <Typography.Text type="secondary">Complete the formula to see a preview</Typography.Text>;
+      return <Typography.Text type="secondary">Complete the definition to see a preview</Typography.Text>;
     case 'loading':
       return (
         <div className="h-40">
