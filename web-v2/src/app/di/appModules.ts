@@ -13,6 +13,7 @@ import { RlsModule } from '@/core/rls/RlsPolicyService';
 import { SchemaEditModule } from '@/core/schema/SchemaEditService';
 import { SchemaModule } from '@/core/schema/SchemaService';
 import { WarehouseModule } from '@/core/schema/WarehouseModule';
+import { SemanticModule } from '@/core/semantic/SemanticModule';
 import { ShareModule } from '@/core/share/ShareModule';
 import { UserModule } from '@/core/user/UserService';
 import { HttpModule } from './HttpModule';
@@ -31,6 +32,7 @@ export const appModules: readonly DiModule[] = [
   WarehouseModule,
   RlsModule,
   RelationshipModule,
+  SemanticModule,
   UserModule,
   ShareModule,
   IngestionModule,
