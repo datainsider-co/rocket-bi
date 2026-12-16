@@ -95,34 +95,6 @@ export function visibleColumns(
   return expanded ? columns : columns.filter(column => looksLikeKey(column.name) || related.has(column.name));
 }
 
-const NO_COLUMNS: ReadonlySet<string> = new Set();
-
-/** Adds what each table draws to the nodes React Flow holds, keeping their measured size and drag state. */
-export function toTableNodes(
-  nodes: readonly TableBaseNode[],
-  connections: Connections,
-  expanded: ReadonlySet<string>,
-  onToggleExpand: (tableId: string) => void,
-  onRemove?: (tableId: string) => void
-): TableNode[] {
-  const related = relatedColumns(connections);
-  return nodes.map(node => {
-    const isExpanded = expanded.has(node.id);
-    const tableRelated = related.get(node.id) ?? NO_COLUMNS;
-    return {
-      ...node,
-      data: {
-        ...node.data,
-        columns: visibleColumns(node.data.table.columns, tableRelated, isExpanded),
-        related: tableRelated,
-        expanded: isExpanded,
-        onToggleExpand,
-        onRemove
-      }
-    };
-  });
-}
-
 export function toEdges(connections: Connections): RelationshipEdge[] {
   return Object.values(connections).map(({ key, source, target }) => ({
     id: key,

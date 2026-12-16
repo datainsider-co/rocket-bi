@@ -3,14 +3,15 @@ import { Dropdown } from 'antd';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { ColumnTypeIcon } from '@/shared/schema/ColumnTypeIcon';
 import { TABLE_DRAG_HANDLE_CLASS, type TableNode } from './relationshipGraph.utils';
+import { sameTableDrawing } from './tableNodes.utils';
 
 const NO_NAME = '<<noname>>';
 
 /**
  * A table on the relationship canvas (v1 `TableSchemaItem`): the database name, the table header that moves it,
  * and one row per shown column. Each row is a handle, so dragging a row onto another table's row joins them. Its
- * menu expands the table, and removes it where tables can be removed (the global relationships). Showing or hiding
- * rows changes the node's height, which makes React Flow measure the handles again.
+ * menu expands the table, and removes it where tables can be removed (the global relationships). Its size and rows
+ * are computed with the node (`tableNodeLayout`), so React Flow does not measure it.
  */
 function TableNodeViewImpl({ id, data, isConnectable }: NodeProps<TableNode>) {
   const { table, columns, related, expanded, onToggleExpand, onRemove } = data;
@@ -58,4 +59,4 @@ function TableNodeViewImpl({ id, data, isConnectable }: NodeProps<TableNode>) {
   );
 }
 
-export const TableNodeView = memo(TableNodeViewImpl);
+export const TableNodeView = memo(TableNodeViewImpl, sameTableDrawing);
