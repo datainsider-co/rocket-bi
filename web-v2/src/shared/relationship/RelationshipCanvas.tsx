@@ -4,13 +4,12 @@ import { MAX_ZOOM, MIN_ZOOM } from './canvasZoom.utils';
 import { ConnectionMenu, type ConnectionMenuAnchor } from './ConnectionMenu';
 import { RelationshipConnectionLine } from './RelationshipConnectionLine';
 import { RelationshipEdgeView } from './RelationshipEdgeView';
-import { RELATIONSHIP_EDGE_TYPE, TABLE_NODE_TYPE, TABLE_OUTLINE_NODE_TYPE, type RelationshipEdge } from './relationshipGraph.utils';
+import { RELATIONSHIP_EDGE_TYPE, TABLE_NODE_TYPE, type RelationshipEdge } from './relationshipGraph.utils';
 import { TableNodeView } from './TableNodeView';
 import { TABLE_LAYOUT_VARS } from './tableNodeLayout.utils';
-import { TableOutlineView } from './TableOutlineView';
 import type { RelationshipEditorState } from './useRelationshipEditor';
 
-const nodeTypes: NodeTypes = { [TABLE_NODE_TYPE]: TableNodeView, [TABLE_OUTLINE_NODE_TYPE]: TableOutlineView };
+const nodeTypes: NodeTypes = { [TABLE_NODE_TYPE]: TableNodeView };
 const edgeTypes: EdgeTypes = { [RELATIONSHIP_EDGE_TYPE]: RelationshipEdgeView };
 const DEFAULT_VIEWPORT = { x: 0, y: 0, zoom: 1 };
 

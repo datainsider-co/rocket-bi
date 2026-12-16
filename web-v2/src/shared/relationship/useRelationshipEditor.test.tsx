@@ -3,7 +3,6 @@ import { act, renderHook } from '@testing-library/react';
 import { ReactFlowProvider, useStoreApi } from '@xyflow/react';
 import { RelationshipInfo } from '@/core/relationship/RelationshipInfo';
 import { RELATIONSHIP_JSON } from './relationship.fixtures';
-import { TABLE_NODE_TYPE, TABLE_OUTLINE_NODE_TYPE } from './relationshipGraph.utils';
 import { useRelationshipEditor } from './useRelationshipEditor';
 
 const DATA = { info: new RelationshipInfo(RELATIONSHIP_JSON), columns: {} };
@@ -19,10 +18,10 @@ describe('useRelationshipEditor', () => {
     const { result } = setup();
 
     act(() => result.current.store.setState({ transform: [0, 0, 0.3] }));
-    expect(result.current.editor.nodes.map(node => node.type)).toEqual(Array(3).fill(TABLE_OUTLINE_NODE_TYPE));
+    expect(result.current.editor.nodes.map(node => node.data.outline)).toEqual(Array(3).fill(true));
 
     act(() => result.current.store.setState({ transform: [0, 0, 0.4] }));
-    expect(result.current.editor.nodes.map(node => node.type)).toEqual(Array(3).fill(TABLE_NODE_TYPE));
+    expect(result.current.editor.nodes.map(node => node.data.outline)).toEqual(Array(3).fill(false));
     expect(result.current.editor.dirty).toBe(false);
   });
 

@@ -4,16 +4,20 @@ import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { ColumnTypeIcon } from '@/shared/schema/ColumnTypeIcon';
 import { NO_NAME, TABLE_DRAG_HANDLE_CLASS, type TableNode } from './relationshipGraph.utils';
 import { sameTableDrawing } from './tableNodes.utils';
+import { TableOutlineView } from './TableOutlineView';
 
 /**
  * A table on the relationship canvas (v1 `TableSchemaItem`): the database name, the table header that moves it,
  * and one row per shown column. Each row is a handle, so dragging a row onto another table's row joins them. Its
  * menu expands the table, and removes it where tables can be removed (the global relationships). Its size and rows
  * are computed with the node (`tableNodeLayout`), so React Flow can place it before it is drawn; the stylesheet must
- * draw it at that size, because React Flow still measures it once it is on screen.
+ * draw it at that size, because React Flow still measures it once it is on screen. Zoomed out, it is a
+ * `TableOutlineView` of the same size.
  */
 function TableNodeViewImpl({ id, data, isConnectable }: NodeProps<TableNode>) {
-  const { table, columns, related, expanded, onToggleExpand, onRemove } = data;
+  const { table, columns, related, expanded, outline, onToggleExpand, onRemove } = data;
+  if (outline) return <TableOutlineView table={table} columns={columns} related={related} />;
+
   const items = [{ key: 'toggle', label: expanded ? 'Collapse' : 'Expand' }, ...(onRemove ? [{ key: 'remove', label: 'Remove', danger: true }] : [])];
 
   return (

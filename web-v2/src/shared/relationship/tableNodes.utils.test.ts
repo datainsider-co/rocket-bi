@@ -75,15 +75,32 @@ describe('createTableNodeBuilder', () => {
     expect([after[0] === before[0], after[1] === before[1]]).toEqual([true, true]);
   });
 
-  it('changes only the type of the nodes when zoomed out, and keeps them while another table moves', () => {
+  it('gives every table a new node with the same size and rows when zooming out, and again when zooming back in', () => {
     const build = createTableNodeBuilder(ACTIONS);
     const detailed = build({ ...input, outline: false });
     const outlined = build({ ...input, outline: true });
+    const detailedAgain = build({ ...input, outline: false });
 
-    expect(detailed.map(n => n.type)).toEqual(['table', 'table', 'table']);
-    expect(outlined.map(n => n.type)).toEqual(['table-outline', 'table-outline', 'table-outline']);
-    expect(outlined[0]?.data).toBe(detailed[0]?.data);
-    expect(build({ ...input, outline: true, nodes: [{ ...a, position: { x: 1, y: 1 } }, b, c] })[1]).toBe(outlined[1]);
+    expect(detailed.map(n => n.data.outline)).toEqual([false, false, false]);
+    expect(outlined.map(n => n.data.outline)).toEqual([true, true, true]);
+    expect(detailedAgain.map(n => n.data.outline)).toEqual([false, false, false]);
+    // `a.id` is shown but not joined.
+    expect(outlined[0]?.handles?.map(h => h.id)).toEqual(['id', 'city']);
+    for (const [before, after] of [[detailed, outlined], [outlined, detailedAgain]] as const) {
+      after.forEach((node, index) => {
+        expect(node).not.toBe(before[index]);
+        expect({ measured: node.measured, handles: node.handles }).toEqual({ measured: before[index]?.measured, handles: before[index]?.handles });
+      });
+    }
+  });
+
+  it('keeps the outlined nodes of the other tables while one moves', () => {
+    const build = createTableNodeBuilder(ACTIONS);
+    const before = build({ ...input, outline: true });
+    const after = build({ ...input, outline: true, nodes: [{ ...a, position: { x: 1, y: 1 } }, b, c] });
+
+    expect([after[1] === before[1], after[2] === before[2]]).toEqual([true, true]);
+    expect(after[0]?.data).toBe(before[0]?.data);
   });
 
   it('gives every table its size and rows, so none has to be drawn to be measured', () => {

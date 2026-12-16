@@ -3,9 +3,9 @@ import { render, screen } from '@testing-library/react';
 import { ReactFlow, ReactFlowProvider, type NodeTypes } from '@xyflow/react';
 import { TableView } from '@/core/relationship/QueryView';
 import { makeConnection, type RelationshipTable } from './relationship.utils';
-import { TABLE_OUTLINE_NODE_TYPE, toBaseNodes } from './relationshipGraph.utils';
+import { TABLE_NODE_TYPE, toBaseNodes } from './relationshipGraph.utils';
 import { createTableNodeBuilder } from './tableNodes.utils';
-import { TableOutlineView } from './TableOutlineView';
+import { TableNodeView } from './TableNodeView';
 
 const col = (name: string) => ({ name, type: 'string' });
 const tableA: RelationshipTable = {
@@ -17,7 +17,7 @@ const tableA: RelationshipTable = {
 };
 const aToB = makeConnection({ tableId: 'a', column: 'city' }, { tableId: 'b', column: 'id' });
 const ACTIONS = { onToggleExpand: vi.fn<(tableId: string) => void>(), onRemove: vi.fn<(tableId: string) => void>() };
-const nodeTypes: NodeTypes = { [TABLE_OUTLINE_NODE_TYPE]: TableOutlineView };
+const nodeTypes: NodeTypes = { [TABLE_NODE_TYPE]: TableNodeView };
 
 function setup(table: RelationshipTable) {
   const nodes = createTableNodeBuilder(ACTIONS)({

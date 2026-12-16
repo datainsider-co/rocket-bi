@@ -36,11 +36,3 @@ if (!window.ResizeObserver) {
 if (!window.DragEvent) {
   window.DragEvent = class extends MouseEvent {} as typeof DragEvent;
 }
-
-// jsdom has no DOMMatrixReadOnly; React Flow reads the zoom from it to measure a node that changes type, like the tables
-// of the relationship canvas at 40%. Any zoom will do: nothing has a size in jsdom, so React Flow drops what it measured.
-if (!window.DOMMatrixReadOnly) {
-  window.DOMMatrixReadOnly = class {
-    m22 = 1;
-  } as unknown as typeof DOMMatrixReadOnly;
-}

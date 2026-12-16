@@ -10,11 +10,6 @@ import {
 } from './relationship.utils';
 
 export const TABLE_NODE_TYPE = 'table';
-/**
- * A table drawn with only its name, when zoomed out. A type of its own, so that React Flow reads the handles of the
- * tables on screen again when the zoom crosses `OUTLINE_ZOOM`: an outline has only those of its joined columns.
- */
-export const TABLE_OUTLINE_NODE_TYPE = 'table-outline';
 export const RELATIONSHIP_EDGE_TYPE = 'relationship';
 /** Class of the part of a table node that moves it; the column rows start connections instead (v1). */
 export const TABLE_DRAG_HANDLE_CLASS = 'relationship-table__drag-handle';
@@ -31,13 +26,15 @@ export interface TableNodeData extends TableNodeBase {
   readonly columns: readonly RelationshipColumn[];
   readonly related: ReadonlySet<string>;
   readonly expanded: boolean;
+  /** Zoomed out: only the name is drawn. */
+  readonly outline: boolean;
   readonly onToggleExpand: (tableId: string) => void;
   /** Removes the table from the canvas; only the global relationships can (v1). */
   readonly onRemove: ((tableId: string) => void) | undefined;
 }
 
 export type TableBaseNode = Node<TableNodeBase, typeof TABLE_NODE_TYPE>;
-export type TableNode = Node<TableNodeData, typeof TABLE_NODE_TYPE | typeof TABLE_OUTLINE_NODE_TYPE>;
+export type TableNode = Node<TableNodeData, typeof TABLE_NODE_TYPE>;
 export type RelationshipEdge = Edge<Record<string, never>, typeof RELATIONSHIP_EDGE_TYPE>;
 
 export function toBaseNode(table: RelationshipTable, position: Point): TableBaseNode {

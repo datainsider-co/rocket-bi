@@ -1,17 +1,16 @@
-import { memo } from 'react';
-import { Handle, Position, type NodeProps } from '@xyflow/react';
-import { NO_NAME, TABLE_DRAG_HANDLE_CLASS, type TableNode } from './relationshipGraph.utils';
+import { Handle, Position } from '@xyflow/react';
+import { NO_NAME, TABLE_DRAG_HANDLE_CLASS, type TableNodeData } from './relationshipGraph.utils';
 import { tableNodeHeight, tableRowTop } from './tableNodeLayout.utils';
-import { sameTableDrawing } from './tableNodes.utils';
+
+type TableOutlineViewProps = Pick<TableNodeData, 'table' | 'columns' | 'related'>;
 
 /**
- * A table when the canvas is zoomed out: a box as large as `TableNodeView` with only the name, moved by dragging it
- * anywhere. React Flow reads the handles of a table it draws from the page, and a line whose handle is missing is not
- * drawn, so each joined column keeps its handle, unseen, where its row is. Joining columns needs zooming back in.
+ * A table when the canvas is zoomed out: a box as large as the detailed table with only the name, moved by dragging it
+ * anywhere. React Flow reads the handles of a table that comes on screen from the page, and a line whose handle is
+ * missing is not drawn, so each joined column keeps its handle, unseen, where its row is. Joining columns needs zooming
+ * back in.
  */
-function TableOutlineViewImpl({ data }: NodeProps<TableNode>) {
-  const { table, columns, related } = data;
-
+export function TableOutlineView({ table, columns, related }: TableOutlineViewProps) {
   return (
     <div className={`relationship-table relationship-table--outline ${TABLE_DRAG_HANDLE_CLASS}`} style={{ height: tableNodeHeight(columns.length) }}>
       <div className="relationship-table__outline" title={table.tblName}>
@@ -28,5 +27,3 @@ function TableOutlineViewImpl({ data }: NodeProps<TableNode>) {
     </div>
   );
 }
-
-export const TableOutlineView = memo(TableOutlineViewImpl, sameTableDrawing);

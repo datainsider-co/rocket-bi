@@ -1,14 +1,6 @@
 import type { NodeProps } from '@xyflow/react';
 import type { Connections } from './relationship.utils';
-import {
-  TABLE_NODE_TYPE,
-  TABLE_OUTLINE_NODE_TYPE,
-  relatedColumns,
-  visibleColumns,
-  type TableBaseNode,
-  type TableNode,
-  type TableNodeData
-} from './relationshipGraph.utils';
+import { relatedColumns, visibleColumns, type TableBaseNode, type TableNode, type TableNodeData } from './relationshipGraph.utils';
 import { tableNodeLayout, type TableNodeLayout } from './tableNodeLayout.utils';
 
 export interface TableNodeActions {
@@ -47,9 +39,15 @@ function sameColumns(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
   return a.size === b.size && [...a].every(column => b.has(column));
 }
 
-function drawTable(base: TableBaseNode, related: ReadonlySet<string>, expanded: boolean, actions: TableNodeActions): Drawn {
+function drawTable(
+  base: TableBaseNode,
+  related: ReadonlySet<string>,
+  expanded: boolean,
+  outline: boolean,
+  actions: TableNodeActions
+): Drawn {
   const columns = visibleColumns(base.data.table.columns, related, expanded);
-  return { data: { ...base.data, columns, related, expanded, ...actions }, ...tableNodeLayout(columns) };
+  return { data: { ...base.data, columns, related, expanded, outline, ...actions }, ...tableNodeLayout(columns) };
 }
 
 /**
@@ -60,7 +58,6 @@ export function createTableNodeBuilder(actions: TableNodeActions): (input: Table
   let previous = new Map<string, Built>();
 
   return ({ nodes, connections, expanded, outline }) => {
-    const type = outline ? TABLE_OUTLINE_NODE_TYPE : TABLE_NODE_TYPE;
     const related = relatedColumns(connections);
     // Replaced whole on every call, so a removed table is forgotten and comes back from what it is now.
     const next = new Map<string, Built>();
@@ -69,20 +66,24 @@ export function createTableNodeBuilder(actions: TableNodeActions): (input: Table
       const isExpanded = expanded.has(base.id);
       const tableRelated = related.get(base.id) ?? NO_COLUMNS;
       const last = previous.get(base.id);
+      // A table needs a new node when `outline` changes, though its size and handles stay the same. React Flow reads the
+      // handles of a table that comes on screen from the page, where an outline has only those of its joined columns,
+      // and goes back to the computed ones only for a new node object.
       const unchanged =
         last !== undefined &&
         last.drawn.data.table === base.data.table &&
         last.drawn.data.expanded === isExpanded &&
+        last.drawn.data.outline === outline &&
         sameColumns(last.drawn.data.related, tableRelated);
 
-      if (unchanged && last.base === base && last.node.type === type) {
+      if (unchanged && last.base === base) {
         next.set(base.id, last);
         return last.node;
       }
 
-      const drawn = unchanged ? last.drawn : drawTable(base, tableRelated, isExpanded, actions);
+      const drawn = unchanged ? last.drawn : drawTable(base, tableRelated, isExpanded, outline, actions);
       // The computed size and rows win over any `measured` React Flow wrote on the base node.
-      const node: TableNode = { ...base, type, ...drawn };
+      const node: TableNode = { ...base, ...drawn };
       next.set(base.id, { base, drawn, node });
       return node;
     });
