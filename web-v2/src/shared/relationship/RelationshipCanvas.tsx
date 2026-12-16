@@ -6,6 +6,7 @@ import { RelationshipConnectionLine } from './RelationshipConnectionLine';
 import { RelationshipEdgeView } from './RelationshipEdgeView';
 import { RELATIONSHIP_EDGE_TYPE, TABLE_NODE_TYPE, type RelationshipEdge } from './relationshipGraph.utils';
 import { TableNodeView } from './TableNodeView';
+import { TABLE_LAYOUT_VARS } from './tableNodeLayout.utils';
 import type { RelationshipEditorState } from './useRelationshipEditor';
 
 const nodeTypes: NodeTypes = { [TABLE_NODE_TYPE]: TableNodeView };
@@ -55,6 +56,7 @@ export function RelationshipCanvas({ graph, editable, drop, emptyHint }: Relatio
         edges={graph.edges}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
+        style={TABLE_LAYOUT_VARS}
         onNodesChange={graph.onNodesChange}
         onConnect={graph.connect}
         isValidConnection={graph.isValidConnection}

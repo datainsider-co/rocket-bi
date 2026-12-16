@@ -36,14 +36,14 @@
 }
 
 .relationship-table {
-  width: 209px;
+  width: var(--relationship-table-width);
   color: var(--relationship-text);
   font-size: 14px;
   line-height: 21px;
 }
 
 .relationship-table__db {
-  height: 38px;
+  height: var(--relationship-row-height);
   padding: 16px 12px 0;
   font-weight: 700;
   overflow: hidden;
@@ -66,7 +66,7 @@
 .relationship-table__header {
   display: flex;
   align-items: center;
-  height: 38px;
+  height: var(--relationship-row-height);
   padding: 0 8px 0 12px;
   background: var(--relationship-header-bg);
   border-radius: 4px 4px 0 0;
@@ -101,7 +101,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 38px;
+  height: var(--relationship-row-height);
   padding: 0 12px;
   border-bottom: 1px solid var(--relationship-row-border);
 }
