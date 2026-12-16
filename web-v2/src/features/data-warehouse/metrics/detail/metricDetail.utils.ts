@@ -5,13 +5,11 @@ import {
   type Direction,
   type Metric,
   type MetricDetail,
-  type MetricEvidence,
   type MetricStatus,
   type MetricVersion
 } from '@/core/semantic/Metric';
 import type { MetricDefinition, SimpleDefinition } from '@/core/semantic/MetricDefinition';
 import type { MetricUsage } from '@/core/semantic/SemanticResults';
-import { countLabel } from '@/shared/listing/listing.utils';
 import { describeFilter } from '../../schema/rls/rlsFilter.utils';
 import { filterGroupsOfMetric } from '../metricFilters.utils';
 import { definitionSummary, definitionUnavailableReason, parseFormat } from '../metrics.utils';
@@ -24,10 +22,6 @@ export const STATUS_TAGS: Readonly<Record<MetricStatus, { label: string; color: 
   certified: { label: 'Certified', color: 'success' },
   broken: { label: 'Broken', color: 'error' }
 };
-
-export function metricTitle(metric: Metric): string {
-  return metric.displayName || metric.name;
-}
 
 const DIRECTION_LABELS: Readonly<Record<Direction, string>> = {
   up_is_good: 'Up is good',
@@ -64,14 +58,6 @@ export function sourceLabel(source: string): string {
 /** A target's period: `month` → `Month`. */
 export function grainLabel(grain: string): string {
   return grain ? `${grain.charAt(0).toUpperCase()}${grain.slice(1)}` : NOTHING;
-}
-
-/**
- * How many widgets compute the same formula on their own. They are not linked to the metric: never add them to the
- * widgets of `usageByDashboard`. `undefined` for a metric made by hand, which no scan has counted.
- */
-export function sameFormulaLabel(evidence: MetricEvidence | undefined): string | undefined {
-  return evidence && countLabel(evidence.widgetCount, 'widget with the same formula', 'widgets with the same formula');
 }
 
 /** Whether any definition on the page divides two metrics, whose names then have to be loaded. */

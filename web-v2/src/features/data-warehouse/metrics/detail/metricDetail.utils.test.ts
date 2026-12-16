@@ -13,10 +13,8 @@ import {
   formulaOf,
   grainLabel,
   hasRatio,
-  metricTitle,
   pendingVersionOf,
   runningUnavailableReason,
-  sameFormulaLabel,
   sourceLabel,
   tableOfDefinition,
   usageByDashboard,
@@ -37,13 +35,6 @@ const or = (...conditions: JsonObject[]): JsonObject => ({ class_name: 'or', con
 const ORDERS = { dbName: 'sales', name: 'orders', columns: [{ name: 'status', displayName: 'Order status', type: 'string' }] };
 const simple = (overrides: JsonObject = {}) => definitionOf(definitionJson(overrides)) as SimpleDefinition;
 const RATIO: JsonObject = { class_name: 'ratio', numerator_id: 8, denominator_id: 9 };
-
-describe('metricTitle', () => {
-  it('is the display name, else the code', () => {
-    expect(metricTitle(aMetric())).toBe('Revenue');
-    expect(metricTitle(aMetric({ display_name: '' }))).toBe('revenue');
-  });
-});
 
 describe('labels', () => {
   it.each([
@@ -78,18 +69,6 @@ describe('labels', () => {
     ['', '--']
   ])('names the grain "%s"', (grain, label) => {
     expect(grainLabel(grain)).toBe(label);
-  });
-
-  it.each([
-    [12, '12 widgets with the same formula'],
-    [1, '1 widget with the same formula'],
-    [0, '0 widgets with the same formula']
-  ])('counts %i widgets with the same formula', (widgetCount, label) => {
-    expect(sameFormulaLabel({ widgetCount, widgetIds: [], dashboardIds: [] })).toBe(label);
-  });
-
-  it('has no count for a metric no scan has seen', () => {
-    expect(sameFormulaLabel(undefined)).toBeUndefined();
   });
 });
 

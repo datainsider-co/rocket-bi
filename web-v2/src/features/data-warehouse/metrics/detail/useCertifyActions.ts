@@ -6,7 +6,7 @@ import { SemanticService } from '@/core/semantic/SemanticService';
 import { toErrorMessage } from '@/shared/http/errorMessage';
 import { useToast } from '@/shared/toast/useToast';
 import { metricKeys } from '../metricsQueries';
-import { metricTitle } from './metricDetail.utils';
+import { metricTitle } from '../metrics.utils';
 
 /** Certify a draft or its pending changes, or drop those after a confirmation. A refusal shows as the server words it. */
 export function useCertifyActions(metric: Metric) {

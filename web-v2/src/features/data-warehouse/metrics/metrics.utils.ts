@@ -1,7 +1,8 @@
-import type { Metric } from '@/core/semantic/Metric';
+import type { Metric, MetricEvidence } from '@/core/semantic/Metric';
 import type { MeasureExpr, MeasureOperator, MetricDefinition, SimpleDefinition } from '@/core/semantic/MetricDefinition';
 import type { SemanticQueryResult } from '@/core/semantic/SemanticResults';
 import type { TimeRange } from '@/core/semantic/SemanticService';
+import { countLabel } from '@/shared/listing/listing.utils';
 import { toIdentifier } from '@/shared/schema/identifier.utils';
 import { filterCount } from './metricFilters.utils';
 
@@ -10,6 +11,19 @@ export const ADMIN_ROLE_ID = 11;
 
 export function isOrgAdmin(roles: readonly number[]): boolean {
   return roles.includes(ADMIN_ROLE_ID);
+}
+
+/** What people call the metric. */
+export function metricTitle(metric: Metric): string {
+  return metric.displayName || metric.name;
+}
+
+/**
+ * `12 widgets with the same formula`: those the last scan found computing it by themselves, not the widgets linked to
+ * the metric. `undefined` for a metric made by hand, which no scan has counted.
+ */
+export function sameFormulaText(evidence: MetricEvidence | undefined): string | undefined {
+  return evidence && `${countLabel(evidence.widgetCount, 'widget', 'widgets')} with the same formula`;
 }
 
 /** Shown where there is no value. */

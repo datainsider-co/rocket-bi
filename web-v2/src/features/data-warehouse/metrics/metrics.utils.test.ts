@@ -12,11 +12,14 @@ import {
   lastFullMonths,
   METRIC_NAME_PATTERN,
   metricNameOf,
+  metricTitle,
   metricValueOf,
   parseFormat,
   ratioWarnings,
+  sameFormulaText,
   valueUnavailableReason
 } from './metrics.utils';
+import { aMetric } from './testing';
 
 const col = (column: string): MeasureExpr => ({ kind: 'column', column });
 const num = (value: number): MeasureExpr => ({ kind: 'number', value });
@@ -269,5 +272,26 @@ describe('ratioWarnings', () => {
     ['nothing picked', undefined, undefined, []]
   ])('%s', (_case, numerator, denominator, warnings) => {
     expect(ratioWarnings(numerator, denominator)).toEqual(warnings);
+  });
+});
+
+describe('sameFormulaText', () => {
+  it.each([
+    [0, '0 widgets with the same formula'],
+    [1, '1 widget with the same formula'],
+    [12, '12 widgets with the same formula']
+  ])('%d → %s', (widgetCount, text) => {
+    expect(sameFormulaText({ widgetCount, widgetIds: [], dashboardIds: [] })).toBe(text);
+  });
+
+  it('is undefined for a metric no scan has counted', () => {
+    expect(sameFormulaText(undefined)).toBeUndefined();
+  });
+});
+
+describe('metricTitle', () => {
+  it('is the display name, else the name', () => {
+    expect(metricTitle(aMetric())).toBe('Revenue');
+    expect(metricTitle(aMetric({ display_name: '' }))).toBe('revenue');
   });
 });

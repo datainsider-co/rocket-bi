@@ -1,9 +1,9 @@
 import { pendingDefinitionOf, runningDefinitionOf, type Metric, type MetricDetail } from '@/core/semantic/Metric';
-import { definitionUnavailableReason } from '../metrics.utils';
+import { definitionUnavailableReason, metricTitle } from '../metrics.utils';
 import { useIsOrgAdmin } from '../useIsOrgAdmin';
 import { useMonthValue } from '../value/useMonthValue';
 import type { MetricDetailState } from './metricDetail.types';
-import { metricTitle, runningUnavailableReason } from './metricDetail.utils';
+import { runningUnavailableReason } from './metricDetail.utils';
 import { useDefinitionTable } from './useDefinitionTable';
 import { useMetricDependents } from './useMetricDependents';
 import { usePreviewValue } from './usePreviewValue';

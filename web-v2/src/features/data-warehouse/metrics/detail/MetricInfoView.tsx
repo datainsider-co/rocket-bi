@@ -3,7 +3,8 @@ import type { Metric } from '@/core/semantic/Metric';
 import { formatDateTime } from '@/shared/listing/listing.utils';
 import type { MonthValue } from '../value/monthValue.utils';
 import { MonthValueView } from '../value/MonthValueView';
-import { directionLabel, formatLabel, sameFormulaLabel, sourceLabel } from './metricDetail.utils';
+import { sameFormulaText } from '../metrics.utils';
+import { directionLabel, formatLabel, sourceLabel } from './metricDetail.utils';
 
 const COLUMNS = { xs: 1, sm: 1, md: 2, xl: 3 };
 
@@ -15,7 +16,7 @@ interface MetricInfoViewProps {
 
 /** What the metric is worth and what is known about it, its definition aside. */
 export function MetricInfoView({ metric, value }: MetricInfoViewProps) {
-  const sameFormula = sameFormulaLabel(metric.evidence);
+  const sameFormula = sameFormulaText(metric.evidence);
   return (
     <Descriptions
       size="small"

@@ -4,7 +4,8 @@ import type { Metric } from '@/core/semantic/Metric';
 import type { MetricUsage } from '@/core/semantic/SemanticResults';
 import { dashboardPath } from '@/shared/routing/idParam';
 import { metricPath } from '../../warehouse.utils';
-import { metricTitle, usageByDashboard } from './metricDetail.utils';
+import { metricTitle } from '../metrics.utils';
+import { usageByDashboard } from './metricDetail.utils';
 
 interface DependentsViewProps {
   usages: readonly MetricUsage[];

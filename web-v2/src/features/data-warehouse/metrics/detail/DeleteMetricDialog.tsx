@@ -1,6 +1,6 @@
 import type { Metric } from '@/core/semantic/Metric';
 import { DeleteMetricDialogView } from './DeleteMetricDialogView';
-import { metricTitle } from './metricDetail.utils';
+import { metricTitle } from '../metrics.utils';
 import { useDeleteMetric } from './useDeleteMetric';
 
 interface DeleteMetricDialogProps {

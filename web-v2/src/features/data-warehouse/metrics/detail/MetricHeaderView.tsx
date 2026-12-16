@@ -5,7 +5,8 @@ import type { Metric } from '@/core/semantic/Metric';
 import { PageHeader } from '@/shared/layout/PageHeader';
 import { getWarehouseSection, METRICS_PATH, WarehouseSection } from '../../warehouse.utils';
 import type { MetricDetailActions } from './metricDetail.types';
-import { metricTitle, STATUS_TAGS } from './metricDetail.utils';
+import { metricTitle } from '../metrics.utils';
+import { STATUS_TAGS } from './metricDetail.utils';
 
 const SECTION = getWarehouseSection(WarehouseSection.Metrics);
 

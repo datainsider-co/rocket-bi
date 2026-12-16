@@ -4,7 +4,7 @@ import type { Metric } from '@/core/semantic/Metric';
 import { SemanticService } from '@/core/semantic/SemanticService';
 import { useToast } from '@/shared/toast/useToast';
 import { metricKeys } from '../metricsQueries';
-import { metricTitle } from './metricDetail.utils';
+import { metricTitle } from '../metrics.utils';
 import { useMetricDependents } from './useMetricDependents';
 
 /** Deleting a metric once its user has seen what uses it. `onDelete(true)` deletes it all the same. */
