@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { ReactFlow, ReactFlowProvider, type NodeTypes } from '@xyflow/react';
 import { TableView } from '@/core/relationship/QueryView';
+import { MIN_ZOOM } from './canvasZoom.utils';
 import { makeConnection, type RelationshipTable } from './relationship.utils';
 import { TABLE_NODE_TYPE, toBaseNodes } from './relationshipGraph.utils';
 import { createTableNodeBuilder } from './tableNodes.utils';
@@ -18,17 +19,18 @@ const tableA: RelationshipTable = {
 const aToB = makeConnection({ tableId: 'a', column: 'city' }, { tableId: 'b', column: 'id' });
 const ACTIONS = { onToggleExpand: vi.fn<(tableId: string) => void>(), onRemove: vi.fn<(tableId: string) => void>() };
 const nodeTypes: NodeTypes = { [TABLE_NODE_TYPE]: TableNodeView };
+const ZOOMED_OUT = { x: 0, y: 0, zoom: 0.3 };
 
 function setup(table: RelationshipTable) {
   const nodes = createTableNodeBuilder(ACTIONS)({
     nodes: toBaseNodes([table], {}),
     connections: { [aToB.key]: aToB },
     expanded: new Set(),
-    outline: true
+    outline: false
   });
   return render(
     <ReactFlowProvider>
-      <ReactFlow nodes={nodes} nodeTypes={nodeTypes} />
+      <ReactFlow nodes={nodes} nodeTypes={nodeTypes} minZoom={MIN_ZOOM} defaultViewport={ZOOMED_OUT} />
     </ReactFlowProvider>
   );
 }

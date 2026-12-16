@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
-import { applyNodeChanges, useStore, type Edge, type NodeChange } from '@xyflow/react';
+import { applyNodeChanges, type Edge, type NodeChange } from '@xyflow/react';
 import type { RelationshipInfo } from '@/core/relationship/RelationshipInfo';
-import { isOutlineZoom } from './canvasZoom.utils';
 import {
   isDirty,
   toEditorState,
@@ -28,6 +27,7 @@ import {
   type TableNode
 } from './relationshipGraph.utils';
 import { createTableNodeBuilder } from './tableNodes.utils';
+import { useZoomedOut } from './useZoomedOut';
 
 export interface RelationshipEditorOptions {
   /** Joins can change and be saved. Without it tables can still be moved and expanded. */
@@ -54,8 +54,7 @@ function toggled(set: ReadonlySet<string>, id: string): ReadonlySet<string> {
 /**
  * Editor state over the loaded relationships: which tables are drawn and where, which columns join, which tables are
  * expanded. Loaded data seeds the state once; the container is keyed so a reload starts over. A save makes the
- * current state the one Discard goes back to (`markSaved`). Must be used inside `ReactFlowProvider`: the zoom decides
- * how the tables are drawn.
+ * current state the one Discard goes back to (`markSaved`). Must be used inside `ReactFlowProvider`.
  */
 export function useRelationshipEditor({ info, columns }: RelationshipData, { editable, allowTableEdit }: RelationshipEditorOptions) {
   const [initial, setInitial] = useState<Snapshot>(() => {
@@ -65,8 +64,7 @@ export function useRelationshipEditor({ info, columns }: RelationshipData, { edi
   const [baseNodes, setBaseNodes] = useState<TableBaseNode[]>(() => toBaseNodes(initial.tables, initial.positions));
   const [connections, setConnections] = useState<Connections>(initial.connections);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
-  // Not the zoom itself, so the nodes are built again only when it crosses `OUTLINE_ZOOM`, not on every step.
-  const outline = useStore(state => isOutlineZoom(state.transform[2]));
+  const outline = useZoomedOut();
 
   const toggleExpand = useCallback((tableId: string) => setExpanded(current => toggled(current, tableId)), []);
   const onNodesChange = useCallback(

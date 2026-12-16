@@ -26,8 +26,6 @@ export interface TableNodeData extends TableNodeBase {
   readonly columns: readonly RelationshipColumn[];
   readonly related: ReadonlySet<string>;
   readonly expanded: boolean;
-  /** Zoomed out: only the name is drawn. */
-  readonly outline: boolean;
   readonly onToggleExpand: (tableId: string) => void;
   /** Removes the table from the canvas; only the global relationships can (v1). */
   readonly onRemove: ((tableId: string) => void) | undefined;

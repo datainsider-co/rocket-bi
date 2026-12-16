@@ -75,22 +75,18 @@ describe('createTableNodeBuilder', () => {
     expect([after[0] === before[0], after[1] === before[1]]).toEqual([true, true]);
   });
 
-  it('gives every table a new node with the same size and rows when zooming out, and again when zooming back in', () => {
+  it('gives every table a new node that says the same when zooming out or back in, and only then', () => {
     const build = createTableNodeBuilder(ACTIONS);
-    const detailed = build({ ...input, outline: false });
-    const outlined = build({ ...input, outline: true });
-    const detailedAgain = build({ ...input, outline: false });
+    let before = build({ ...input, outline: false });
 
-    expect(detailed.map(n => n.data.outline)).toEqual([false, false, false]);
-    expect(outlined.map(n => n.data.outline)).toEqual([true, true, true]);
-    expect(detailedAgain.map(n => n.data.outline)).toEqual([false, false, false]);
-    // `a.id` is shown but not joined.
-    expect(outlined[0]?.handles?.map(h => h.id)).toEqual(['id', 'city']);
-    for (const [before, after] of [[detailed, outlined], [outlined, detailedAgain]] as const) {
-      after.forEach((node, index) => {
-        expect(node).not.toBe(before[index]);
-        expect({ measured: node.measured, handles: node.handles }).toEqual({ measured: before[index]?.measured, handles: before[index]?.handles });
-      });
+    for (const outline of [true, false]) {
+      const after = build({ ...input, outline });
+      expect(after).toEqual(before);
+      expect(after.map((node, index) => node === before[index])).toEqual([false, false, false]);
+
+      const again = build({ ...input, outline });
+      expect(again.map((node, index) => node === after[index])).toEqual([true, true, true]);
+      before = after;
     }
   });
 

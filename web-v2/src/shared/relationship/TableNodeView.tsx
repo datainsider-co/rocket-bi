@@ -5,6 +5,7 @@ import { ColumnTypeIcon } from '@/shared/schema/ColumnTypeIcon';
 import { NO_NAME, TABLE_DRAG_HANDLE_CLASS, type TableNode } from './relationshipGraph.utils';
 import { sameTableDrawing } from './tableNodes.utils';
 import { TableOutlineView } from './TableOutlineView';
+import { useZoomedOut } from './useZoomedOut';
 
 /**
  * A table on the relationship canvas (v1 `TableSchemaItem`): the database name, the table header that moves it,
@@ -15,8 +16,11 @@ import { TableOutlineView } from './TableOutlineView';
  * `TableOutlineView` of the same size.
  */
 function TableNodeViewImpl({ id, data, isConnectable }: NodeProps<TableNode>) {
-  const { table, columns, related, expanded, outline, onToggleExpand, onRemove } = data;
-  if (outline) return <TableOutlineView table={table} columns={columns} related={related} />;
+  const { table, columns, related, expanded, onToggleExpand, onRemove } = data;
+  // Not part of `data`, which reaches React Flow one render after the zoom does: zooming out brings many tables on
+  // screen at once, and each would be drawn in full first, then replaced by its outline.
+  const zoomedOut = useZoomedOut();
+  if (zoomedOut) return <TableOutlineView table={table} columns={columns} related={related} />;
 
   const items = [{ key: 'toggle', label: expanded ? 'Collapse' : 'Expand' }, ...(onRemove ? [{ key: 'remove', label: 'Remove', danger: true }] : [])];
 

@@ -14,14 +14,14 @@ function setup() {
 }
 
 describe('useRelationshipEditor', () => {
-  it('outlines the tables below 40% and brings them back, without counting as a change', () => {
+  it('gives React Flow new nodes when the zoom goes below 40% and back, without counting as a change', () => {
     const { result } = setup();
 
-    act(() => result.current.store.setState({ transform: [0, 0, 0.3] }));
-    expect(result.current.editor.nodes.map(node => node.data.outline)).toEqual(Array(3).fill(true));
-
-    act(() => result.current.store.setState({ transform: [0, 0, 0.4] }));
-    expect(result.current.editor.nodes.map(node => node.data.outline)).toEqual(Array(3).fill(false));
+    for (const zoom of [0.3, 0.4]) {
+      const before = result.current.editor.nodes;
+      act(() => result.current.store.setState({ transform: [0, 0, zoom] }));
+      expect(result.current.editor.nodes.map((node, index) => node === before[index])).toEqual([false, false, false]);
+    }
     expect(result.current.editor.dirty).toBe(false);
   });
 
