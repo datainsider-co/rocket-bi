@@ -5,9 +5,14 @@ export type ThemeMode = 'light' | 'dark';
 type Tokens = NonNullable<ThemeConfig['token']>;
 type Components = NonNullable<ThemeConfig['components']>;
 
-/** v1 brand: `--accent-2` and the Roboto font from `web/src/themes`. */
-const BRAND_TOKEN: Tokens = {
-  colorPrimary: '#0066ff',
+/** v1 `--accent`. A hex, as antd derives a palette from it; mirrored in `themeVars.css` and `--color-brand`. */
+const ACCENT = '#597fff';
+
+/** v1 `--accent-2`: Login and the forgot password pages. */
+const AUTH_ACCENT = '#0066ff';
+
+/** The Roboto font from `web/src/themes`. */
+const FONT_TOKEN: Tokens = {
   fontFamily: "Roboto, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif"
 };
 
@@ -42,12 +47,79 @@ const LIGHT_COMPONENTS: Components = {
   Tooltip: { colorBgSpotlight: '#fff', colorTextLightSolid: '#4f4f4f' }
 };
 
-/** The antd theme of the whole app. The dashboard page adds its own on top (`features/dashboard/theme`). */
-export function appTheme(mode: ThemeMode): ThemeConfig {
+/**
+ * v1's control looks (`themes/scss/_button.scss`, `DiDropdown.scss`, `DiTab.vue`, `DiSlider.vue`, `DiToggle.vue`).
+ * Colors that follow the dark mode or a dashboard's theme are CSS variables (`themeVars.css`, the dashboard's
+ * `dashboardTheme.css`), which resolve wherever the component renders.
+ */
+const CONTROL_TOKEN: Tokens = {
+  controlHeightLG: 40,
+  controlPaddingHorizontal: 16,
+  colorBgElevated: 'var(--menu-background-color)',
+  controlItemBgHover: 'var(--hover-color)'
+};
+
+const CONTROL_COMPONENTS: Components = {
+  Button: {
+    colorPrimaryHover: 'var(--accent-hover-color)',
+    colorPrimaryActive: 'var(--accent-active-color)',
+    defaultBg: 'transparent',
+    defaultColor: 'var(--secondary-text-color)',
+    defaultHoverBg: 'var(--hover-color)',
+    defaultHoverColor: 'var(--text-color)',
+    defaultHoverBorderColor: '#d6d6d6',
+    defaultActiveBg: 'var(--hover-color)',
+    defaultActiveColor: 'var(--text-color)',
+    defaultActiveBorderColor: '#d6d6d6',
+    textHoverBg: 'var(--hover-color)'
+  },
+  Input: { hoverBorderColor: ACCENT, activeBorderColor: ACCENT },
+  Select: { optionSelectedBg: 'var(--active-color)', optionActiveBg: 'var(--active-color)', optionPadding: '8px' },
+  Dropdown: { paddingBlock: 12 },
+  Tabs: { titleFontSize: 16, horizontalItemGutter: 32, itemHoverColor: ACCENT, itemActiveColor: ACCENT },
+  Slider: { railSize: 6, handleSize: 14, handleSizeHover: 14, handleLineWidth: 2, handleLineWidthHover: 2, railBg: '#d8d8d8', railHoverBg: '#d8d8d8' },
+  // The off track; as a page token it would also grey every placeholder and disabled text.
+  Switch: { colorTextQuaternary: '#ccc', handleSizeSM: 10, trackHeightSM: 16, trackMinWidthSM: 27 }
+};
+
+/** v1 `--primary`, behind the pages. */
+const LIGHT_PAGE: Components = {
+  Layout: { bodyBg: '#f2f2f7' }
+};
+
+/** Adds tokens to components without dropping the ones they have. */
+function mergeComponents(...parts: readonly Components[]): Components {
+  const merged: Record<string, object> = {};
+  for (const part of parts) {
+    for (const [name, tokens] of Object.entries(part)) merged[name] = { ...merged[name], ...tokens };
+  }
+  return merged;
+}
+
+/** What Login and the pages behind it share. */
+function baseTheme(mode: ThemeMode, colorPrimary: string) {
   const light = mode === 'light';
   return {
     algorithm: light ? theme.defaultAlgorithm : theme.darkAlgorithm,
-    token: { ...BRAND_TOKEN, ...SHAPE_TOKEN, ...(light ? LIGHT_TOKEN : {}) },
+    token: { colorPrimary, ...FONT_TOKEN, ...SHAPE_TOKEN, ...(light ? LIGHT_TOKEN : {}) },
     components: { ...SHAPE_COMPONENTS, ...(light ? LIGHT_COMPONENTS : {}) }
+  } satisfies ThemeConfig;
+}
+
+/**
+ * The antd theme of the whole app: v1's looks. What tokens don't reach is in `antdDefaults.css`. The dashboard page
+ * adds its theme's accent on top (`features/dashboard/theme`).
+ */
+export function appTheme(mode: ThemeMode): ThemeConfig {
+  const base = baseTheme(mode, ACCENT);
+  return {
+    ...base,
+    token: { ...base.token, ...CONTROL_TOKEN },
+    components: mergeComponents(base.components, CONTROL_COMPONENTS, mode === 'light' ? LIGHT_PAGE : {})
   };
+}
+
+/** Login and the forgot password pages: v1's brand blue and plain controls, with nothing of the app's theme. */
+export function authTheme(mode: ThemeMode): ThemeConfig {
+  return { ...baseTheme(mode, AUTH_ACCENT), inherit: false };
 }

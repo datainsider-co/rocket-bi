@@ -10,8 +10,6 @@ interface DashboardThemeProviderProps {
   children: ReactNode;
 }
 
-const NO_ARROW = { arrow: false };
-
 /**
  * antd on the dashboard page (v1 set the theme on `<body>`): the theme's accent, and every popup and dialog rendered
  * inside the page, where the theme's CSS variables are. Its own `App`, so `App.useApp()` below gives messages and
@@ -20,7 +18,7 @@ const NO_ARROW = { arrow: false };
 export function DashboardThemeProvider({ themeName = '', children }: DashboardThemeProviderProps) {
   const theme = useMemo(() => dashboardAntdTheme(themeName), [themeName]);
   return (
-    <ConfigProvider theme={theme} getPopupContainer={dashboardPopupContainer} popover={NO_ARROW}>
+    <ConfigProvider theme={theme} getPopupContainer={dashboardPopupContainer}>
       <App component={false}>{children}</App>
     </ConfigProvider>
   );

@@ -13,16 +13,16 @@ describe('dashboardAntdTheme', () => {
     const theme = dashboardAntdTheme(themeName);
     expect(theme.token?.colorPrimary).toBe(accent);
     expect(theme.components?.Input).toMatchObject({ hoverBorderColor: accent, activeBorderColor: accent });
+    expect(theme.components?.Tabs).toMatchObject({ itemHoverColor: accent, itemActiveColor: accent });
   });
 
   it('falls back to the default accent for an unknown theme', () => {
     expect(dashboardAntdTheme('').token?.colorPrimary).toBe('#597fff');
   });
 
-  it("reads the theme's hover colors from its CSS variables", () => {
-    expect(dashboardAntdTheme('light_theme1').components?.Button).toMatchObject({
-      colorPrimaryHover: 'var(--accent-hover-color)',
-      defaultHoverBg: 'var(--hover-color)'
-    });
+  it('leaves the rest to the app theme', () => {
+    const { token, components } = dashboardAntdTheme('light_theme1');
+    expect(Object.keys(token ?? {})).toEqual(['colorPrimary']);
+    expect(Object.keys(components ?? {})).toEqual(['Input', 'Tabs']);
   });
 });

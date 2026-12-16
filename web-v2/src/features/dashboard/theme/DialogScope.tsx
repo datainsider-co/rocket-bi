@@ -6,7 +6,6 @@ import './dashboardAntd.css';
 import './dialogScope.css';
 
 const THEME = dashboardAntdTheme('light_default');
-const NO_ARROW = { arrow: false };
 
 interface DialogScopeProps extends HTMLAttributes<HTMLDivElement> {
   children: ReactNode;
@@ -23,7 +22,7 @@ export function DialogScope({ children, className = '', ...attributes }: DialogS
   const getPopupContainer = useCallback(() => layer ?? document.body, [layer]);
   return (
     <div ref={setLayer} className={`dashboard-theme dashboard-page dialog-scope ${className}`} data-dashboard-theme="light-default" {...attributes}>
-      <ConfigProvider theme={THEME} getPopupContainer={getPopupContainer} popover={NO_ARROW}>
+      <ConfigProvider theme={THEME} getPopupContainer={getPopupContainer}>
         <App component={false}>{children}</App>
       </ConfigProvider>
     </div>

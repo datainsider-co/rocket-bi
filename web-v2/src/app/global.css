@@ -6,11 +6,14 @@
 @layer theme, base, antd, components, utilities;
 @import 'tailwindcss/theme.css' layer(theme);
 @import 'tailwindcss/utilities.css' layer(utilities);
+/* Before any feature's CSS, so a rule of the same weight there wins. */
+@import './theme/themeVars.css';
+@import './theme/antdDefaults.css';
 
 @theme {
   --font-sans: Roboto, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
-  /* v1 `--accent-2`, same as antd's colorPrimary. */
-  --color-brand: #0066ff;
+  /* v1 `--accent`, same as antd's colorPrimary. */
+  --color-brand: #597fff;
   --color-ink: #212b36;
   /* v1 `--header-color`. */
   --color-header: #597fff;
