@@ -26,7 +26,8 @@ export function ChartTabResult({ json, dashboard, actions }: ChartTabResultProps
           <Button size="small" danger icon={<DeleteOutlined />} aria-label="Delete chart" onClick={actions.onDelete} />
         </div>
       )}
-      <div className="min-h-0 flex-1">
+      {/* The panel is white in dark mode too, where the page's text colors are light: unset, a chart's and an error's text stay dark. */}
+      <div className="min-h-0 flex-1 [--secondary-text-color:initial] [--text-color:initial]">
         <PreviewView preview={preview} dashboardId={dashboard.id} themeColors={themeColors} />
       </div>
     </div>

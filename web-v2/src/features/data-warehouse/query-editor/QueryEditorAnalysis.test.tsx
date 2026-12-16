@@ -95,6 +95,17 @@ describe('Query Editor analyses', { timeout: 15_000 }, () => {
     expect(screen.getByRole('button', { name: 'Edit chart' })).toBeInTheDocument();
   });
 
+  it("keeps the page's text colors, light in dark mode, off a chart tab's white panel", async () => {
+    const { queries, user } = setup('/data-warehouse/query-editor?adhoc=5');
+    await screen.findByText('Phở');
+    vi.mocked(queries.query).mockRejectedValue(new Error('Unknown column qty'));
+
+    await user.click(screen.getByText('Qty by name'));
+
+    const message = await screen.findByText('Unknown column qty');
+    expect(message.closest('.\\[--text-color\\:initial\\].\\[--secondary-text-color\\:initial\\]')).toBeInTheDocument();
+  });
+
   it('saves a new query as an analysis in the folder picked, then opens it', async () => {
     const { dashboards, router, user } = setup('/data-warehouse/query-editor');
     await user.type(await screen.findByRole('textbox', { name: 'SQL query' }), 'select 1;');
