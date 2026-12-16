@@ -32,14 +32,38 @@
 
   /*
     v1 `.btn-ghost`, `.btn-icon-text`: regular weight, grey until hovered. Disabled ones keep antd's lighter grey, which
-    tells them apart. A dashboard and the chart builder keep their own.
+    tells them apart. `.dashboard-theme` is on `<body>` while a dashboard or its chart builder is open, so one test covers
+    the page, its dialogs and menus (they sit in portals outside `.dashboard-page`): they keep their own.
   */
-  :root .ant-btn-variant-text.ant-btn-color-default:where(:not(.dashboard-page *, .auth-layout *)) {
+  :root .ant-btn-variant-text.ant-btn-color-default:where(:not(.dashboard-theme *, .auth-layout *)) {
     font-weight: 400;
   }
 
-  :root .ant-btn-variant-text.ant-btn-color-default:where(:not(:disabled, :hover, .dashboard-page *, .auth-layout *)) {
+  :root .ant-btn-variant-text.ant-btn-color-default:where(:not(:disabled, :hover, .dashboard-theme *, .auth-layout *)) {
     color: var(--secondary-text-color);
+  }
+
+  /*
+    Same reason as the outlined buttons above: a text button with a label keeps a dark fill in dark mode, where it sits
+    on a white panel (Schema, Query Analysis) with its light text. Icon-only ones (row actions, the tree's header) have
+    no label to lose and stay see-through. The fill lightens on hover, as the translucent `--hover-color` would not show.
+  */
+  :root[data-theme-mode='dark'] .ant-btn-variant-text.ant-btn-color-default:where(:not(.ant-btn-icon-only, .dashboard-theme *, .auth-layout *)) {
+    background: var(--ant-color-bg-container);
+  }
+
+  :root[data-theme-mode='dark'] .ant-btn-variant-text.ant-btn-color-default:hover:where(:not(:disabled, .ant-btn-icon-only, .dashboard-theme *, .auth-layout *)) {
+    background: color-mix(in srgb, #fff 8%, var(--ant-color-bg-container));
+  }
+
+  /*
+    v1 `.btn-icon-border` (`themes/scss/_button.scss`): an icon button in a table row lights a #d6d6d6 circle. The row
+    and the text button's own hover are both #f9faff, so antd's hover shows nothing. Dark mode's hover is visible; a
+    danger button keeps antd's red.
+  */
+  :root:not([data-theme-mode='dark']) .ant-table-row .ant-btn-icon-only.ant-btn-variant-text.ant-btn-color-default:hover:where(:not(:disabled, .dashboard-theme *, .auth-layout *)) {
+    border-radius: 50%;
+    background: var(--icon-hover-color, #d6d6d6);
   }
 
   /* v1 `DiButtonGroup.vue`: the chosen tab stays white on the accent while the tabs are locked. */

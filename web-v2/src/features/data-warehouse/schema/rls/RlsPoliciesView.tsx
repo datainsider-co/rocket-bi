@@ -26,7 +26,7 @@ export function RlsPoliciesView({ policies, table, onEdit }: RlsPoliciesViewProp
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <div className="flex justify-end">
-        <Button icon={<EditOutlined />} onClick={onEdit}>
+        <Button type="text" icon={<EditOutlined />} onClick={onEdit}>
           Edit RLS
         </Button>
       </div>

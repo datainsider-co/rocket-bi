@@ -36,11 +36,11 @@ export function UsersHeader({ isRefreshing, onSearch, onRefresh, actions }: User
             onChange={event => onSearch(event.target.value)}
           />
           {actions.onLoginMethod && (
-            <Button icon={<i className="di-icon-setting" />} onClick={actions.onLoginMethod}>
+            <Button type="text" icon={<i className="di-icon-setting" />} onClick={actions.onLoginMethod}>
               <span className="hidden sm:inline">Login Method</span>
             </Button>
           )}
-          <Button aria-label="Refresh" icon={<i className="di-icon-reset" />} loading={isRefreshing} onClick={onRefresh}>
+          <Button type="text" aria-label="Refresh" icon={<i className="di-icon-reset" />} loading={isRefreshing} onClick={onRefresh}>
             <span className="hidden sm:inline">Refresh</span>
           </Button>
           {actions.onAdd && (

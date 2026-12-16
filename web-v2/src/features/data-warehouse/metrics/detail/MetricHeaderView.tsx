@@ -40,7 +40,7 @@ export function MetricHeaderView({ metric, isAdmin, actions }: MetricHeaderViewP
                   Certify
                 </Button>
               )}
-              <Button icon={<EditOutlined aria-hidden />} onClick={actions.onEdit}>
+              <Button type="text" icon={<EditOutlined aria-hidden />} onClick={actions.onEdit}>
                 Edit
               </Button>
               <Button danger icon={<DeleteOutlined aria-hidden />} onClick={actions.onDelete}>

@@ -24,7 +24,7 @@ export function EtlHistoryView({ section, state }: { section: DataCookSectionCon
               value={state.search.text}
               onChange={event => state.search.onChange(event.target.value)}
             />
-            <Button icon={<ReloadOutlined spin={state.isFetching} />} aria-label="Refresh" onClick={state.handlers.onRefresh}>
+            <Button type="text" icon={<ReloadOutlined spin={state.isFetching} />} aria-label="Refresh" onClick={state.handlers.onRefresh}>
               <span className="hidden sm:inline">Refresh</span>
             </Button>
           </>

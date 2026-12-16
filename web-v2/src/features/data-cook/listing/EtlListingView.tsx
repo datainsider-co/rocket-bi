@@ -31,7 +31,7 @@ export function EtlListingView({ section, state: { search, isFetching, table, ha
               value={search.text}
               onChange={event => search.onChange(event.target.value)}
             />
-            <Button icon={<ReloadOutlined spin={isFetching} />} aria-label="Refresh" onClick={handlers.onRefresh}>
+            <Button type="text" icon={<ReloadOutlined spin={isFetching} />} aria-label="Refresh" onClick={handlers.onRefresh}>
               <span className="hidden sm:inline">Refresh</span>
             </Button>
           </>

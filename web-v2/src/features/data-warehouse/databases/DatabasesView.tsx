@@ -33,7 +33,7 @@ export function DatabasesView({ listing, actions, onOpen }: DatabasesViewProps) 
               value={listing.searchText}
               onChange={event => listing.onSearchChange(event.target.value)}
             />
-            <Button icon={<ReloadOutlined spin={listing.isFetching && listing.status === 'ready'} />} onClick={listing.refresh}>
+            <Button type="text" icon={<ReloadOutlined spin={listing.isFetching && listing.status === 'ready'} />} onClick={listing.refresh}>
               Refresh
             </Button>
           </>

@@ -39,7 +39,7 @@ export function JobsListingView({ section, listing: { search, refresh, table, ha
             />
             {selectedCount > 0 && (
               <>
-                <Button icon={<SyncOutlined />} disabled={actions.rowActions.isBusy} onClick={actions.onForceSyncSelected}>
+                <Button type="text" icon={<SyncOutlined />} disabled={actions.rowActions.isBusy} onClick={actions.onForceSyncSelected}>
                   Force Sync ({selectedCount})
                 </Button>
                 <Button danger icon={<DeleteOutlined />} onClick={actions.onDeleteSelected}>
