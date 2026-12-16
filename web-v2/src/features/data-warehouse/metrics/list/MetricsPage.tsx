@@ -1,13 +1,9 @@
-import { PageHeader } from '@/shared/layout/PageHeader';
-import { getWarehouseSection, WarehouseSection } from '../../warehouse.utils';
-
-const SECTION = getWarehouseSection(WarehouseSection.Metrics);
+import { MetricRowValue } from './MetricRowValue';
+import { MetricsListView } from './MetricsListView';
+import { useMetricsList } from './useMetricsList';
 
 /** `/data-warehouse/metrics`: the organization's metrics. */
 export function MetricsPage() {
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <PageHeader icon={SECTION.icon} title={SECTION.title} />
-    </div>
-  );
+  const list = useMetricsList();
+  return <MetricsListView {...list} renderValue={metric => <MetricRowValue metric={metric} components={list.components} />} />;
 }
