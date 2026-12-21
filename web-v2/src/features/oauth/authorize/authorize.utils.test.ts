@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '@/shared/http/ApiError';
-import { denyRedirect, parseAuthorizeSearch, redirectHost, toConsentErrorMessage } from './authorize.utils';
+import { denyRedirect, isFramed, parseAuthorizeSearch, redirectHost, toConsentErrorMessage } from './authorize.utils';
 
 const VALID = 'response_type=code&client_id=c1&redirect_uri=http%3A%2F%2Flocalhost%3A1%2Fcb&code_challenge=abc&code_challenge_method=S256';
 
@@ -96,5 +96,17 @@ describe('redirectHost', () => {
 
   it('is the uri itself when it cannot be parsed', () => {
     expect(redirectHost('not a url')).toBe('not a url');
+  });
+});
+
+describe('isFramed', () => {
+  it('is false for a top-level window and true inside a frame', () => {
+    const self = {} as Window;
+    expect(isFramed({ self, top: self })).toBe(false);
+    expect(isFramed({ self, top: {} as Window })).toBe(true);
+  });
+
+  it('is true when the top window is unknown', () => {
+    expect(isFramed({ self: {} as Window, top: null })).toBe(true);
   });
 });

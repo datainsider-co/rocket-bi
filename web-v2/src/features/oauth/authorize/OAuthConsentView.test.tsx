@@ -30,6 +30,13 @@ describe('OAuthConsentView', () => {
     expect(screen.getByText('This app is not verified by RocketBI. Only allow it if you started this connection.')).toBeInTheDocument();
   });
 
+  it('offers no choice when the page is inside a frame', () => {
+    setup({ isFramed: true });
+
+    expect(screen.getByText(/cannot be used inside another page/)).toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
   it('calls back on Allow and Deny', async () => {
     const { onAllow, onDeny } = setup();
 

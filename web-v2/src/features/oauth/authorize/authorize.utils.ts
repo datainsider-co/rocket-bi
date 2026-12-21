@@ -49,3 +49,8 @@ export function redirectHost(redirectUri: string): string {
     return redirectUri;
   }
 }
+
+/** True when the page runs inside a frame: the consent buttons must then not be offered (clickjacking). */
+export function isFramed(win: { self: Window; top: Window | null }): boolean {
+  return win.top !== win.self;
+}

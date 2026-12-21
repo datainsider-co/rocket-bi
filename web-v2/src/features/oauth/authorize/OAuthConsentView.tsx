@@ -6,13 +6,26 @@ interface OAuthConsentViewProps {
   check: AuthorizeCheck | undefined;
   isChecking?: boolean;
   isApproving: boolean;
+  /** The page is inside a frame; then no choice is offered. */
+  isFramed?: boolean;
   /** Set when the request cannot be used; then no choice is offered. */
   errorMessage?: string | undefined;
   onAllow: () => void;
   onDeny: () => void;
 }
 
-export function OAuthConsentView({ check, isChecking = false, isApproving, errorMessage, onAllow, onDeny }: OAuthConsentViewProps) {
+export function OAuthConsentView({
+  check,
+  isChecking = false,
+  isApproving,
+  isFramed = false,
+  errorMessage,
+  onAllow,
+  onDeny
+}: OAuthConsentViewProps) {
+  if (isFramed) {
+    return <Alert type="error" showIcon title="For your safety this page cannot be used inside another page. Open it in its own window." />;
+  }
   if (errorMessage && !check) return <Alert type="error" showIcon title={errorMessage} />;
   if (!check || isChecking) return <Spin />;
 

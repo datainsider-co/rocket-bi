@@ -50,6 +50,14 @@ server {
         proxy_read_timeout 300s;
     }
 
+    # Consent page (web app): never inside a frame, so a page cannot trick a click on Allow.
+    # /api/oauth/* does not start with /oauth/, so it still goes to the API through /api/.
+    location /oauth/ {
+        proxy_pass http://${WEB_UPSTREAM};
+        add_header Content-Security-Policy "frame-ancestors 'none'" always;
+        add_header X-Frame-Options DENY always;
+    }
+
     # Everything else is the web app
     location / {
         proxy_pass http://${WEB_UPSTREAM};
