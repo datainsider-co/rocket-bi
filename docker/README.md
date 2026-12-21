@@ -66,8 +66,17 @@ Set the public URL, the same value everywhere, with no trailing slash:
 - `MCP_PUBLIC_URL` for `rocket-bi-mcp`: the origin of the resource (`<MCP_PUBLIC_URL>/mcp`). Also give it
   `ROCKETBI_API_URL` (the server, e.g. `http://localhost:8080`) and `ROCKETBI_WEB_URL` (the public URL).
 
+OAuth needs a `rocket-bi-server` built from the branch with this feature: the published `:latest` image has no OAuth
+endpoints yet (images are published later). `docker-compose.gateway.yml` sets `ROCKETBI_PUBLIC_URL` on
+`rocket-bi-server` (default `http://localhost:8000`). To use your own build, run it yourself with the same variable
+and point the gateway at it with `API_UPSTREAM=<host>:<port>` (a name the gateway container can resolve, for example a
+container on the same docker network).
+
+Start order: the gateway needs its API upstream to exist (nginx resolves names at startup), and compose starts
+`rocket-bi-server` with it. `mcp/` and the web-v2 dev server run on the host, so start them yourself; they can be
+started before or after the gateway.
+
 ```bash
-# server: ROCKETBI_PUBLIC_URL=http://localhost:8000 in its environment
 docker compose -f docker-compose.yml -f docker-compose.gateway.yml up -d rocket-bi-release-gateway
 (cd ../mcp && MCP_PUBLIC_URL=http://localhost:8000 ROCKETBI_API_URL=http://localhost:8080 \
   ROCKETBI_WEB_URL=http://localhost:8000 pnpm dev)

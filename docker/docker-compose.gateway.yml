@@ -1,6 +1,11 @@
 # Release gateway. Use together with docker-compose.yml:
 #   docker compose -f docker-compose.yml -f docker-compose.gateway.yml up -d rocket-bi-release-gateway
 services:
+  # OAuth endpoints need a server built from this branch; the issuer is the public URL
+  rocket-bi-server:
+    environment:
+      ROCKETBI_PUBLIC_URL: "${ROCKETBI_PUBLIC_URL:-http://localhost:8000}"
+
   rocket-bi-release-gateway:
     image: nginx:1.27-alpine
     container_name: rocket-bi-release-gateway
@@ -16,4 +21,7 @@ services:
       NGINX_ENVSUBST_FILTER: "^(WEB|API|MCP)_UPSTREAM$$"
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    # nginx resolves upstream names at startup, so the API upstream must exist first
+    depends_on:
+      - rocket-bi-server
     restart: unless-stopped
