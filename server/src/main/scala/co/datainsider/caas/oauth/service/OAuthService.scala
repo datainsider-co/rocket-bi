@@ -78,7 +78,10 @@ class OAuthServiceImpl(repo: OAuthRepository, config: OAuthConfig, now: () => Lo
         resource = config.resource,
         expiresAt = now() + config.codeTtlMs
       )
-      repo.insertCode(authCode).map(_ => code)
+      repo.insertCode(authCode).map { _ =>
+        deleteExpired()
+        code
+      }
     }
 
   override def exchangeCode(clientId: String, code: String, redirectUri: String, verifier: String): Future[TokenResponse] =
@@ -89,7 +92,7 @@ class OAuthServiceImpl(repo: OAuthRepository, config: OAuthConfig, now: () => Lo
         case Some(c)
             if c.clientId == clientId && c.redirectUri == redirectUri && now() < c.expiresAt &&
               OAuthTokens.verifyPkce(verifier, c.codeChallenge) =>
-          issue(UUID.randomUUID().toString, c.clientId, c.orgId, c.username, c.scope, c.resource)
+          issue(UUID.randomUUID().toString, c.clientId, c.orgId, c.username, c.scope, c.resource, now())
         case _ => fail("invalid_grant", "Authorization code is invalid or expired")
       }
 
@@ -99,7 +102,11 @@ class OAuthServiceImpl(repo: OAuthRepository, config: OAuthConfig, now: () => Lo
       case Some(t) if t.kind == "refresh" && t.clientId == clientId && now() < t.expiresAt =>
         // Only the caller that deletes the token wins, so a refresh token cannot be used twice.
         repo.deleteToken(hash).flatMap {
-          case true => issue(t.grantId, t.clientId, t.orgId, t.username, t.scope, t.resource)
+          case true =>
+            // The new refresh token keeps the grant's first created_at, so grantedAt survives the rotation.
+            issue(t.grantId, t.clientId, t.orgId, t.username, t.scope, t.resource, t.createdAt).flatMap { response =>
+              repo.deleteExpiredAccessTokens(t.grantId, now()).handle { case _ => 0 }.map(_ => response)
+            }
           case false => fail("invalid_grant", "Refresh token is invalid or expired")
         }
       case _ => fail("invalid_grant", "Refresh token is invalid or expired")
@@ -116,21 +123,35 @@ class OAuthServiceImpl(repo: OAuthRepository, config: OAuthConfig, now: () => Lo
         case _ => Future.value(None)
       }
 
-  override def listGrants(orgId: Long, username: String): Future[Seq[Grant]] = repo.listGrants(orgId, username)
+  override def listGrants(orgId: Long, username: String): Future[Seq[Grant]] = repo.listGrants(orgId, username, now())
 
   override def revoke(orgId: Long, username: String, clientId: String): Future[Boolean] =
     repo.deleteGrants(orgId, username, clientId).map(_ > 0)
 
-  private def issue(grantId: String, clientId: String, orgId: Long, username: String, scope: String, resource: String): Future[TokenResponse] = {
+  private def issue(
+      grantId: String,
+      clientId: String,
+      orgId: Long,
+      username: String,
+      scope: String,
+      resource: String,
+      grantCreatedAt: Long
+  ): Future[TokenResponse] = {
     val access = OAuthTokens.newToken(AccessPrefix)
     val refresh = OAuthTokens.newToken(RefreshPrefix)
     val at = now()
-    def token(raw: String, kind: String, ttl: Long) =
-      OAuthToken(OAuthTokens.sha256Hex(raw), kind, grantId, clientId, orgId, username, scope, resource, at + ttl, at)
+    def token(raw: String, kind: String, ttl: Long, createdAt: Long) =
+      OAuthToken(OAuthTokens.sha256Hex(raw), kind, grantId, clientId, orgId, username, scope, resource, at + ttl, createdAt)
     repo
-      .insertTokens(Seq(token(access, "access", config.accessTtlMs), token(refresh, "refresh", config.refreshTtlMs)))
+      .insertTokens(
+        Seq(token(access, "access", config.accessTtlMs, at), token(refresh, "refresh", config.refreshTtlMs, grantCreatedAt))
+      )
       .map(_ => TokenResponse(access, "Bearer", config.accessTtlMs / 1000, refresh, scope))
   }
+
+  /** Opportunistic cleanup of expired rows; a failure must never fail the caller, and is not logged. */
+  private def deleteExpired(): Unit =
+    Future.value(()).flatMap(_ => repo.deleteExpired(now())).handle { case _ => 0 }
 
   private def hostOf(uri: String): String = Try(new URI(uri).getHost).toOption.filter(h => h != null && h.nonEmpty).getOrElse(uri)
 

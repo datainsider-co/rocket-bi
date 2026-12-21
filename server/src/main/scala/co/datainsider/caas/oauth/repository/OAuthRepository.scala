@@ -25,14 +25,26 @@ trait OAuthRepository {
 
   def deleteToken(tokenHash: String): Future[Boolean]
 
-  /** Marks every token of the grant as used at `at`. */
+  /** Marks every token of the grant as used at `at`, unless it was marked less than [[OAuthRepository.TouchIntervalMs]] before. */
   def touchGrant(grantId: String, at: Long): Future[Unit]
 
-  /** One grant per client that still has a token of the user. */
-  def listGrants(orgId: Long, username: String): Future[Seq[Grant]]
+  /** One grant per client of the user that still has a token not expired at `now`. */
+  def listGrants(orgId: Long, username: String, now: Long): Future[Seq[Grant]]
 
   /** Deletes every token the user gave to the client; returns the number of deleted tokens. */
   def deleteGrants(orgId: Long, username: String, clientId: String): Future[Int]
+
+  /** Deletes the grant's access tokens expired at `now`; returns the number deleted. */
+  def deleteExpiredAccessTokens(grantId: String, now: Long): Future[Int]
+
+  /** Deletes every code and token expired at `now`; returns the number of deleted rows. */
+  def deleteExpired(now: Long): Future[Int]
+}
+
+object OAuthRepository {
+
+  /** Last use is recorded at most once per this interval, so a busy token does not write on every request. */
+  val TouchIntervalMs = 60000L
 }
 
 class MySqlOAuthRepository(client: JdbcClient, dbName: String = "caas") extends OAuthRepository {
@@ -136,10 +148,15 @@ class MySqlOAuthRepository(client: JdbcClient, dbName: String = "caas") extends 
 
   override def touchGrant(grantId: String, at: Long): Future[Unit] =
     Future {
-      client.executeUpdate(s"update $tblToken set last_used_at = ? where grant_id = ?", at, grantId)
+      client.executeUpdate(
+        s"update $tblToken set last_used_at = ? where grant_id = ? and (last_used_at is null or last_used_at < ?)",
+        at,
+        grantId,
+        at - OAuthRepository.TouchIntervalMs
+      )
     }
 
-  override def listGrants(orgId: Long, username: String): Future[Seq[Grant]] =
+  override def listGrants(orgId: Long, username: String, now: Long): Future[Seq[Grant]] =
     Future {
       val query =
         s"""
@@ -147,9 +164,10 @@ class MySqlOAuthRepository(client: JdbcClient, dbName: String = "caas") extends 
            |from $tblToken t join $tblClient c on c.client_id = t.client_id
            |where t.organization_id = ? and t.username = ?
            |group by t.client_id, c.client_name
+           |having max(t.expires_at) > ?
            |order by granted_at
            |""".stripMargin
-      client.executeQuery(query, orgId, username) { rs =>
+      client.executeQuery(query, orgId, username, now) { rs =>
         val grants = ArrayBuffer.empty[Grant]
         while (rs.next()) {
           val lastUsed = rs.getLong("last_used_at")
@@ -173,6 +191,17 @@ class MySqlOAuthRepository(client: JdbcClient, dbName: String = "caas") extends 
         username,
         clientId
       )
+    }
+
+  override def deleteExpiredAccessTokens(grantId: String, now: Long): Future[Int] =
+    Future {
+      client.executeUpdate(s"delete from $tblToken where grant_id = ? and kind = 'access' and expires_at <= ?", grantId, now)
+    }
+
+  override def deleteExpired(now: Long): Future[Int] =
+    Future {
+      client.executeUpdate(s"delete from $tblCode where expires_at <= ?", now) +
+        client.executeUpdate(s"delete from $tblToken where expires_at <= ?", now)
     }
 
   private def toClient(rs: ResultSet): OAuthClient =

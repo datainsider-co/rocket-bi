@@ -165,4 +165,52 @@ class OAuthServiceTest extends FunSuite with BeforeAndAfterEach {
     val grants = await(service.listGrants(orgId, user))
     assert(grants.map(g => (g.clientId, g.clientName, g.lastUsedAt)) == Seq((c.clientId, "Claude", Some(clock))))
   }
+
+  test("last use is recorded at most once a minute") {
+    val c = registered()
+    val t = tokensFor(c)
+    val first = clock + 5000L
+    clock = first
+    await(service.resolveAccessToken(t.accessToken))
+    clock = first + 59999L
+    await(service.resolveAccessToken(t.accessToken))
+    assert(await(service.listGrants(orgId, user)).map(_.lastUsedAt) == Seq(Some(first)))
+    clock = first + 60001L
+    await(service.resolveAccessToken(t.accessToken))
+    assert(await(service.listGrants(orgId, user)).map(_.lastUsedAt) == Seq(Some(clock)))
+  }
+
+  test("listGrants hides a grant whose tokens have all expired") {
+    val c = registered()
+    tokensFor(c)
+    clock += 3600001L
+    assert(await(service.listGrants(orgId, user)).map(_.clientId) == Seq(c.clientId), "the refresh token still lives")
+    clock += 2592000000L
+    assert(await(service.listGrants(orgId, user)).isEmpty)
+  }
+
+  test("refresh deletes the grant's expired access tokens and keeps grantedAt") {
+    val c = registered()
+    val grantedAt = clock
+    val t1 = tokensFor(c)
+    clock += 3600001L
+    val t2 = await(service.refresh(c.clientId, t1.refreshToken))
+    assert(await(repo.getToken(OAuthTokens.sha256Hex(t1.accessToken))).isEmpty)
+    assert(await(service.listGrants(orgId, user)).map(_.grantedAt) == Seq(grantedAt))
+    clock += 3600001L
+    await(service.refresh(c.clientId, t2.refreshToken))
+    assert(await(repo.getToken(OAuthTokens.sha256Hex(t2.accessToken))).isEmpty)
+    assert(await(service.listGrants(orgId, user)).map(_.grantedAt) == Seq(grantedAt))
+  }
+
+  test("approve deletes expired codes and tokens and ignores a cleanup failure") {
+    val c = registered()
+    val t = tokensFor(c)
+    clock += 2592000001L
+    approved(c)
+    assert(await(repo.getToken(OAuthTokens.sha256Hex(t.accessToken))).isEmpty)
+    assert(await(repo.getToken(OAuthTokens.sha256Hex(t.refreshToken))).isEmpty)
+    repo.failDeleteExpired = true
+    assert(approved(c).startsWith("rbi_code_"))
+  }
 }
