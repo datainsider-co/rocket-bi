@@ -105,6 +105,14 @@ describe('ConfirmProvider', () => {
     expect(wrap?.closest('.app-theme')).not.toBeNull();
   });
 
+  it('stays light when the app is in dark mode', () => {
+    renderConfirm()(deleteTable());
+
+    // `app-theme--light` keeps v1's light variables over the dark set of `themeVars.css`.
+    const wrap = screen.getByRole('dialog', { name: 'Delete table' }).closest('.ant-modal-wrap');
+    expect(wrap?.closest('.app-theme--light')).not.toBeNull();
+  });
+
   it('throws outside the provider', () => {
     function Lonely() {
       useConfirm();

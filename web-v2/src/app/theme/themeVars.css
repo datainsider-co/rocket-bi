@@ -24,8 +24,9 @@
 }
 
 /* The accent and `--danger` are the same in both modes. */
+/* `app-theme--light` stays light: the confirmation, as in v1. */
 :root[data-theme-mode='dark'],
-:root[data-theme-mode='dark'] .app-theme {
+:root[data-theme-mode='dark'] .app-theme:not(.app-theme--light) {
   --primary: #141414;
   --secondary: #1f1f1f;
   --text-color: rgba(255, 255, 255, 0.85);

@@ -686,7 +686,7 @@ sau đăng nhập mặc định theo v1 (accent `#597fff`, nền `#f2f2f7`, bả
 - **Chưa làm** (mục "Không làm" của spec): khớp từng pixel từng màn (ô soạn SQL, thanh tham số, dòng của cây database, lề
   trang, ô tìm kiếm đầu trang); hộp xác nhận, thông báo, dialog của My Data, Share, Data Ingestion, Settings, chart builder;
   thay loading / lỗi / rỗng bằng bản v1; sửa dark mode đã hỏng sẵn (chữ trắng trên nền trắng ở cây Schema).
-- **Dark mode**: hộp xác nhận và dialog theo dark mode của app (đọc được); "luôn sáng" của spec chỉ nói về theme dashboard.
+- **Dark mode**: dialog theo dark mode của app; hộp xác nhận luôn sáng (`app-theme--light`), như v1 và như dashboard trước đây.
 
 ## Các bước
 

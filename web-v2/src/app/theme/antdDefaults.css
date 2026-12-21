@@ -26,7 +26,7 @@
     v1's secondary buttons are see-through. In dark mode they keep antd's dark fill: many panels are still white there,
     and the buttons' light text would vanish on them. A dashboard keeps its own colors in both modes.
   */
-  :root[data-theme-mode='dark'] .ant-btn-color-default:is(.ant-btn-variant-outlined, .ant-btn-variant-dashed):where(:not(:disabled, .dashboard-theme *, .auth-layout *)) {
+  :root[data-theme-mode='dark'] .ant-btn-color-default:is(.ant-btn-variant-outlined, .ant-btn-variant-dashed):where(:not(:disabled, .dashboard-theme *, .auth-layout *, .app-theme--light *)) {
     background: var(--ant-color-bg-container);
   }
 
@@ -48,11 +48,11 @@
     on a white panel (Schema, Query Analysis) with its light text. Icon-only ones (row actions, the tree's header) have
     no label to lose and stay see-through. The fill lightens on hover, as the translucent `--hover-color` would not show.
   */
-  :root[data-theme-mode='dark'] .ant-btn-variant-text.ant-btn-color-default:where(:not(.ant-btn-icon-only, .dashboard-theme *, .auth-layout *)) {
+  :root[data-theme-mode='dark'] .ant-btn-variant-text.ant-btn-color-default:where(:not(.ant-btn-icon-only, .dashboard-theme *, .auth-layout *, .app-theme--light *)) {
     background: var(--ant-color-bg-container);
   }
 
-  :root[data-theme-mode='dark'] .ant-btn-variant-text.ant-btn-color-default:hover:where(:not(:disabled, .ant-btn-icon-only, .dashboard-theme *, .auth-layout *)) {
+  :root[data-theme-mode='dark'] .ant-btn-variant-text.ant-btn-color-default:hover:where(:not(:disabled, .ant-btn-icon-only, .dashboard-theme *, .auth-layout *, .app-theme--light *)) {
     background: color-mix(in srgb, #fff 8%, var(--ant-color-bg-container));
   }
 
