@@ -12,7 +12,7 @@ const isObject = (v: unknown): v is JsonObject => typeof v === 'object' && v !==
 const array = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 /**
- * Turns the responses of tables, series (line, column, ...), and numbers into rows; other chart responses become an
+ * Turns the responses of tables, series (line, column, ...), points (pie, ...) and numbers into rows; other chart responses become an
  * error the caller reports for that widget.
  */
 export function toChartRows(response: JsonObject): ChartRows {
@@ -26,6 +26,8 @@ export function toChartRows(response: JsonObject): ChartRows {
     }
     case 'series_one_response':
       return fromSeries(response);
+    case 'series_two_response':
+      return fromPoints(response);
     default:
       throw new Error(`this chart type (${String(response['class_name'])}) cannot be read as rows yet`);
   }
@@ -62,4 +64,16 @@ function fromSeries(response: JsonObject): ChartRows {
   }
   const rows = xAxis.map((x, i) => [x, ...data.map(d => d[i] ?? null)]);
   return { headers: ['x', ...names], rows, total: rows.length };
+}
+
+/** Series of [x, y] points (pie, donut, ...): one row per point; a series column when there are several series. */
+function fromPoints(response: JsonObject): ChartRows {
+  const series = array(response['series']).filter(isObject);
+  const points = (s: JsonObject) => array(s['data']).map(array);
+  if (series.length === 1 && series[0]) {
+    const rows = points(series[0]).map(p => [p[0] ?? null, p[1] ?? null]);
+    return { headers: ['x', String(series[0]['name'] ?? 'value')], rows, total: rows.length };
+  }
+  const rows = series.flatMap(s => points(s).map(p => [String(s['name'] ?? ''), p[0] ?? null, p[1] ?? null]));
+  return { headers: ['series', 'x', 'y'], rows, total: rows.length };
 }

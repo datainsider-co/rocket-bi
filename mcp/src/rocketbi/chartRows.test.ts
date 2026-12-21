@@ -22,6 +22,18 @@ describe('toChartRows', () => {
     expect(rows).toEqual({ headers: ['orders'], rows: [[42]], total: 1 });
   });
 
+  it('turns the points of one series into rows, and of several series into rows with the series', () => {
+    expect(toChartRows({ class_name: 'series_two_response', series: [{ name: 'units', data: [['Online', 5], ['Offline', 7]] }] })).toEqual({
+      headers: ['x', 'units'],
+      rows: [['Online', 5], ['Offline', 7]],
+      total: 2
+    });
+    expect(toChartRows({ class_name: 'series_two_response', series: [{ name: 'a', data: [['x', 1]] }, { name: 'b', data: [['y', 2]] }] }).rows).toEqual([
+      ['a', 'x', 1],
+      ['b', 'y', 2]
+    ]);
+  });
+
   it('refuses responses it cannot read', () => {
     expect(() => toChartRows({ class_name: 'tree_map_response' })).toThrow(/tree_map_response/);
   });
