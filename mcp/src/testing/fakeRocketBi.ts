@@ -47,7 +47,7 @@ export const revenue: CatalogMetric = {
   description: 'Tổng tiền các đơn đã thanh toán',
   synonyms: ['revenue', 'GMV'],
   format: 'currency',
-  direction: 'up',
+  direction: 'up_is_good',
   targets: [{ grain: 'month', value: 1000000, valid_from: '2026-01-01', valid_to: null }],
   tables: [
     {
@@ -69,7 +69,7 @@ export const visits: CatalogMetric = {
   description: '',
   synonyms: [],
   format: null,
-  direction: 'up',
+  direction: 'up_is_good',
   targets: [],
   tables: [{ db_name: 'web', tbl_name: 'visits', columns: [{ name: 'visited_at', type: 'Date', description: '', synonyms: [] }] }]
 };

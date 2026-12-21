@@ -62,7 +62,7 @@ describe('show_dashboard', () => {
     const [table, number] = s.widgets;
     expect(table?.chart_type).toBe('flatten_table');
     expect(table?.metrics).toEqual([
-      { name: 'doanh_thu', display_name: 'Doanh thu', direction: 'up', targets: catalog[0]?.targets },
+      { name: 'doanh_thu', display_name: 'Doanh thu', direction: 'up_is_good', targets: catalog[0]?.targets },
       { name: 'old_metric', display_name: null, direction: null, targets: [] }
     ]);
     expect(table?.headers).toEqual(['region', 'doanh_thu']);
@@ -86,6 +86,6 @@ describe('show_dashboard', () => {
     const result = await showDashboard(fake(), 'http://web', { dashboard_id: 5 });
     const text = (result.content[0] as { text: string }).text;
     expect(text).toContain('not applied');
-    expect(text).toContain('metric doanh_thu: direction up; targets: 1000000 per month from 2026-01-01');
+    expect(text).toContain('metric doanh_thu: direction up_is_good; targets: 1000000 per month from 2026-01-01');
   });
 });
