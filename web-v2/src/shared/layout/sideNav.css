@@ -1,5 +1,6 @@
 /*
-  The side menu's looks (v1 `LayoutSidebar`, `LayoutSidebarItem`, `SideNavButton`): measures and colors from the variables
+  The side menu's looks (v1 `NavigationPanel.vue`, with the `.btn-shadow` of `themes/scss/_button.scss` for the button, and
+  `DiShadowButton.vue`): measures and colors from the variables
   of `app/theme/themeVars.css`, so dark mode follows. In the `components` layer with the app's antd CSS: the button rules
   here repeat `:root` three times to weigh more than `antdDefaults.css`'s (its see-through default button, its dark fill),
   which they must win by weight and not by file order.
@@ -9,7 +10,7 @@
     background: transparent;
   }
 
-  /* 210px of menu; the Sider's other 16px keep it off the page. */
+  /* 210px of menu (`.navigation-panel`); the Sider's other 16px are its `margin-right`. */
   .side-nav__body {
     padding-right: 16px;
   }
@@ -20,14 +21,17 @@
     list-style: none;
   }
 
+  .side-nav__list > li + li {
+    margin-top: 8px;
+  }
+
   .side-nav__item {
     display: flex;
     align-items: center;
     gap: 8px;
     box-sizing: border-box;
     height: 33px;
-    margin: 8px 16px;
-    padding: 0 8px;
+    padding: 8px 16px;
     border-radius: 8px;
     color: var(--secondary-text-color);
     font-size: 14px;
@@ -77,12 +81,13 @@
     color: var(--secondary-text-color);
     font-size: 14px;
     font-weight: 500;
+    letter-spacing: 0.6px;
   }
 
   :root:root:root .side-nav-button.ant-btn:not(:disabled):hover {
     border-color: #d6d6d6;
     background: var(--hover-color);
-    color: var(--secondary-text-color);
+    color: var(--text-color);
   }
 
   :root:root:root .side-nav-button.ant-btn > .ant-btn-icon {
