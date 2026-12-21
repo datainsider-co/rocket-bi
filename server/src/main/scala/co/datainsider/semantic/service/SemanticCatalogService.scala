@@ -23,7 +23,10 @@ case class CatalogColumn(
 
 case class CatalogTable(dbName: String, tblName: String, columns: Seq[CatalogColumn])
 
-/** @param tables tables whose columns can be used as dimensions of the metric (its base table included) */
+/**
+  * @param targets every target of the metric, whatever its grain and validity; clients pick the one that applies
+  * @param tables  tables whose columns can be used as dimensions of the metric (its base table included)
+  */
 case class CatalogMetric(
     id: Long,
     name: String,
@@ -32,7 +35,8 @@ case class CatalogMetric(
     synonyms: Seq[String],
     format: Option[String],
     direction: String,
-    tables: Seq[CatalogTable]
+    targets: Seq[MetricTarget] = Seq.empty,
+    tables: Seq[CatalogTable] = Seq.empty
 )
 
 trait SemanticCatalogService {
@@ -68,6 +72,7 @@ class SemanticCatalogServiceImpl(
             synonyms = metric.synonyms,
             format = metric.format,
             direction = metric.direction,
+            targets = metric.targets,
             tables = tables.toSeq.sorted.map { case table @ (db, tbl) =>
               CatalogTable(db, tbl, tableColumns.getOrElse(table, Seq.empty))
             }
