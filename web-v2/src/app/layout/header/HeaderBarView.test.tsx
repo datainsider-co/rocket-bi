@@ -61,4 +61,14 @@ describe('HeaderBarView', () => {
     await userEvent.click(await screen.findByText('Sign Out'));
     expect(account.onLogout).toHaveBeenCalledOnce();
   });
+
+  it('links Connected apps from Settings, after Organization Settings', async () => {
+    renderHeader();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
+
+    const links = await screen.findAllByRole('link', { name: /Organization Settings|Connected apps/ });
+    expect(links.map(link => link.textContent)).toEqual(['Organization Settings', 'Connected apps']);
+    expect(links[1]).toHaveAttribute('href', '/settings/connected-apps');
+  });
 });

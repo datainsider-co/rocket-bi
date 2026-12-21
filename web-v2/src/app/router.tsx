@@ -6,7 +6,7 @@ import { featureFlags } from '@/app/featureFlags';
 import { RouteErrorPage } from '@/app/error/RouteErrorPage';
 import { AppLayout, type AppRouteHandle } from '@/app/layout/AppLayout';
 import { PageLoading } from '@/app/layout/PageLoading';
-import { ORGANIZATION_SETTINGS_PATH } from '@/app/layout/header/header.utils';
+import { CONNECTED_APPS_PATH, ORGANIZATION_SETTINGS_PATH } from '@/app/layout/header/header.utils';
 import { redirectIfLoggedIn, requireSession } from '@/app/routeGuards';
 import { AuthLayout } from '@/features/auth/AuthLayout';
 import { DataCookSection, getDataCookSection } from '@/features/data-cook/dataCook.utils';
@@ -201,6 +201,10 @@ export const appRoutes: RouteObject[] = [
               ...warehouseRoutes,
               ...ingestionRoutes,
               organizationRoute,
+              {
+                path: CONNECTED_APPS_PATH,
+                ...lazyPage(() => import('@/features/oauth/connected-apps/ConnectedAppsPage'), m => m.ConnectedAppsPage)
+              },
               { path: '*', element: <NotFoundPage /> }
             ]
           }

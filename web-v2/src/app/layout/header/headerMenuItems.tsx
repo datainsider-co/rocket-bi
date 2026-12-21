@@ -1,7 +1,7 @@
 import { Avatar, Switch } from 'antd';
 import type { MenuProps } from 'antd';
 import { Link } from 'react-router';
-import { ORGANIZATION_SETTINGS_PATH, USER_PROFILE_PATH, avatarInitial } from './header.utils';
+import { CONNECTED_APPS_PATH, ORGANIZATION_SETTINGS_PATH, USER_PROFILE_PATH, avatarInitial } from './header.utils';
 import type { HeaderLink } from './header.utils';
 import type { HeaderAccount, HeaderTheme } from './header.types';
 
@@ -31,6 +31,7 @@ export function settingsMenuItems(account: HeaderAccount, theme: HeaderTheme): M
       )
     },
     { key: 'organization', label: <Link to={ORGANIZATION_SETTINGS_PATH}>Organization Settings</Link> },
+    { key: 'connected-apps', label: <Link to={CONNECTED_APPS_PATH}>Connected apps</Link> },
     {
       key: DARK_MODE_KEY,
       label: (
