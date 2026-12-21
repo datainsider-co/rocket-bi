@@ -136,6 +136,47 @@ CREATE TABLE IF NOT EXISTS `caas`.`api_key`
     PRIMARY KEY (`api_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS `caas`.`oauth_client`
+(
+    `client_id` varchar(64) NOT NULL,
+    `client_name` varchar(255) NOT NULL,
+    `redirect_uris` text NOT NULL,
+    `created_at` bigint(20) NOT NULL,
+    PRIMARY KEY (`client_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `caas`.`oauth_code`
+(
+    `code_hash` char(64) NOT NULL,
+    `client_id` varchar(64) NOT NULL,
+    `organization_id` bigint(20) NOT NULL,
+    `username` varchar(255) NOT NULL,
+    `redirect_uri` text NOT NULL,
+    `code_challenge` varchar(128) NOT NULL,
+    `scope` varchar(255) NOT NULL,
+    `resource` varchar(512) NOT NULL,
+    `expires_at` bigint(20) NOT NULL,
+    PRIMARY KEY (`code_hash`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `caas`.`oauth_token`
+(
+    `token_hash` char(64) NOT NULL,
+    `kind` varchar(16) NOT NULL,
+    `grant_id` varchar(64) NOT NULL,
+    `client_id` varchar(64) NOT NULL,
+    `organization_id` bigint(20) NOT NULL,
+    `username` varchar(255) NOT NULL,
+    `scope` varchar(255) NOT NULL,
+    `resource` varchar(512) NOT NULL,
+    `expires_at` bigint(20) NOT NULL,
+    `created_at` bigint(20) NOT NULL,
+    `last_used_at` bigint(20) NULL,
+    PRIMARY KEY (`token_hash`),
+    KEY `idx_oauth_token_user_client` (`organization_id`, `username`, `client_id`),
+    KEY `idx_oauth_token_grant` (`grant_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 --- SETUP DEFAULT ORGANIZATION ---;
 
 --- create root user of single tenant organization;
