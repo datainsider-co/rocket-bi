@@ -590,21 +590,21 @@ it.each([['success', 'Success'], ['error', 'Error'], ['info', 'Info']] as const)
 | `editor/targets/PersistModalView.tsx` | Save to Data Warehouse / theo `okText` | 480 | mặc định |
 | `listing/ForceRunModal.tsx` | Force Run / Force Run | 420 | `saving={isSubmitting} cancelWhileSaving` |
 
-- [ ] **Step 1: Viết test** trong hai file test ở trên: mở Join, Manage Fields, SQL Query và Save ETL, bấm ra ngoài
+- [x] **Step 1: Viết test** trong hai file test ở trên: mở Join, Manage Fields, SQL Query và Save ETL, bấm ra ngoài
   (`.ant-modal-wrap`), dialog vẫn còn và giá trị đã gõ vẫn còn; riêng SQL Query thêm Esc. Các test này phải PASS ngay trên
   code cũ: chúng giữ hành vi hiện tại.
 
-- [ ] **Step 2:** `pnpm vitest run src/features/data-cook`. Expected: PASS.
+- [x] **Step 2:** `pnpm vitest run src/features/data-cook`. Expected: PASS.
 
-- [ ] **Step 3:** Đổi tám dialog. Nội dung đặt trong một `header-dialog__panel`; dialog con (`FieldNameModal`,
+- [x] **Step 3:** Đổi tám dialog. Nội dung đặt trong một `header-dialog__panel`; dialog con (`FieldNameModal`,
   `ExpressionFieldModal`, `WarehouseTablePicker`) nằm ngoài khối này. `SaveEtlModalView` đặt
   `max-h-[calc(100vh-200px)] overflow-x-hidden overflow-y-auto` lên khối trắng thay cho `styles.body`. Focus dùng `onOpened`.
 
-- [ ] **Step 4:** Chạy lại Step 2. Expected: PASS.
+- [x] **Step 4:** Chạy lại Step 2. Expected: PASS.
 
 - [ ] **Step 5:** Xem trên app cả tám dialog ở 1440px, Save ETL ở cửa sổ cao 600px (cuộn được, nút vẫn thấy), và dark mode.
 
-- [ ] **Step 6:** Commit: "Put the Data Cook dialogs in v1's header frame".
+- [x] **Step 6:** Commit: "Put the Data Cook dialogs in v1's header frame".
 
 ---
 

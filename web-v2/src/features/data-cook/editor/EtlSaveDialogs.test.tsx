@@ -7,7 +7,7 @@ import { EtlService } from '@/core/data-cook/EtlService';
 import { clearSession, saveSession } from '@/core/session/session';
 import { ApiError } from '@/shared/http/ApiError';
 import { fakeAuthenticationService, renderAppAt } from '@/features/auth/testing';
-import { fakeEtlService, findDialog, saveThroughDialog } from '../testing';
+import { clickOutside, fakeEtlService, findDialog, saveThroughDialog } from '../testing';
 import { treeOperators } from './preview/etlPreview.utils';
 
 /** ETL 2: `sales_1_1` saved to `dc0_v1_out.regioncount2` (Append), incremental on `sales_1` (DC0). */
@@ -95,6 +95,20 @@ describe('Save To Data Warehouse and Save', { timeout: 20_000 }, () => {
     expect(Object.keys(savedEtl(service).incrementalConfigs)).toEqual(['sales', 'sales_1']);
     expect(await screen.findByText('ETL saved')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText('Incremental Setting')).not.toBeInTheDocument());
+  });
+
+  it('keeps the name typed in Save ETL on a click outside', async () => {
+    const { user } = setup();
+    await screen.findByLabelText('Actions of sales_1_2');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    const dialog = await findDialog('Save ETL');
+    await user.clear(within(dialog).getByPlaceholderText('ETL name'));
+    await user.type(within(dialog).getByPlaceholderText('ETL name'), 'Sales ETL');
+
+    await clickOutside(dialog, user);
+
+    expect(await findDialog('Save ETL')).toBe(dialog);
+    expect(within(dialog).getByPlaceholderText('ETL name')).toHaveValue('Sales ETL');
   });
 
   it("keeps the Save dialog open with the server's message when saving fails", async () => {

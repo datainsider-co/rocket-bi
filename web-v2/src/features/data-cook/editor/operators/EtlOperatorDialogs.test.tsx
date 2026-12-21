@@ -13,7 +13,7 @@ import { fakeQueryService } from '@/features/dashboard/testing';
 import { clearSession, saveSession } from '@/core/session/session';
 import type { CodeEditorProps } from '@/shared/code-editor/CodeEditor';
 import { fakeAuthenticationService, renderAppAt } from '@/features/auth/testing';
-import { fakeEtlPreviewService, fakeEtlService, findDialog, saveThroughDialog } from '../../testing';
+import { clickOutside, fakeEtlPreviewService, fakeEtlService, findDialog, saveThroughDialog } from '../../testing';
 import { treeOperators } from '../preview/etlPreview.utils';
 
 vi.mock('@/shared/code-editor/LazyCodeEditor', () => ({
@@ -250,6 +250,48 @@ describe('operator dialogs', { timeout: 20_000 }, () => {
     expect(readRenderOptions(savedEtl(service).extraData, 'sales_1_3')).toMatchObject({ current_chart_type: chartType });
   });
 
+  it('keeps the SQL Query typed on a click outside and on Esc', async () => {
+    const { user: events } = setup();
+    await previewed();
+    await pickMenu('Actions of sales_1_2', 'SQL Query', events);
+    const dialog = await findDialog('SQL Query');
+    await events.clear(within(dialog).getByLabelText('SQL query'));
+    await events.type(within(dialog).getByLabelText('SQL query'), 'select region from sales_1_2');
+
+    await clickOutside(dialog, events);
+    await events.keyboard('{Escape}');
+
+    expect(await findDialog('SQL Query')).toBe(dialog);
+    expect(within(dialog).getByLabelText('SQL query')).toHaveValue('select region from sales_1_2');
+  });
+
+  it('keeps the table picked in Join on a click outside', async () => {
+    const { user: events } = setup();
+    await previewed();
+    await pickMenu('Actions of sales_1_2', 'Join Table', events);
+    const dialog = await findDialog('Join Table');
+    await events.click(within(dialog).getByRole('combobox', { name: 'Table to join' }));
+    await events.click(await findOption('di6_probe_newdb.sales_copy'));
+
+    await clickOutside(dialog, events);
+
+    expect(await findDialog('Join Table')).toBe(dialog);
+    expect(dialog).toHaveTextContent('di6_probe_newdb.sales_copy');
+  });
+
+  it('keeps the search of Manage Fields on a click outside', async () => {
+    const { user: events } = setup();
+    await previewed();
+    await pickMenu('Actions of sales_1_1', 'Manage Fields', events);
+    const dialog = await findDialog('Manage Fields');
+    await events.type(within(dialog).getByPlaceholderText('Search fields...'), 'reg');
+
+    await clickOutside(dialog, events);
+
+    expect(await findDialog('Manage Fields')).toBe(dialog);
+    expect(within(dialog).getByPlaceholderText('Search fields...')).toHaveValue('reg');
+  });
+
   it('says an operator cannot be added after a table whose preview failed', async () => {
     const failing = vi.fn<EtlPreviewService['preview']>(async () => ({ status: 'Error', tables: [], errors: [{ tblName: 'sales_1', message: 'x' }] }));
     const { user: events } = setup({ preview: failing });
@@ -258,6 +300,6 @@ describe('operator dialogs', { timeout: 20_000 }, () => {
     await pickMenu('Actions of sales_1_2', 'Manage Fields', events);
 
     expect(await screen.findByText('Preview table sales_1_2 has error')).toBeInTheDocument();
-    expect(screen.queryByText('Manage Fields', { selector: '.ant-modal-title' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Manage Fields', { selector: '.ant-modal-title, .header-dialog__title' })).not.toBeInTheDocument();
   });
 });

@@ -55,10 +55,18 @@ export function fakeEtlPreviewService(overrides: Partial<EtlPreviewService> = {}
  */
 export async function findDialog(title: string): Promise<HTMLElement> {
   return waitFor(() => {
-    const dialog = screen.getAllByRole('dialog').find(item => item.querySelector('.ant-modal-title')?.textContent === title);
+    // A `HeaderDialog`'s title shares the modal's title with its buttons.
+    const dialog = screen.getAllByRole('dialog').find(item => (item.querySelector('.header-dialog__title') ?? item.querySelector('.ant-modal-title'))?.textContent === title);
     if (!dialog) throw new Error(`No dialog ${title}`);
     return dialog;
   });
+}
+
+/** Test-only: a click on the backdrop around `dialog`. */
+export async function clickOutside(dialog: HTMLElement, user: UserEvent): Promise<void> {
+  const wrap = dialog.closest<HTMLElement>('.ant-modal-wrap');
+  if (!wrap) throw new Error('The dialog has no backdrop');
+  await user.click(wrap);
 }
 
 /** Test-only: Save on the editor's control bar, then Save in the Save ETL dialog as it opens. */

@@ -1,8 +1,9 @@
 import { useMemo, useRef, useState } from 'react';
-import { Form, Input, Modal, type InputRef } from 'antd';
+import { Form, Input, type InputRef } from 'antd';
 import type { TableSchema } from '@/core/schema/SchemaService';
 import { formulaLanguage } from '@/features/chart-builder/field-actions/completions.utils';
 import { LazyCodeEditor } from '@/shared/code-editor/LazyCodeEditor';
+import { HeaderDialog } from '@/shared/dialogs/HeaderDialog';
 import { checkExpression } from '../manageFields.utils';
 import { useSqlFunctions } from '../useSqlFunctions';
 
@@ -32,23 +33,35 @@ export function ExpressionFieldModal({ okText, table, initial, otherNames, onSub
   };
 
   return (
-    <Modal open centered title={okText === 'Add' ? 'Add Field' : 'Edit Field'} okText={okText} width={640} onOk={submit} onCancel={onCancel} mask={{ closable: false }} keyboard={false} destroyOnHidden afterOpenChange={visible => visible && input.current?.focus()}>
-      <Form layout="vertical" component={false}>
-        <Form.Item label="Field name" validateStatus={errors.name ? 'error' : undefined} help={errors.name}>
-          <Input ref={input} value={displayName} placeholder="Field name" onChange={event => setDisplayName(event.target.value)} />
-        </Form.Item>
-        <Form.Item label="Field expression" validateStatus={errors.formula ? 'error' : undefined} help={errors.formula}>
-          <LazyCodeEditor
-            value={formula}
-            onChange={setFormula}
-            languageId="etl-expression"
-            language={language}
-            placeholder="[Units Sold] * 2"
-            ariaLabel="Field expression"
-            height={200}
-          />
-        </Form.Item>
-      </Form>
-    </Modal>
+    <HeaderDialog
+      title={okText === 'Add' ? 'Add Field' : 'Edit Field'}
+      actionName={okText}
+      width={640}
+      grey
+      maskClosable={false}
+      keyboard={false}
+      onOpened={() => input.current?.focus()}
+      onSubmit={submit}
+      onCancel={onCancel}
+    >
+      <div className="header-dialog__panel">
+        <Form layout="vertical" component={false}>
+          <Form.Item label="Field name" validateStatus={errors.name ? 'error' : undefined} help={errors.name}>
+            <Input ref={input} value={displayName} placeholder="Field name" onChange={event => setDisplayName(event.target.value)} />
+          </Form.Item>
+          <Form.Item label="Field expression" validateStatus={errors.formula ? 'error' : undefined} help={errors.formula}>
+            <LazyCodeEditor
+              value={formula}
+              onChange={setFormula}
+              languageId="etl-expression"
+              language={language}
+              placeholder="[Units Sold] * 2"
+              ariaLabel="Field expression"
+              height={200}
+            />
+          </Form.Item>
+        </Form>
+      </div>
+    </HeaderDialog>
   );
 }
