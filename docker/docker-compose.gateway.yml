@@ -1,0 +1,19 @@
+# Release gateway. Use together with docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.gateway.yml up -d rocket-bi-release-gateway
+services:
+  rocket-bi-release-gateway:
+    image: nginx:1.27-alpine
+    container_name: rocket-bi-release-gateway
+    ports:
+      - "${GATEWAY_PORT:-8000}:80"
+    volumes:
+      - ./gateway/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+    environment:
+      # Defaults for part 2: web-v2 dev server and mcp/ run on the host
+      WEB_UPSTREAM: "${WEB_UPSTREAM:-host.docker.internal:3000}"
+      API_UPSTREAM: "${API_UPSTREAM:-rocket-bi-server:8080}"
+      MCP_UPSTREAM: "${MCP_UPSTREAM:-host.docker.internal:3100}"
+      NGINX_ENVSUBST_FILTER: "^(WEB|API|MCP)_UPSTREAM$$"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
