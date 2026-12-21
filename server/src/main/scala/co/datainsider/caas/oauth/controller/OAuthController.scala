@@ -7,7 +7,7 @@ import com.twitter.finagle.http.{Request, Response}
 import com.twitter.finatra.http.Controller
 import com.twitter.util.Future
 
-import java.net.URLEncoder
+import java.net.{URLDecoder, URLEncoder}
 import javax.inject.Inject
 
 class OAuthController @Inject() (service: OAuthService, config: OAuthConfig) extends Controller {
@@ -36,13 +36,17 @@ class OAuthController @Inject() (service: OAuthService, config: OAuthConfig) ext
 
   post("/oauth/token") { request: Request =>
     rfcErrors(true) {
+      // Secrets belong in the POST body (RFC 6749 §3.2); a query string would reach the access log.
+      val form: Map[String, String] = formBody(request)
       def param(name: String): Future[String] =
-        request.params.get(name).filter(_.nonEmpty) match {
+        form.get(name).filter(_.nonEmpty) match {
           case Some(v) => Future.value(v)
           case None    => Future.exception(OAuthError("invalid_request", s"Missing parameter: $name"))
         }
 
-      val tokens = param("grant_type").flatMap {
+      val tokens = (if (request.uri.contains("?")) {
+                      Future.exception[Unit](OAuthError("invalid_request", "Parameters must be sent in the request body, not the query string"))
+                    } else Future.Unit).flatMap(_ => param("grant_type")).flatMap {
         case "authorization_code" =>
           for {
             clientId <- param("client_id")
@@ -115,6 +119,19 @@ class OAuthController @Inject() (service: OAuthService, config: OAuthConfig) ext
         if (tokenEndpoint) r.headerMap.set("Cache-Control", "no-store")
         r
       }
+
+  /** Only an `application/x-www-form-urlencoded` body is read; query parameters are never consulted. */
+  private def formBody(request: Request): Map[String, String] =
+    if (!request.mediaType.exists(_.equalsIgnoreCase("application/x-www-form-urlencoded"))) Map.empty
+    else
+      request.contentString
+        .split("&")
+        .filter(_.nonEmpty)
+        .map { kv =>
+          val Array(k, v) = (kv.split("=", 2) :+ "").take(2)
+          URLDecoder.decode(k, "UTF-8") -> URLDecoder.decode(v, "UTF-8")
+        }
+        .toMap
 
   private def appendQuery(uri: String, params: Seq[(String, String)]): String = {
     val encoded = params.map { case (k, v) => URLEncoder.encode(k, "UTF-8") + "=" + URLEncoder.encode(v, "UTF-8") }.mkString("&")

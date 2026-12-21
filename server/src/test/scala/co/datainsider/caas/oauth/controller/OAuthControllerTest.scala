@@ -62,6 +62,11 @@ class OAuthControllerTest extends FeatureTest {
       if (withState) ""","state":"xyz"""" else ""
     }}"""
 
+  private def approveCode(clientId: String): String = {
+    val redirectTo = json(server.httpPost("/oauth/authorize/approve", authorizeBody(clientId), headers = login, andExpect = Status.Ok)).path("redirect_to").asText()
+    URLDecoder.decode(new URI(redirectTo).getRawQuery.split("&").find(_.startsWith("code=")).get.stripPrefix("code="), "UTF-8")
+  }
+
   private def tokenForm(params: Map[String, String], expect: Status): Response =
     server.httpFormPost("/oauth/token", params, andExpect = expect)
 
@@ -107,6 +112,23 @@ class OAuthControllerTest extends FeatureTest {
       Status.BadRequest
     )
     assert(json(badCode).path("error").asText() == "invalid_grant")
+  }
+
+  test("token endpoint rejects parameters in the query string") {
+    val clientId = json(register()).path("client_id").asText()
+    val code = approveCode(clientId)
+    val uri = s"/oauth/token?grant_type=authorization_code&client_id=$clientId&code=$code&redirect_uri=$redirectUri&code_verifier=$verifier"
+    val r = server.httpPost(uri, "", andExpect = Status.BadRequest)
+    assert(json(r).path("error").asText() == "invalid_request")
+    assert(!r.contentString.contains(code) && !r.contentString.contains(verifier))
+    assert(r.headerMap.get("Cache-Control").contains("no-store"))
+
+    // The same request with a form body still works, so the rejected one issued nothing and consumed nothing.
+    val form = Map("grant_type" -> "authorization_code", "client_id" -> clientId, "code" -> code, "redirect_uri" -> redirectUri, "code_verifier" -> verifier)
+    assert(json(tokenForm(form, Status.Ok)).path("access_token").asText().startsWith("rbi_at_"))
+
+    val refreshUri = "/oauth/token?grant_type=refresh_token&client_id=" + clientId + "&refresh_token=rbi_rt_x"
+    assert(json(server.httpPost(refreshUri, "", andExpect = Status.BadRequest)).path("error").asText() == "invalid_request")
   }
 
   test("authorize endpoints and grants need a session") {
@@ -156,7 +178,11 @@ class OAuthControllerTest extends FeatureTest {
     assert(refreshed.path("access_token").asText().startsWith("rbi_at_"))
 
     val grants = json(server.httpGet("/oauth/grants", headers = login, andExpect = Status.Ok))
-    assert(grants.elements().asScala.exists(_.path("client_id").asText() == clientId))
+    val grant = grants.elements().asScala.find(_.path("client_id").asText() == clientId).get
+    assert(grant.path("client_name").asText() == "Test client")
+    assert(grant.path("granted_at").asLong() > 0)
+    // The refresh above authenticated no request, so the grant has never been used; None is omitted from the JSON.
+    assert(!grant.has("last_used_at"))
 
     val revoked = json(server.httpDelete(s"/oauth/grants/$clientId", headers = login, andExpect = Status.Ok))
     assert(revoked.path("success").asBoolean())
