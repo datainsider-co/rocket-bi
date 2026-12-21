@@ -613,16 +613,16 @@ it.each([['success', 'Success'], ['error', 'Error'], ['info', 'Info']] as const)
 **Files:**
 - Modify: `web-v2/AGENTS.md` (mục Styling), `web-v2/docs/DASHBOARD_STYLE.md`, `web-v2/docs/DATA_WAREHOUSE.md`
 
-- [ ] **Step 1:** Trong `web-v2/`: `pnpm typecheck && pnpm lint && pnpm test:run && pnpm build`. Expected: đều qua.
+- [x] **Step 1:** Trong `web-v2/`: `pnpm typecheck && pnpm lint && pnpm test:run && pnpm build`. Expected: đều qua.
 
-- [ ] **Step 2:** `grep -rniE "0066ff" src`. Expected: chỉ còn `authTheme`, `AuthLayout` và test của chúng, `TextEditor.css`,
+- [x] **Step 2:** `grep -rniE "0066ff" src`. Expected: chỉ còn `authTheme`, `AuthLayout` và test của chúng, `TextEditor.css`,
   `codeEditor.utils.ts`.
 
 - [ ] **Step 3:** Chạy nhóm ảnh "không đổi": PASS. Chạy `changed` với `PHASE=after`, xem từng cặp trước / sau theo bảng "Kiểm
   tra" của spec; các màn có bản v1 thì mở thêm v1 cạnh bên. Ghi lại chỗ lệch không sửa và lý do.
 
-- [ ] **Step 4:** Tài liệu. `AGENTS.md`: màu nhấn mới, `themeVars.css` / `antdDefaults.css`, class `app-theme`, `shared/dialogs`,
+- [x] **Step 4:** Tài liệu. `AGENTS.md`: màu nhấn mới, `themeVars.css` / `antdDefaults.css`, class `app-theme`, `shared/dialogs`,
   `useConfirm`, `PageHeader`, `SideNav`. `DASHBOARD_STYLE.md`: phần nào đã thành mặc định chung và nằm ở đâu.
   `DATA_WAREHOUSE.md`: một mục ngắn về đợt này, và những thứ chưa làm (mục "Không làm" của spec).
 
-- [ ] **Step 5:** Dừng các server tự mở, xoá `$SHOTS` sau khi người dùng đã xem. Commit: "Document the app-wide v1 look".
+- [x] **Step 5:** Dừng các server tự mở, xoá `$SHOTS` sau khi người dùng đã xem. Commit: "Document the app-wide v1 look".

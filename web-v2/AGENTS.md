@@ -104,13 +104,27 @@ page's dependencies (zod, Highcharts, ...) stay out of the main bundle; anything
 - Reusable components get a `*.stories.tsx`.
 - Styling: antd components and theme tokens first, Tailwind utilities for layout, spacing and one-off sizes. Tailwind
   runs without preflight (`src/app/global.css`); antd's CSS-in-JS is put in `@layer antd` by `StyleProvider layer`,
-  ordered before `utilities`, so a Tailwind class on an antd component wins. Brand values (`colorPrimary` #0066ff,
-  Roboto) and v1's shapes are set once in `app/theme/appTheme.ts` and mirrored as `--color-brand` / `--font-sans` in
-  `global.css`. The dashboard page adds its theme's accent and renders its popups inside the page
-  (`features/dashboard/theme/DashboardThemeProvider.tsx`); CSS that restyles antd goes in `@layer components`. While
-  open, the page also puts its theme on `<body>` (`useBodyDashboardTheme`), which is how the app header takes the
+  ordered before `utilities`, so a Tailwind class on an antd component wins. Every page after login has v1's look by
+  default: accent `#597fff` (hover `#3463ff`), page `#f2f2f7`, Roboto. The tokens are in `app/theme/appTheme.ts`
+  (`appTheme(mode)`; `authTheme(mode)` keeps `#0066ff` for Login and forgot password), v1's CSS variables
+  (`--accent`, `--primary`, `--secondary`, `--text-color`, ...) in `app/theme/themeVars.css` on `:root`, with a dark
+  set, and the CSS that restyles antd (modals, popovers, menus, tables, tabs, text buttons) in
+  `app/theme/antdDefaults.css`, in `@layer components`. CSS that restyles antd always goes in `@layer components`.
+  The dashboard page adds its theme's accent and variables over these and renders its popups inside the page
+  (`features/dashboard/theme/DashboardThemeProvider.tsx`); class `app-theme` brings the app's variables back inside it.
+  While open, the page also puts its theme on `<body>` (`useBodyDashboardTheme`), which is how the app header takes the
   theme's colors (`--color-header-bar` and friends in `global.css`).
-- Loading, error and empty states: `shared/status/` (`Loading`, `ErrorState`, `EmptyData`). Toasts: `shared/toast/useToast.ts`.
+- Page frame: `shared/layout/PageHeader.tsx` (v1's 24px title over a rule, optional `to` for a back link, borderless
+  buttons) and `shared/layout/SideNav.tsx` (v1's left menu: items of `{ key, icon, label, to }`, the active one on the
+  accent; `SideNavButton` is its white "New" button).
+- Dialogs: `shared/dialogs/`. `CustomDialog` is v1's `DiCustomModal` (title, grey 42px fields, Cancel and OK sharing the
+  footer); `HeaderDialog` is v1's `EtlModal` (Cancel and the action in the header; `grey` with content in
+  `header-dialog__panel`). Both take `maskClosable`, `keyboard`, `saving` / `cancelWhileSaving` and `onOpened` (focus
+  there). Yes / no questions go through `useConfirm()` (`ConfirmContext.tsx`; one `ConfirmProvider` in
+  `AppProviders`): v1's confirmation, over every dialog (z-index 1500), never in a dashboard's theme. My Data, Share,
+  Data Ingestion, Settings and the chart builder still use antd's `modal.confirm` and `message.*`.
+- Loading, error and empty states: `shared/status/` (`Loading`, `ErrorState`, `EmptyData`). Toasts: `shared/toast/useToast.ts`
+  (`success`, `error`, `info`; v1's card at the bottom right).
 - Forms: react-hook-form with a zod schema (`zodResolver`); schemas live in the feature's `*.utils.ts` and are unit
   tested. Lay fields out with antd via `features/auth/FormField.tsx` (move it to `shared/` when a second feature
   needs it).

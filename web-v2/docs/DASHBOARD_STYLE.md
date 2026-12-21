@@ -3,6 +3,21 @@
 Plan style lại trang `/dashboard/:name` của v2 (dashboard, chart builder và các dialog mở từ trang này) cho khớp v1.
 Lập ngày 2026-11-10.
 
+## Đã thành mặc định của cả app (2026-12-21)
+
+Đợt [giao diện v1 cho cả app](../../docs/superpowers/specs/2026-12-16-v1-look-app-wide-design.md) đưa phần chung của
+trang này lên cả app. Những gì dưới đây mô tả nơi ở cũ trong `features/dashboard`; chỗ ở hiện nay:
+
+| Phần | Nay ở | Dashboard còn giữ |
+|---|---|---|
+| Accent `#597fff`, hover `#3463ff`, token antd của control | `app/theme/appTheme.ts` (`appTheme(mode)`) | `dashboardAntdTheme.ts`: accent và token theo theme của dashboard |
+| Biến CSS v1 (`--accent`, `--primary`, `--secondary`, `--text-color`, ...) | `app/theme/themeVars.css` trên `:root`, class `app-theme`, bộ dark | `dashboardTheme.css`: giá trị theo theme, ghi đè lên |
+| CSS chỉnh antd (modal, popover, menu, bảng, nhóm tab, nút chữ) | `app/theme/antdDefaults.css`, `@layer components` | `dashboardAntd.css`: phần riêng của trang dashboard |
+| `CustomDialog`, `HeaderDialog`, hộp xác nhận | `shared/dialogs/` (một `ConfirmProvider` ở `AppProviders`) | `DialogScope` vẫn bọc dialog của trang để chúng sáng với accent mặc định |
+
+Hộp xác nhận không còn render trong `DialogScope`: nó ở gốc app, `z-index` 1500, class `app-theme`, nên vẫn màu
+`#597fff` khi dashboard dùng theme khác. Dashboard truyền `okText: 'Yes'`, `cancelText: 'No'`.
+
 ## Phạm vi: chỉ theme sáng
 
 Quyết định ngày 2026-11-10: v2 chỉ hỗ trợ theme sáng (`light_*`). Theme tối (`dark_*`) nằm ngoài phạm vi của plan này:

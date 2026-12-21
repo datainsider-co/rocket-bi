@@ -668,6 +668,26 @@ Chart builder chọn metric (phần 3b) chưa làm.
 - **Chưa kiểm trên server thật**: thêm chỉ tiêu, cảnh báo mất điều kiện khi sửa filter phức tạp, đăng nhập bằng người không phải
   admin, nguồn dữ liệu khác MySQL. Ba việc đầu mới có unit test.
 
+## Giao diện v1 cho cả app (2026-12-21)
+
+Spec: [`2026-12-16-v1-look-app-wide-design.md`](../../docs/superpowers/specs/2026-12-16-v1-look-app-wide-design.md). Mọi trang
+sau đăng nhập mặc định theo v1 (accent `#597fff`, nền `#f2f2f7`, bảng, nhóm tab, đầu trang `PageHeader`, menu trái
+`SideNav`). Riêng trong menu Data Warehouse:
+
+- **Hộp xác nhận**: `useConfirm()` (`shared/dialogs`) thay mọi `modal.confirm`, kể cả `useUnsavedGuard` và Discard của
+  Relationship. Giữ chữ và nhãn nút ("Delete", "Leave" / "Stay"), nút đồng ý màu accent, không đỏ. Một câu hỏi mới thay câu
+  đang mở và coi câu cũ là từ chối. `modal.warning` (Update Table From Query) và `modal.error` của operator để nguyên.
+- **Thông báo**: `useToast()` (`success`, `error`, `info`) thay `message.success / error / info`. Export giữ
+  `message.loading`.
+- **Dialog**: sáu dialog nhỏ (Create Database, Create Table, Create Table From Query, Config Parameter, Save Analysis,
+  Rename ETL) dùng `CustomDialog`; tám dialog của Data Cook (Join, Manage Fields, Add / Edit Field, Edit Field, SQL Query,
+  Save ETL, Save to Data Warehouse, Force Run) dùng `HeaderDialog` nền xám. Giữ chiều rộng, ô được focus và cách đóng; test
+  bấm ra ngoài / Esc giữ dữ liệu ở Join, Manage Fields, SQL Query, Save ETL.
+- **Chưa làm** (mục "Không làm" của spec): khớp từng pixel từng màn (ô soạn SQL, thanh tham số, dòng của cây database, lề
+  trang, ô tìm kiếm đầu trang); hộp xác nhận, thông báo, dialog của My Data, Share, Data Ingestion, Settings, chart builder;
+  thay loading / lỗi / rỗng bằng bản v1; sửa dark mode đã hỏng sẵn (chữ trắng trên nền trắng ở cây Schema).
+- **Dark mode**: hộp xác nhận và dialog theo dark mode của app (đọc được); "luôn sáng" của spec chỉ nói về theme dashboard.
+
 ## Các bước
 
 | Bước | Phạm vi | Trạng thái |
