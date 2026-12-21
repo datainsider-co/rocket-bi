@@ -1,6 +1,6 @@
 /** Calls the RocketBI API as the user who owns the token. */
 
-export const SESSION_INVALID = 'RocketBI session expired or invalid, sign in again';
+export const SESSION_INVALID = 'RocketBI authorization expired or revoked, reconnect RocketBI in your AI client';
 
 export class RocketBiError extends Error {
   readonly status: number;
@@ -19,7 +19,7 @@ export interface RocketBi {
 }
 
 /**
- * Sends the token as the `Authorization` header, the way RocketBI reads a session id today. Bodies are sent and
+ * Sends the OAuth access token as `Authorization: Bearer <token>`. Bodies are sent and
  * returned as the server writes them (snake_case); no key is converted.
  */
 export class RocketBiClient implements RocketBi {
@@ -42,7 +42,7 @@ export class RocketBiClient implements RocketBi {
   }
 
   private async send<T>(method: string, path: string, body?: unknown): Promise<T> {
-    const headers: Record<string, string> = { Authorization: this.token, Accept: 'application/json' };
+    const headers: Record<string, string> = { Authorization: `Bearer ${this.token}`, Accept: 'application/json' };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     const response = await this.fetchFn(`${this.baseUrl}${path}`, {
       method,

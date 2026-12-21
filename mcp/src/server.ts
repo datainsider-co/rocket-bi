@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
+import { protectedResourceMetadata, unauthorizedHeader, type AuthConfig } from './auth.ts';
 import { RocketBiClient, type RocketBi } from './rocketbi/client.ts';
 import { LIST_METRICS_DESCRIPTION, listMetrics } from './tools/listMetrics.ts';
 import { QUERY_METRICS_DESCRIPTION, queryMetrics, queryShape } from './tools/queryMetrics.ts';
@@ -10,7 +11,7 @@ import { SAVE_WIDGET_DESCRIPTION, saveShape, saveWidget } from './tools/saveWidg
 import { MAX_DASHBOARDS, SEARCH_DASHBOARDS_DESCRIPTION, searchDashboards } from './tools/searchDashboards.ts';
 import { SHOW_DASHBOARD_DESCRIPTION, showDashboard } from './tools/showDashboard.ts';
 
-export interface Config {
+export interface Config extends AuthConfig {
   /** RocketBI API, e.g. http://localhost:8080 */
   apiUrl: string;
   /** RocketBI web, for links in results */
@@ -99,13 +100,16 @@ export function createHttpHandler(
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const path = (req.url ?? '/').split('?')[0];
     if (path === '/health' && req.method === 'GET') return send(res, 200, 'ok');
+    if ((path === '/.well-known/oauth-protected-resource' || path === '/.well-known/oauth-protected-resource/mcp') && req.method === 'GET') {
+      return sendJson(res, 200, protectedResourceMetadata(config));
+    }
     if (path !== '/mcp') return send(res, 404, 'not found');
     if (req.method !== 'POST') return sendRpcError(res, 405, 'Method not allowed: this server keeps no session, use POST');
 
     const token = bearerToken(req);
     if (!token) {
-      res.setHeader('WWW-Authenticate', 'Bearer realm="rocketbi"');
-      return sendRpcError(res, 401, 'Missing Authorization: Bearer <RocketBI session id>');
+      res.setHeader('WWW-Authenticate', unauthorizedHeader(config));
+      return sendRpcError(res, 401, 'Missing Authorization: Bearer <access token>, connect RocketBI in your AI client');
     }
 
     let body: unknown;
@@ -133,6 +137,10 @@ export function createHttpHandler(
 
 function send(res: ServerResponse, status: number, text: string): void {
   res.writeHead(status, { 'Content-Type': 'text/plain' }).end(text);
+}
+
+function sendJson(res: ServerResponse, status: number, body: unknown): void {
+  res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
 }
 
 function sendRpcError(res: ServerResponse, status: number, message: string): void {

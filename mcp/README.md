@@ -14,9 +14,11 @@ save RocketBI data as the signed-in user, with the same permissions they have on
 Each tool returns text (enough for clients that only read text) and the same data as `structuredContent`.
 
 The server keeps no state: every `POST /mcp` request (Streamable HTTP, no session) carries
-`Authorization: Bearer <token>`, and the token is passed to RocketBI as its `Authorization` header. For now the
-token is a **RocketBI session id**; OAuth replaces it later without changing the tools. The token is never logged nor
-returned by a tool.
+`Authorization: Bearer <access token>`, an OAuth token issued by RocketBI, and the token is passed on to RocketBI.
+Without a token the answer is 401 with `WWW-Authenticate: Bearer resource_metadata="<MCP_PUBLIC_URL>/.well-known/oauth-protected-resource"`,
+so an MCP client finds RocketBI's authorization server, signs the user in and asks for consent by itself. The metadata
+(RFC 9728) is also served on `GET /.well-known/oauth-protected-resource` and `/.well-known/oauth-protected-resource/mcp`.
+The token is never logged nor returned by a tool.
 
 ## Run
 
@@ -24,28 +26,33 @@ Needs Node 22.18 or later (it runs the TypeScript sources directly) and pnpm.
 
 ```bash
 pnpm install
-ROCKETBI_API_URL=http://localhost:8080 pnpm dev
+ROCKETBI_API_URL=http://localhost:8080 MCP_PUBLIC_URL=http://localhost:8000 pnpm dev
 ```
 
 | Variable | Default | |
 |---|---|---|
 | `ROCKETBI_API_URL` | (required) | RocketBI API, e.g. `http://localhost:8080` |
 | `ROCKETBI_WEB_URL` | `ROCKETBI_API_URL` | RocketBI web, used for the dashboard links in results |
+| `MCP_PUBLIC_URL` | (required) | Public origin of this service, e.g. `http://localhost:8000`; the resource is `<MCP_PUBLIC_URL>/mcp` |
+| `ROCKETBI_ISSUER` | `MCP_PUBLIC_URL` | Issuer of RocketBI's authorization server (`<issuer>/.well-known/oauth-authorization-server`) |
 | `MCP_PORT` | `3100` | |
 
 `GET /health` answers `ok`. `pnpm test` runs the tests, `pnpm build` type checks.
 
 ## Try it with Claude Code
 
-1. Sign in to RocketBI on the web and copy the value of the `ssid` cookie (browser dev tools → Application → Cookies).
-2. Add the server:
+1. Add the server, with no header:
 
    ```bash
-   claude mcp add --transport http rocketbi http://localhost:3100/mcp --header "Authorization: Bearer <ssid>"
+   claude mcp add --transport http rocketbi http://localhost:8000/mcp
    ```
 
+2. In Claude Code run `/mcp`, choose `rocketbi` and Authenticate. The browser opens RocketBI's sign-in and consent
+   pages; after you approve, Claude Code can use the tools as you.
 3. Ask, for example: "which metrics are there?", "revenue by region in November 2017", "save it as a column chart
    to a new dashboard named MCP test", "is dashboard <name> on track?".
+
+You can revoke the connection in RocketBI (Connected apps); the next call then asks you to reconnect.
 
 Only certified metrics are visible: an admin certifies them on the Metrics page of web-v2 (or with
 `POST /semantic/metrics/certify`).

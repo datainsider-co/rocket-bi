@@ -1,15 +1,17 @@
 import { createServer as createHttpServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createHttpHandler } from './server.ts';
+import { protectedResourceMetadata, unauthorizedHeader } from './auth.ts';
+import { createHttpHandler, type Config } from './server.ts';
 import { FakeRocketBi, catalog } from './testing/fakeRocketBi.ts';
 
+const config: Config = { apiUrl: 'http://rocket', webUrl: 'http://web', publicUrl: 'http://localhost:8000/', issuer: 'http://localhost:8000' };
 let server: Server | undefined;
 const tokens: string[] = [];
 
 async function start(): Promise<string> {
   const fake = new FakeRocketBi({ 'GET /semantic/catalog': catalog });
-  const handler = createHttpHandler({ apiUrl: 'http://rocket', webUrl: 'http://web' }, token => {
+  const handler = createHttpHandler(config, token => {
     tokens.push(token);
     return fake;
   });
@@ -27,13 +29,26 @@ const rpc = (method: string, params: unknown = {}) => JSON.stringify({ jsonrpc: 
 const headers = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' };
 
 describe('HTTP', () => {
-  it('asks for a bearer token', async () => {
+  it('answers a request without a token with 401 and the metadata location', async () => {
     const base = await start();
     const response = await fetch(`${base}/mcp`, { method: 'POST', headers, body: rpc('tools/list') });
 
     expect(response.status).toBe(401);
-    expect(response.headers.get('www-authenticate')).toMatch(/^Bearer/);
+    expect(response.headers.get('www-authenticate')).toBe(unauthorizedHeader(config));
+    expect(await response.text()).not.toMatch(/session/i);
   });
+
+  it.each(['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp'])(
+    'serves the protected resource metadata on %s',
+    async path => {
+      const base = await start();
+      const response = await fetch(`${base}${path}`);
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-type')).toMatch(/^application\/json/);
+      expect(await response.json()).toEqual(protectedResourceMetadata(config));
+    }
+  );
 
   it('lists the five tools for a request with a token', async () => {
     const base = await start();
