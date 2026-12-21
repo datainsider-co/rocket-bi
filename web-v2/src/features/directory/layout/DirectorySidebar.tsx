@@ -1,5 +1,6 @@
-import { Button, Dropdown, Layout, Menu } from 'antd';
-import { Link } from 'react-router';
+import { Dropdown } from 'antd';
+import { SideNav } from '@/shared/layout/SideNav';
+import { SideNavButton } from '@/shared/layout/SideNavButton';
 import { SECTIONS } from '../directory.utils';
 import type { DirectorySection } from '../directory.utils';
 import type { CreateKind } from './useCreateItem';
@@ -14,32 +15,28 @@ const CREATE_ITEMS = [
   { key: 'dashboard', label: 'Dashboard', icon: <i className="di-icon-dashboard" /> }
 ];
 
-/** v1 `LayoutSidebar` of the directory screen: `New` menu and the section links. Collapses below `md`. */
+const ITEMS = SECTIONS.map(section => ({
+  key: section.key,
+  icon: section.icon,
+  label: section.navLabel,
+  to: section.path
+}));
+
+/** v1 `LayoutSidebar` of the directory screen: `New` menu and the section links. */
 export function DirectorySidebar({ active, onCreate }: DirectorySidebarProps) {
   return (
-    <Layout.Sider breakpoint="md" collapsedWidth={0} width={220} theme="light" className="!bg-transparent">
-      <div className="pr-4">
+    <SideNav
+      label="Directory"
+      items={ITEMS}
+      active={active}
+      action={
         <Dropdown
           trigger={['click']}
           menu={{ items: CREATE_ITEMS, onClick: ({ key }) => onCreate(key as CreateKind) }}
         >
-          <Button type="primary" size="large" icon={<i className="di-icon-add" />} className="mb-4">
-            New
-          </Button>
+          <SideNavButton>New</SideNavButton>
         </Dropdown>
-        <nav aria-label="Directory">
-          <Menu
-            mode="inline"
-            className="!border-e-0 !bg-transparent"
-            selectedKeys={[active]}
-            items={SECTIONS.map(section => ({
-              key: section.key,
-              icon: <i className={section.icon} />,
-              label: <Link to={section.path}>{section.navLabel}</Link>
-            }))}
-          />
-        </nav>
-      </div>
-    </Layout.Sider>
+      }
+    />
   );
 }

@@ -115,11 +115,26 @@ describe('SchemaPage', () => {
 
     await user.click(within(table).getByRole('button', { name: /Action/ }));
     await user.click(await screen.findByText('Delete table'));
-    expect(await screen.findByText("Are you sure to permanently delete table 'products'?")).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    const confirm = await screen.findByRole('dialog', { name: 'Delete table' });
+    expect(confirm).toHaveTextContent("Are you sure to permanently delete table 'products'?");
+    await user.click(within(confirm).getByRole('button', { name: 'Delete' }));
 
     await waitFor(() => expect(edits.dropTable).toHaveBeenCalledWith(expect.objectContaining({ dbName: 'dw0_probe', name: 'products' })));
     await waitFor(() => expect(router.state.location.search).toBe('?database=dw0_probe'));
+  });
+
+  it('keeps the table when the delete is cancelled', async () => {
+    const { router, edits, user } = setup('/data-warehouse/schema?database=dw0_probe&table=products');
+    const table = await panel('Table products');
+    await within(table).findByText('Column (6)');
+
+    await user.click(within(table).getByRole('button', { name: /Action/ }));
+    await user.click(await screen.findByText('Delete table'));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Delete table' })).getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Delete table' })).not.toBeInTheDocument());
+    expect(edits.dropTable).not.toHaveBeenCalled();
+    expect(router.state.location.search).toBe('?database=dw0_probe&table=products');
   });
 
   it('offers Update schema by query on a view only', async () => {

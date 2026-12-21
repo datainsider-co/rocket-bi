@@ -31,13 +31,13 @@ export function MetricsHeader({ search, admin }: MetricsHeaderProps) {
             onChange={event => search.onChange(event.target.value)}
           />
           {admin && selectedCount > 0 && (
-            <Button icon={<CheckOutlined />} loading={admin.isCertifying} onClick={admin.onCertifySelected}>
+            <Button type="text" icon={<CheckOutlined />} loading={admin.isCertifying} onClick={admin.onCertifySelected}>
               Certify {selectedCount} selected
             </Button>
           )}
           {admin && (
             <>
-              <Button icon={<SyncOutlined />} loading={admin.isScanning} onClick={admin.onScan}>
+              <Button type="text" icon={<SyncOutlined />} loading={admin.isScanning} onClick={admin.onScan}>
                 Rescan
               </Button>
               <Button type="primary" icon={<PlusOutlined />} aria-label="New metric" onClick={admin.onCreate}>

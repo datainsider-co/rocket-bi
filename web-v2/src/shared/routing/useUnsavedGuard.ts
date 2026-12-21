@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { App } from 'antd';
 import { useBlocker } from 'react-router';
+import { useConfirm } from '@/shared/dialogs/ConfirmContext';
 import { leavesPage, type PageLocation } from './leavesPage';
 
 /** v1's words when leaving an edit of the Schema page (`DataSchema.ensureViewMode`). */
@@ -29,7 +29,7 @@ export function useUnsavedGuard(
   texts: LeaveTexts = SCHEMA_LEAVE,
   stays: (next: PageLocation) => boolean = NOWHERE
 ): () => void {
-  const { modal } = App.useApp();
+  const confirm = useConfirm();
   const released = useRef(false);
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) => dirty && !released.current && leavesPage(currentLocation, nextLocation) && !stays(nextLocation)
@@ -45,15 +45,15 @@ export function useUnsavedGuard(
       if (leave) blocker.proceed();
       else blocker.reset();
     };
-    modal.confirm({
+    confirm({
       title: texts.title,
-      content: texts.content,
+      message: texts.content,
       okText: 'Leave',
       cancelText: 'Stay',
       onOk: () => settle(true),
       onCancel: () => settle(false)
     });
-  }, [blocker, modal, texts]);
+  }, [blocker, confirm, texts]);
 
   useEffect(() => {
     if (!dirty) return;

@@ -1,5 +1,4 @@
 import { useCallback } from 'react';
-import { App } from 'antd';
 import type { RelationshipData } from '@/shared/relationship/relationshipData';
 import { RelationshipEditorView } from '@/shared/relationship/RelationshipEditorView';
 import { useCanvasControls } from '@/shared/relationship/useCanvasControls';
@@ -7,6 +6,7 @@ import { useFullscreen } from '@/shared/relationship/useFullscreen';
 import { useRelationshipEditActions } from '@/shared/relationship/useRelationshipEditActions';
 import { useRelationshipEditor } from '@/shared/relationship/useRelationshipEditor';
 import { useUnsavedGuard, type LeaveTexts } from '@/shared/routing/useUnsavedGuard';
+import { useToast } from '@/shared/toast/useToast';
 import { EMPTY_CANVAS_HINT } from './globalRelationship.utils';
 import { useSaveGlobalRelationship } from './useGlobalRelationship';
 import { useTableDrop } from './useTableDrop';
@@ -19,14 +19,14 @@ const LEAVE_TEXTS: LeaveTexts = { title: 'Leave without saving?', content: 'Chan
  * `ReactFlowProvider`.
  */
 export function GlobalRelationshipEditor({ data }: { data: RelationshipData }) {
-  const { message } = App.useApp();
+  const toast = useToast();
   const editor = useRelationshipEditor(data, { editable: true, allowTableEdit: true });
   const { mutate, isPending } = useSaveGlobalRelationship();
   const { markSaved } = editor;
   const onSaved = useCallback(() => {
     markSaved();
-    void message.success('Relationships saved');
-  }, [markSaved, message]);
+    toast.success('Relationships saved');
+  }, [markSaved, toast]);
   const actions = useRelationshipEditActions({ save: mutate, saving: isPending }, editor, onSaved);
   const zoom = useCanvasControls();
   const fullscreen = useFullscreen(zoom.onFitContent);

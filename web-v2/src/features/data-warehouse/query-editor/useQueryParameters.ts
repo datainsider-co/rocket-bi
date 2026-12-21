@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
-import { App } from 'antd';
 import type { QueryParameter } from '@/core/query/queryParameters';
 import { syncParameters } from '@/core/query/rawQuery';
+import { useConfirm } from '@/shared/dialogs/ConfirmContext';
 import { nextParameterName, omitValues, placeholderOf, removeParameter, renameParameter, withValues } from './parameters.utils';
 
 export interface QueryParameters {
@@ -37,7 +37,7 @@ interface ParameterDeps {
  * its definition (text when new) and the value picked on the page. v1 found them 1 s after typing stopped.
  */
 export function useQueryParameters({ sql, setSql, stored, setStored, insert, rerun }: ParameterDeps): QueryParameters {
-  const { modal } = App.useApp();
+  const confirm = useConfirm();
   const [values, setValues] = useState<Readonly<Record<string, string>>>({});
   const [editing, setEditing] = useState<QueryParameter>();
   const definitions = useMemo(() => syncParameters(sql, stored), [sql, stored]);
@@ -75,9 +75,9 @@ export function useQueryParameters({ sql, setSql, stored, setStored, insert, rer
     if (used !== edited.value) rerun(withValues(nextDefinitions, omitValues(values, [original.displayName, edited.displayName])), nextSql);
   };
   const onDelete = (parameter: QueryParameter) => {
-    modal.confirm({
+    confirm({
       title: 'Delete Parameter',
-      content: `Are you sure that you want to remove this parameter ${parameter.displayName}?`,
+      message: `Are you sure that you want to remove this parameter ${parameter.displayName}?`,
       okText: 'Yes',
       cancelText: 'No',
       onOk: () => {

@@ -1,0 +1,39 @@
+/*
+  v1's theme variables (`web/src/themes/app-theme.scss`) that the app's antd theme reads (`appTheme.ts`,
+  `antdDefaults.css`), for every page. A dashboard sets its own over them (`features/dashboard/theme/dashboardTheme.css`);
+  `.app-theme` brings the app's back inside one. v1 had no dark mode here, so those values are v2's, after antd's dark
+  palette.
+*/
+:root,
+.app-theme {
+  --primary: #f2f2f7;
+  --secondary: #fff;
+  --text-color: #4f4f4f;
+  --secondary-text-color: #5f6368;
+  --accent: #597fff;
+  --accent-hover-color: #3463ff;
+  --accent-active-color: #4160c2;
+  --accent-text-color: #fff;
+  --hover-color: #f9faff;
+  --active-color: #597fff0d;
+  --menu-background-color: #fff;
+  --menu-shadow: 0 4px 4px 0 #00000014;
+  --modal-background-color: var(--secondary);
+  --input-background-color: var(--primary);
+  --danger: #ea6b6b;
+}
+
+/* The accent and `--danger` are the same in both modes. */
+/* `app-theme--light` stays light: the confirmation, as in v1. */
+:root[data-theme-mode='dark'],
+:root[data-theme-mode='dark'] .app-theme:not(.app-theme--light) {
+  --primary: #141414;
+  --secondary: #1f1f1f;
+  --text-color: rgba(255, 255, 255, 0.85);
+  --secondary-text-color: rgba(255, 255, 255, 0.65);
+  --hover-color: rgba(255, 255, 255, 0.08);
+  --active-color: rgba(89, 127, 255, 0.2);
+  --menu-background-color: #1f1f1f;
+  --menu-shadow: 0 4px 12px 0 rgba(0, 0, 0, 0.5);
+  --input-background-color: #2a2a2a;
+}

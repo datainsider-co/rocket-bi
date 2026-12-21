@@ -20,6 +20,7 @@ describe('ThemeContext', () => {
     expect(button).toHaveTextContent('light');
     await userEvent.click(button);
     expect(button).toHaveTextContent('dark');
+    expect(document.documentElement).toHaveAttribute('data-theme-mode', 'dark');
   });
 
   it('throws when used outside the provider', () => {

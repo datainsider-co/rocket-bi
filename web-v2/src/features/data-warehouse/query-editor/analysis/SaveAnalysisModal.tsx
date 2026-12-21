@@ -1,10 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Alert, Button, Form, Input, List, Modal, Typography } from 'antd';
+import { Alert, Button, Form, Input, List, Typography } from 'antd';
 import { useForm } from 'react-hook-form';
 import type { Directory } from '@/core/directory/Directory';
 import { nameSchema, type NameForm } from '@/features/directory/directory.utils';
 import { useFolderPicker } from '@/features/directory/dialogs/useFolderPicker';
 import { FormField } from '@/shared/form/FormField';
+import { CustomDialog } from '@/shared/dialogs/CustomDialog';
 
 interface SaveAnalysisModalProps {
   creating: boolean;
@@ -24,7 +25,7 @@ export function SaveAnalysisModal({ creating, error, onSubmit, onCancel }: SaveA
   const submit = handleSubmit(values => onSubmit(values.name, picker.current.id));
 
   return (
-    <Modal open title="Save Analysis" okText="Create" confirmLoading={creating} onOk={() => void submit()} onCancel={onCancel} destroyOnHidden afterOpenChange={visible => visible && setFocus('name')}>
+    <CustomDialog title="Save Analysis" okText="Create" width={520} saving={creating} cancelWhileSaving onOk={() => void submit()} onCancel={onCancel} onOpened={() => setFocus('name')}>
       <Form layout="vertical" component={false}>
         <FormField control={control} name="name" label="Analysis name" render={field => <Input {...field} placeholder="Type analysis name" onPressEnter={() => void submit()} />} />
       </Form>
@@ -55,6 +56,6 @@ export function SaveAnalysisModal({ creating, error, onSubmit, onCancel }: SaveA
         />
       )}
       {error && <Alert className="mt-3" type="error" showIcon title={error} />}
-    </Modal>
+    </CustomDialog>
   );
 }

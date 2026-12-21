@@ -40,7 +40,7 @@ export function DataSourcesHeader({ isRefreshing, selectedCount, onSearch, onRef
               Delete ({selectedCount})
             </Button>
           )}
-          <Button aria-label="Refresh" icon={<i className="di-icon-reset" />} loading={isRefreshing} onClick={onRefresh}>
+          <Button type="text" aria-label="Refresh" icon={<i className="di-icon-reset" />} loading={isRefreshing} onClick={onRefresh}>
             <span className="hidden sm:inline">Refresh</span>
           </Button>
           <Button type="primary" icon={<PlusOutlined />} onClick={onAdd}>

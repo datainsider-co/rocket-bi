@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { App } from 'antd';
 import { useDi } from '@/app/di/DiContext';
 import { SchemaEditService, type ExpressionColumnKind } from '@/core/schema/SchemaEditService';
 import type { SchemaColumn, TableSchema } from '@/core/schema/SchemaService';
@@ -8,6 +7,8 @@ import { deleteColumnMessage } from '@/features/chart-builder/field-actions/fiel
 import type { FormulaFieldTarget } from '@/features/chart-builder/field-actions/useFormulaFieldForm';
 import { toErrorMessage } from '@/shared/http/errorMessage';
 import { schemaKeys } from '@/shared/schema/schemaQueries';
+import { useConfirm } from '@/shared/dialogs/ConfirmContext';
+import { useToast } from '@/shared/toast/useToast';
 import { warehouseKeys } from '../../warehouseQueries';
 
 /** What the tree and the Measure / Calculated Field tabs do with a table's formulas. */
@@ -32,7 +33,8 @@ export interface FormulaColumns {
 export function useFormulaColumns(): FormulaColumns {
   const edit = useDi(SchemaEditService);
   const queryClient = useQueryClient();
-  const { modal, message } = App.useApp();
+  const toast = useToast();
+  const confirm = useConfirm();
   const [dialog, setDialog] = useState<FormulaFieldTarget>();
 
   const refresh = useCallback(
@@ -48,23 +50,22 @@ export function useFormulaColumns(): FormulaColumns {
       onAdd: (kind, table) => setDialog({ kind, table }),
       onEdit: (kind, table, column) => setDialog({ kind, table, editing: column }),
       onDelete: (kind, table, column) =>
-        void modal.confirm({
+        confirm({
           title: 'Delete',
-          content: deleteColumnMessage(kind, column),
+          message: deleteColumnMessage(kind, column),
           okText: 'Delete',
-          okButtonProps: { danger: true },
           onOk: async () => {
             try {
               await edit.deleteColumn(table, kind, column.name);
             } catch (error) {
-              void message.error(`Can not delete column ${column.displayName}: ${toErrorMessage(error)}`);
+              toast.error(`Can not delete column ${column.displayName}: ${toErrorMessage(error)}`);
               return;
             }
             refresh(table);
           }
         })
     }),
-    [edit, modal, message, refresh]
+    [edit, confirm, toast, refresh]
   );
 
   const onSaved = useCallback(

@@ -1,9 +1,9 @@
 import { useCallback, useRef, useState } from 'react';
-import { App } from 'antd';
 import { useLocation, useNavigate } from 'react-router';
 import type { EtlId, EtlJob } from '@/core/data-cook/EtlJob';
 import type { PageLocation } from '@/shared/routing/leavesPage';
 import { useUnsavedGuard } from '@/shared/routing/useUnsavedGuard';
+import { useConfirm } from '@/shared/dialogs/ConfirmContext';
 import { etlEditorPath, isEtlEditorPath } from '../dataCook.utils';
 import { useEtlCanvas } from './canvas/useEtlCanvas';
 import { useNodeMenu } from './canvas/useNodeMenu';
@@ -22,7 +22,7 @@ export function useEtlEditor(initial: EtlJob, onCreated: (id: EtlId) => void) {
   const { draft, dirty, dispatch } = useEtlEditorState(initial);
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const { modal } = App.useApp();
+  const confirm = useConfirm();
 
   // The ETL's id, read by the guard as the URL moves: set before the navigation that follows a create.
   const idRef = useRef(initial.id);
@@ -73,13 +73,13 @@ export function useEtlEditor(initial: EtlJob, onCreated: (id: EtlId) => void) {
       // The Relationship editor's words.
       onDiscard: useCallback(
         () =>
-          void modal.confirm({
+          confirm({
             title: 'Discard changes',
-            content: 'Are you sure you want to discard the changes you made?',
+            message: 'Are you sure you want to discard the changes you made?',
             okText: 'Discard',
             onOk: () => dispatch({ type: 'discard' })
           }),
-        [modal, dispatch]
+        [confirm, dispatch]
       )
     },
     saveDialog: {

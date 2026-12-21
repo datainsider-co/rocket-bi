@@ -45,7 +45,7 @@ export function DatabasePanelView({ dbName, data, actions }: DatabasePanelViewPr
           value={data.searchText}
           onChange={event => data.onSearchChange(event.target.value)}
         />
-        <Button className="max-sm:hidden" icon={<PlusOutlined />} disabled={data.status !== 'ready'} onClick={() => data.onCreateOpenChange(true)}>
+        <Button type="text" className="max-sm:hidden" icon={<PlusOutlined />} disabled={data.status !== 'ready'} onClick={() => data.onCreateOpenChange(true)}>
           New table
         </Button>
         <Dropdown menu={menu} trigger={['click']}>

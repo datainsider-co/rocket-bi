@@ -24,6 +24,10 @@
     color: #cc4426;
   }
 
+  .ant-notification .di-toast--info .ant-notification-notice-title {
+    color: var(--accent);
+  }
+
   .ant-notification .di-toast .ant-notification-notice-description {
     color: #4f4f4f;
     font-size: 16px;

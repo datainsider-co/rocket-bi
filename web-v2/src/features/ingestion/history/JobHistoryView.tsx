@@ -38,7 +38,7 @@ export function JobHistoryView({ searchText, onSearchChange, content, table, isF
               value={searchText}
               onChange={event => onSearchChange(event.target.value)}
             />
-            <Button icon={<ReloadOutlined />} loading={isFetching && content.kind !== 'error'} onClick={onReload}>
+            <Button type="text" icon={<ReloadOutlined />} loading={isFetching && content.kind !== 'error'} onClick={onReload}>
               Refresh
             </Button>
           </>

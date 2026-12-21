@@ -1,7 +1,6 @@
 import { useCallback, useMemo, type DragEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useReactFlow } from '@xyflow/react';
-import { App } from 'antd';
 import { useDi } from '@/app/di/DiContext';
 import { SchemaService } from '@/core/schema/SchemaService';
 import { toErrorMessage } from '@/shared/http/errorMessage';
@@ -11,6 +10,7 @@ import { tableColumns } from '@/shared/relationship/relationshipData';
 import type { RelationshipEditorState } from '@/shared/relationship/useRelationshipEditor';
 import { databaseQueryOptions } from '@/shared/schema/schemaQueries';
 import { isTableDrag, readTableDrag } from '@/shared/database-tree/tableDrag';
+import { useToast } from '@/shared/toast/useToast';
 import { alreadyOnCanvasMessage, dropPosition } from './globalRelationship.utils';
 
 /**
@@ -23,7 +23,7 @@ export function useTableDrop(editor: Pick<RelationshipEditorState, 'hasTable' | 
   const { screenToFlowPosition } = useReactFlow();
   const schema = useDi(SchemaService);
   const queryClient = useQueryClient();
-  const { message } = App.useApp();
+  const toast = useToast();
   const { hasTable, addTable } = editor;
 
   const onDragOver = useCallback((event: DragEvent) => {
@@ -38,7 +38,7 @@ export function useTableDrop(editor: Pick<RelationshipEditorState, 'hasTable' | 
       if (!ref) return;
       event.preventDefault();
       if (hasTable(tableIdOf(ref.dbName, ref.name))) {
-        void message.info(alreadyOnCanvasMessage(ref.name));
+        toast.info(alreadyOnCanvasMessage(ref.name));
         return;
       }
       const position = dropPosition(screenToFlowPosition({ x: event.clientX, y: event.clientY }));
@@ -48,9 +48,9 @@ export function useTableDrop(editor: Pick<RelationshipEditorState, 'hasTable' | 
           if (!database.tables.some(table => table.name === ref.name)) throw new Error(`Table ${ref.name} no longer exists`);
           addTable(newRelationshipTable(ref.dbName, ref.name, tableColumns(database, ref.name)), position);
         })
-        .catch((error: unknown) => void message.error(toErrorMessage(error)));
+        .catch((error: unknown) => toast.error(toErrorMessage(error)));
     },
-    [hasTable, addTable, screenToFlowPosition, queryClient, schema, message]
+    [hasTable, addTable, screenToFlowPosition, queryClient, schema, toast]
   );
 
   return useMemo(() => ({ onDragOver, onDrop }), [onDragOver, onDrop]);

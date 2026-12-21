@@ -1,7 +1,8 @@
-import { Form, Input, Modal } from 'antd';
+import { Form, Input } from 'antd';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { FormField } from '@/shared/form/FormField';
+import { CustomDialog } from '@/shared/dialogs/CustomDialog';
 import { etlNameSchema, type EtlNameForm } from './draft/etlDraft.utils';
 
 interface EtlNameModalProps {
@@ -21,16 +22,7 @@ export function EtlNameModal({ title, initialName, onSubmit, onCancel }: EtlName
   const submit = handleSubmit(values => onSubmit(values.name));
 
   return (
-    <Modal
-      open
-      centered
-      title={title}
-      okText="Rename"
-      onOk={() => void submit()}
-      onCancel={onCancel}
-      destroyOnHidden
-      afterOpenChange={visible => visible && setFocus('name')}
-    >
+    <CustomDialog title={title} okText="Rename" width={520} onOk={() => void submit()} onCancel={onCancel} onOpened={() => setFocus('name')}>
       <Form layout="vertical" component={false}>
         <FormField
           control={control}
@@ -39,6 +31,6 @@ export function EtlNameModal({ title, initialName, onSubmit, onCancel }: EtlName
           render={field => <Input {...field} placeholder="Input your title" onPressEnter={() => void submit()} />}
         />
       </Form>
-    </Modal>
+    </CustomDialog>
   );
 }

@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Calendar, Modal, Typography } from 'antd';
+import { Calendar, Typography } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import type { EtlJob } from '@/core/data-cook/EtlJob';
+import { HeaderDialog } from '@/shared/dialogs/HeaderDialog';
 import { isPastDay } from './etlListing.utils';
 
 interface ForceRunModalProps {
@@ -21,24 +22,18 @@ export function ForceRunModal({ etl, now, isSubmitting, onSubmit, onClose }: For
   const [day, setDay] = useState(() => dayjs(now));
 
   return (
-    <Modal
-      open
-      title="Force Run"
-      okText="Force Run"
-      width={420}
-      confirmLoading={isSubmitting}
-      onOk={() => onSubmit(day)}
-      onCancel={onClose}
-    >
-      <Typography.Paragraph type="secondary">
-        Select the day to run <Typography.Text strong>{etl.displayName}</Typography.Text>
-      </Typography.Paragraph>
-      <Calendar
-        fullscreen={false}
-        value={day}
-        disabledDate={date => isPastDay(date, now)}
-        onSelect={date => setDay(date)}
-      />
-    </Modal>
+    <HeaderDialog title="Force Run" actionName="Force Run" width={420} grey saving={isSubmitting} cancelWhileSaving onSubmit={() => onSubmit(day)} onCancel={onClose}>
+      <div className="header-dialog__panel">
+        <Typography.Paragraph type="secondary">
+          Select the day to run <Typography.Text strong>{etl.displayName}</Typography.Text>
+        </Typography.Paragraph>
+        <Calendar
+          fullscreen={false}
+          value={day}
+          disabledDate={date => isPastDay(date, now)}
+          onSelect={date => setDay(date)}
+        />
+      </div>
+    </HeaderDialog>
   );
 }

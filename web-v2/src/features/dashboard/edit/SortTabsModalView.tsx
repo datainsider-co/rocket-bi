@@ -1,6 +1,6 @@
 import { useState, type KeyboardEvent } from 'react';
 import { closestCenter, DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragOverEvent } from '@dnd-kit/core';
-import { HeaderDialog } from '../dialogs/HeaderDialog';
+import { HeaderDialog } from '@/shared/dialogs/HeaderDialog';
 import { moveInOrder, movedTo } from './tabEdit.utils';
 import './editDialogs.css';
 

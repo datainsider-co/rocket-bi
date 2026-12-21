@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { App } from 'antd';
 import { useDi } from '@/app/di/DiContext';
 import { DashboardService } from '@/core/dashboard/DashboardService';
 import { widgetFromJson, type ChartWidget } from '@/core/dashboard/Widget';
@@ -11,6 +10,8 @@ import { SchemaService } from '@/core/schema/SchemaService';
 import { adhocTableQueryOptions } from '@/features/chart-builder/host/useBuilderSession';
 import type { ChartBuilderRequest, ChartSaver } from '@/features/dashboard/edit/chartBuilderBridge';
 import { toErrorMessage } from '@/shared/http/errorMessage';
+import { useConfirm } from '@/shared/dialogs/ConfirmContext';
+import { useToast } from '@/shared/toast/useToast';
 import { aliasOf, newViewAlias, nextTempId, tabLabel, tabWidgetJson, withQuery, type AnalysisTab } from './analysis.utils';
 import type { TabsAction } from './analysisTabs';
 
@@ -40,7 +41,8 @@ export function useAnalysisCharts(tabs: readonly AnalysisTab[], analysisId: numb
   const dashboards = useDi(DashboardService);
   const schemas = useDi(SchemaService);
   const queryClient = useQueryClient();
-  const { message, modal } = App.useApp();
+  const toast = useToast();
+  const confirm = useConfirm();
   const [session, setSession] = useState<BuilderSession>();
   const [adding, setAdding] = useState(false);
 
@@ -76,7 +78,7 @@ export function useAnalysisCharts(tabs: readonly AnalysisTab[], analysisId: numb
       await queryClient.fetchQuery(adhocTableQueryOptions(schemas, adhoc));
       setSession({ request: { kind: 'addChart', adhoc }, sql, parameters: syncParameters(tab.sql, tab.parameters) });
     } catch (error) {
-      void message.error(`Can't add a chart on this query: ${toErrorMessage(error)}`);
+      toast.error(`Can't add a chart on this query: ${toErrorMessage(error)}`);
     } finally {
       setAdding(false);
     }
@@ -87,17 +89,16 @@ export function useAnalysisCharts(tabs: readonly AnalysisTab[], analysisId: numb
     setSession({ request: { kind: 'configChart', chart }, sql: tab.sql, parameters, tab });
   };
   const onDelete = (tab: AnalysisTab) => {
-    modal.confirm({
+    confirm({
       title: 'Delete chart',
-      content: `Are you sure that you want to delete "${tabLabel(tab)}"?`,
+      message: `Are you sure that you want to delete "${tabLabel(tab)}"?`,
       okText: 'Delete',
-      okButtonProps: { danger: true },
       onOk: async () => {
         try {
           if (analysisId !== undefined) await dashboards.deleteWidget(analysisId, tab.id);
           dispatch({ type: 'remove', id: tab.id });
         } catch (error) {
-          void message.error(`Delete chart failed: ${toErrorMessage(error)}`);
+          toast.error(`Delete chart failed: ${toErrorMessage(error)}`);
         }
       }
     });

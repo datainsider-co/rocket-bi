@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { DateMode } from '@/core/query/dateRanges';
 import { useToast } from '@/shared/toast/useToast';
-import { useConfirm } from '../../dialogs/ConfirmContext';
+import { useConfirm } from '@/shared/dialogs/ConfirmContext';
 import { dateSelectionOf } from '../../charts/filter/filter.utils';
 import { MAIN_DATE_ID, type MainDateState } from '../controls.utils';
 import { useDashboardControls } from '../DashboardControlsContext';
@@ -52,6 +52,8 @@ export function useMainDateFilter(editing?: MainDateEditing) {
       confirm({
         title: 'Remove main date filter',
         message: 'Are you sure that you want to remove the main date filter?',
+        okText: 'Yes',
+        cancelText: 'No',
         onOk: () => {
           removeMainDate();
           return save(undefined, 'Remove the main date filter failed');

@@ -36,12 +36,12 @@ export function TableTabToolbar({ data, table, schema, narrow }: TableTabToolbar
           />
         )}
         {tab === SchemaTab.Schema && !editing && !narrow && canEditSchema(table) && (
-          <Button icon={<EditOutlined />} onClick={() => data.onEditingChange(true)}>
+          <Button type="text" icon={<EditOutlined />} onClick={() => data.onEditingChange(true)}>
             Edit
           </Button>
         )}
         {formulaKind && (
-          <Button icon={<PlusOutlined />} onClick={() => formulas.onAdd(formulaKind, schema)}>
+          <Button type="text" icon={<PlusOutlined />} onClick={() => formulas.onAdd(formulaKind, schema)}>
             {formulaTabTextsOf(formulaKind).add}
           </Button>
         )}

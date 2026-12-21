@@ -11,7 +11,6 @@ import { ShareButton } from './row-actions/ShareButton';
 import { TrashActions } from './row-actions/TrashActions';
 import { useRowActions } from './row-actions/useRowActions';
 import { DirectoryTable } from './table/DirectoryTable';
-import { DirectoryTableTheme } from './table/DirectoryTableTheme';
 import { useDirectoryListing } from './useDirectoryListing';
 
 const RENAME_COPY = { title: 'Rename', label: 'Name', placeholder: 'Type new name', okText: 'Apply' };
@@ -38,7 +37,7 @@ export function DirectoryListingPage() {
           action={<Button onClick={listing.refresh}>Retry</Button>}
         />
       ) : (
-        <DirectoryTableTheme>
+        <div className="flex min-h-0 flex-1 flex-col">
           <DirectoryTable
             items={listing.items}
             isLoading={listing.isLoading}
@@ -56,7 +55,7 @@ export function DirectoryListingPage() {
               )
             }
           />
-        </DirectoryTableTheme>
+        </div>
       )}
       <NameModal
         open={rows.rename.target !== null}

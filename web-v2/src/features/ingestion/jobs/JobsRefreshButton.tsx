@@ -10,7 +10,7 @@ const MENU_ITEMS = REFRESH_OPTIONS.map(option => ({ key: option.key, label: opti
  * refresh is on; the icon spins while a load is in flight (v1 showed a progress bar over the table).
  */
 export function JobsRefreshButton({ option, isRefreshing, onRefresh, onSelectOption }: JobsRefresh) {
-  const type = isAutoRefresh(option) ? 'primary' : 'default';
+  const type = isAutoRefresh(option) ? 'primary' : 'text';
 
   return (
     <Space.Compact>

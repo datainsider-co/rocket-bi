@@ -1,11 +1,11 @@
 import { useCallback, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { App } from 'antd';
 import { useDi } from '@/app/di/DiContext';
 import type { EtlJob } from '@/core/data-cook/EtlJob';
 import { EtlService } from '@/core/data-cook/EtlService';
 import type { TreeTable } from '@/shared/database-tree/databaseTree.utils';
 import { toErrorMessage } from '@/shared/http/errorMessage';
+import { useToast } from '@/shared/toast/useToast';
 import { etlsChanged } from '../../dataCookQueries';
 import { alreadySourceText, findSource, newSourceOperator, type EtlDraft } from '../draft/etlDraft.utils';
 import type { EtlEditorDispatch } from '../draft/useEtlEditorState';
@@ -28,7 +28,7 @@ export function useAddSource(draft: EtlDraft, dispatch: EtlEditorDispatch, onCre
   const service = useDi(EtlService);
   const loadSource = useLoadSource();
   const queryClient = useQueryClient();
-  const { message } = App.useApp();
+  const toast = useToast();
   const [isOpen, setOpen] = useState(false);
 
   const add = useMutation({
@@ -47,7 +47,7 @@ export function useAddSource(draft: EtlDraft, dispatch: EtlEditorDispatch, onCre
       dispatch({ type: 'addSource', operator: newSourceOperator(json, dbDisplayName, new Set(draft.graph.operators.keys())) });
       setOpen(false);
     },
-    onError: error => void message.error(toErrorMessage(error))
+    onError: error => toast.error(toErrorMessage(error))
   });
   const { mutate, isPending } = add;
 
@@ -55,12 +55,12 @@ export function useAddSource(draft: EtlDraft, dispatch: EtlEditorDispatch, onCre
     (table: TreeTable) => {
       if (isPending) return;
       if (findSource(draft.graph, table.dbName, table.name)) {
-        void message.info(alreadySourceText(table.name));
+        toast.info(alreadySourceText(table.name));
         return;
       }
       mutate(table);
     },
-    [draft.graph, isPending, mutate, message]
+    [draft.graph, isPending, mutate, toast]
   );
 
   return {

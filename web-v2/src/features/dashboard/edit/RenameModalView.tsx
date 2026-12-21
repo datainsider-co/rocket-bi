@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Input } from 'antd';
-import { CustomDialog } from '../dialogs/CustomDialog';
+import { CustomDialog } from '@/shared/dialogs/CustomDialog';
 
 interface RenameModalViewProps {
   title: string;

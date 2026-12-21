@@ -1,0 +1,205 @@
+/*
+  antd on every page, where the tokens (`appTheme.ts`) do not reach: v1's modal, popover, menu and control looks
+  (`themes/scss/custom-boostrap-class.scss`, `custom-popover.scss`, `_button.scss`, `DiCustomModal.vue`). In the
+  `components` layer: over antd's own styles whatever their specificity, under the features' CSS and Tailwind. `:root`
+  weighs as much as the `.dashboard-page` that the dashboard's rules in this layer start with; those load later, so they
+  win. The colors are the variables of `themeVars.css`, or of the dashboard theme around the element.
+*/
+@layer components {
+  /* v1 `.btn-primary` / `.btn-secondary`: medium 14px with 0.18px spacing; a disabled primary stays solid, in grey. */
+  :root .ant-btn:where(:not(.auth-layout *)) {
+    letter-spacing: 0.18px;
+  }
+
+  :root .ant-btn-color-primary.ant-btn-variant-solid:disabled:where(:not(.auth-layout *)),
+  :root .ant-btn-color-primary.ant-btn-variant-solid.ant-btn-disabled:where(:not(.auth-layout *)) {
+    border-color: transparent;
+    background: var(--accent-disabled-color, #bebebe);
+    color: var(--accent-text-color, #fff);
+  }
+
+  :root .ant-btn-color-primary.ant-btn-variant-solid:where(:not(.auth-layout *)) {
+    color: var(--accent-text-color, #fff);
+  }
+
+  /*
+    v1's secondary buttons are see-through. In dark mode they keep antd's dark fill: many panels are still white there,
+    and the buttons' light text would vanish on them. A dashboard keeps its own colors in both modes.
+  */
+  :root[data-theme-mode='dark'] .ant-btn-color-default:is(.ant-btn-variant-outlined, .ant-btn-variant-dashed):where(:not(:disabled, .dashboard-theme *, .auth-layout *, .app-theme--light *)) {
+    background: var(--ant-color-bg-container);
+  }
+
+  /*
+    v1 `.btn-ghost`, `.btn-icon-text`: regular weight, grey until hovered. Disabled ones keep antd's lighter grey, which
+    tells them apart. `.dashboard-theme` is on `<body>` while a dashboard or its chart builder is open, so one test covers
+    the page, its dialogs and menus (they sit in portals outside `.dashboard-page`): they keep their own.
+  */
+  :root .ant-btn-variant-text.ant-btn-color-default:where(:not(.dashboard-theme *, .auth-layout *)) {
+    font-weight: 400;
+  }
+
+  :root .ant-btn-variant-text.ant-btn-color-default:where(:not(:disabled, :hover, .dashboard-theme *, .auth-layout *)) {
+    color: var(--secondary-text-color);
+  }
+
+  /*
+    Same reason as the outlined buttons above: a text button with a label keeps a dark fill in dark mode, where it sits
+    on a white panel (Schema, Query Analysis) with its light text. Icon-only ones (row actions, the tree's header) have
+    no label to lose and stay see-through. The fill lightens on hover, as the translucent `--hover-color` would not show.
+  */
+  :root[data-theme-mode='dark'] .ant-btn-variant-text.ant-btn-color-default:where(:not(.ant-btn-icon-only, .dashboard-theme *, .auth-layout *, .app-theme--light *)) {
+    background: var(--ant-color-bg-container);
+  }
+
+  :root[data-theme-mode='dark'] .ant-btn-variant-text.ant-btn-color-default:hover:where(:not(:disabled, .ant-btn-icon-only, .dashboard-theme *, .auth-layout *, .app-theme--light *)) {
+    background: color-mix(in srgb, #fff 8%, var(--ant-color-bg-container));
+  }
+
+  /*
+    v1 `.btn-icon-border` (`themes/scss/_button.scss`): an icon button in a table row lights a #d6d6d6 circle. The row
+    and the text button's own hover are both #f9faff, so antd's hover shows nothing. Dark mode's hover is visible; a
+    danger button keeps antd's red.
+  */
+  :root:not([data-theme-mode='dark']) .ant-table-row .ant-btn-icon-only.ant-btn-variant-text.ant-btn-color-default:hover:where(:not(:disabled, .dashboard-theme *, .auth-layout *)) {
+    border-radius: 50%;
+    background: var(--icon-hover-color, #d6d6d6);
+  }
+
+  /* v1 `DiButtonGroup.vue`: the chosen tab stays white on the accent while the tabs are locked. */
+  :root .ant-segmented .ant-segmented-item-selected {
+    color: #fff;
+  }
+
+  /* v1 `.modal-content`, `.modal-header`, `DiCustomModal`: no rule under the header, title medium 24px. */
+  :root .ant-modal .ant-modal-container {
+    padding: 0;
+    background: var(--modal-background-color);
+  }
+
+  :root .ant-modal .ant-modal-header {
+    margin: 0;
+    padding: 16px 16px 0;
+    background: none;
+  }
+
+  :root .ant-modal .ant-modal-title {
+    min-height: 28px;
+    color: var(--text-color);
+    font-weight: 500;
+    letter-spacing: 0.2px;
+  }
+
+  :root .ant-modal .ant-modal-body {
+    padding: 16px;
+  }
+
+  :root .ant-modal .ant-modal-footer {
+    margin: 0;
+    padding: 0 16px 16px;
+  }
+
+  /* v1 `.di-custom-modal--footer[size='small']`: Cancel at least 83x40, OK 122x40, 16px apart. */
+  :root .ant-modal .ant-modal-footer > .ant-btn {
+    min-width: 83px;
+    height: 40px;
+  }
+
+  :root .ant-modal .ant-modal-footer > .ant-btn-color-primary {
+    min-width: 122px;
+  }
+
+  :root .ant-modal .ant-modal-footer > .ant-btn + .ant-btn {
+    margin-inline-start: 16px;
+  }
+
+  /* `modal.confirm` has no header, body or footer to carry the padding. */
+  :root .ant-modal-confirm .ant-modal-container {
+    padding: 16px;
+  }
+
+  /* v1 `DiCustomModal` `.button-x`: a 24px round button. */
+  :root .ant-modal .ant-modal-close {
+    top: 18px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    color: var(--text-color);
+    inset-inline-end: 16px;
+  }
+
+  /* v1 `.custom-b-popover`: 16px around the content, the menu's background and shadow. */
+  :root .ant-popover .ant-popover-container {
+    padding: 16px;
+    border-radius: 4px;
+    background: var(--menu-background-color);
+    box-shadow: var(--menu-shadow);
+    color: var(--text-color);
+  }
+
+  /* v1 `.dropdown-menu`, `custom-vue-context.scss`: the items reach the panel's edges. */
+  :root .ant-dropdown .ant-dropdown-menu {
+    min-width: 160px;
+    padding: 0;
+    border-radius: 4px;
+    background: var(--menu-background-color);
+    box-shadow: var(--menu-shadow);
+  }
+
+  :root .ant-dropdown .ant-dropdown-menu-item,
+  :root .ant-dropdown .ant-dropdown-menu-submenu-title {
+    border-radius: 0;
+    letter-spacing: 0.2px;
+  }
+
+  /* Disabled and danger items keep antd's grey and red, which tell them apart; the dashboard's menus set their own. */
+  :root .ant-dropdown .ant-dropdown-menu-item:where(:not(.ant-dropdown-menu-item-disabled, .ant-dropdown-menu-item-danger)),
+  :root .ant-dropdown .ant-dropdown-menu-submenu-title {
+    color: var(--text-color);
+  }
+
+  /* v1 `DiDropdown.scss` `.select-popover`: a 1px outline, items at 80% until hovered or chosen. */
+  :root .ant-select-dropdown {
+    padding: 8px 0;
+    border-radius: 4px;
+    background: var(--menu-background-color);
+    outline: 1px solid #d6d6d6;
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+  }
+
+  :root .ant-select-dropdown .ant-select-item-option {
+    border-radius: 0;
+    color: var(--text-color);
+    opacity: 0.8;
+  }
+
+  :root .ant-select-dropdown .ant-select-item-option-active,
+  :root .ant-select-dropdown .ant-select-item-option-selected {
+    opacity: 1;
+  }
+
+  /* v1 `DiTab.vue`: the chosen tab is bold. */
+  :root .ant-tabs .ant-tabs-tab-active .ant-tabs-tab-btn {
+    font-weight: 700;
+  }
+
+  /* v1 `DiSlider.vue`: the handle is an accent dot with a 2px white edge, where antd draws a white dot with a ring. */
+  :root .ant-slider .ant-slider-handle::after,
+  :root .ant-slider .ant-slider-handle:hover::after,
+  :root .ant-slider .ant-slider-handle:focus::after,
+  :root .ant-slider .ant-slider-handle:active::after {
+    background: var(--accent);
+    box-shadow: 0 0 0 2px #fff;
+  }
+
+  :root .ant-slider .ant-slider-track,
+  :root .ant-slider:hover .ant-slider-track {
+    background: var(--accent);
+  }
+
+  /* v1 `custom-variables.scss`: tooltips take the menu's colors. */
+  :root .ant-tooltip .ant-tooltip-container {
+    background: var(--menu-background-color);
+    color: var(--text-color);
+  }
+}

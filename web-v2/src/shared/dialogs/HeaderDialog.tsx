@@ -12,14 +12,43 @@ interface HeaderDialogProps {
   grey?: boolean;
   className?: string;
   disabled?: boolean;
+  /** The action is working: it spins, and the dialog can't be dismissed unless `cancelWhileSaving`. */
   saving?: boolean;
+  /** Cancel, Esc and a click outside still close while saving. */
+  cancelWhileSaving?: boolean;
+  /** A click outside closes. */
+  maskClosable?: boolean;
+  /** Esc closes. */
+  keyboard?: boolean;
+  /** The dialog has opened: the time to focus a field. */
+  onOpened?: () => void;
   onSubmit: () => void;
   onCancel: () => void;
   children: ReactNode;
 }
 
-/** v1 `EtlModal`: the title on the left of the header, Cancel and the action on its right, and no footer. */
-export function HeaderDialog({ title, subtitle, actionName, width, grey = false, className = '', disabled = false, saving = false, onSubmit, onCancel, children }: HeaderDialogProps) {
+/**
+ * v1 `EtlModal`: the title on the left of the header, Cancel and the action on its right, and no footer. On `grey`,
+ * the content sits in white `header-dialog__panel`s.
+ */
+export function HeaderDialog({
+  title,
+  subtitle,
+  actionName,
+  width,
+  grey = false,
+  className = '',
+  disabled = false,
+  saving = false,
+  cancelWhileSaving = false,
+  maskClosable = true,
+  keyboard = true,
+  onOpened,
+  onSubmit,
+  onCancel,
+  children
+}: HeaderDialogProps) {
+  const locked = saving && !cancelWhileSaving;
   return (
     <Modal
       open
@@ -28,8 +57,9 @@ export function HeaderDialog({ title, subtitle, actionName, width, grey = false,
       className={`header-dialog ${grey ? 'header-dialog--grey' : ''} ${className}`}
       closable={false}
       footer={null}
-      keyboard={!saving}
-      mask={{ closable: !saving }}
+      keyboard={keyboard && !locked}
+      mask={{ closable: maskClosable && !locked }}
+      afterOpenChange={open => open && onOpened?.()}
       onCancel={onCancel}
       title={
         <div className="header-dialog__header">
@@ -37,7 +67,7 @@ export function HeaderDialog({ title, subtitle, actionName, width, grey = false,
             <div className={subtitle ? 'header-dialog__title header-dialog__title--large' : 'header-dialog__title'}>{title}</div>
             {subtitle && <div className="header-dialog__subtitle">{subtitle}</div>}
           </div>
-          <Button className="header-dialog__cancel" disabled={saving} onClick={onCancel}>
+          <Button className="header-dialog__cancel" disabled={locked} onClick={onCancel}>
             Cancel
           </Button>
           <Button type="primary" className="header-dialog__submit" disabled={disabled} loading={saving} onClick={onSubmit}>

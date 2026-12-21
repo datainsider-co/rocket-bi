@@ -4,7 +4,7 @@ import type { Dashboard } from '@/core/dashboard/Dashboard';
 import type { WidgetId } from '@/core/dashboard/Position';
 import type { ChartWidget, TabWidget, Widget } from '@/core/dashboard/Widget';
 import { childWidgetIds, copyWidgetJson, NEW_WIDGET_POSITION, newFilterPanelJson, newTabWidgetJson } from '@/core/dashboard/widgetJson';
-import { useConfirm } from '../dialogs/ConfirmContext';
+import { useConfirm } from '@/shared/dialogs/ConfirmContext';
 import { useToast } from '@/shared/toast/useToast';
 import type { ChartBuilderBridge } from './chartBuilderBridge';
 import { copiedText, copyPosition, isPasteError, pastedWidget } from './dashboardEdit.utils';
@@ -100,6 +100,8 @@ export function useWidgetEditActions({ dashboard, editor, editing, openDialog, r
       confirm({
         title: 'Remove widget',
         message: 'Are you sure that you want to remove this widget?',
+        okText: 'Yes',
+        cancelText: 'No',
         onOk: () =>
           run(async () => {
             // The children of a tab land on the dashboard, in free slots (v1 left them where they were in the tab).

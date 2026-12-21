@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { App } from 'antd';
+import { useConfirm } from '@/shared/dialogs/ConfirmContext';
 import { downstreamNames, removeStepsText, type EtlDraft } from '../draft/etlDraft.utils';
 import type { EtlEditorDispatch } from '../draft/useEtlEditorState';
 import { EtlMenuKey } from '../graph/etlMenu.utils';
@@ -22,7 +22,7 @@ export function useNodeMenu(
   open: { readonly operator: (dialog: OperatorDialog) => void; readonly persist: (tblName: string) => void }
 ) {
   const { operator: openOperator, persist: openPersist } = open;
-  const { modal } = App.useApp();
+  const confirm = useConfirm();
   const [renaming, setRenaming] = useState<TableRename>();
   const { graph } = draft;
 
@@ -42,15 +42,14 @@ export function useNodeMenu(
         remove();
         return;
       }
-      void modal.confirm({
+      confirm({
         title: 'Remove',
-        content: removeStepsText(operator.destTable.tblDisplayName || ref.tblName, after),
+        message: removeStepsText(operator.destTable.tblDisplayName || ref.tblName, after),
         okText: 'Remove',
-        okButtonProps: { danger: true },
         onOk: remove
       });
     },
-    [graph, dispatch, modal, openOperator, openPersist]
+    [graph, dispatch, confirm, openOperator, openPersist]
   );
 
   const submitRename = useCallback(

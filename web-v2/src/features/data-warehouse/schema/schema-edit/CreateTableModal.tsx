@@ -1,8 +1,9 @@
 import { useMemo } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Form, Input, Modal, Typography } from 'antd';
+import { Form, Input, Typography } from 'antd';
 import { useForm, useWatch } from 'react-hook-form';
 import { FormField } from '@/shared/form/FormField';
+import { CustomDialog } from '@/shared/dialogs/CustomDialog';
 import { createTableSchema, toTableName, type CreateTableForm } from './schemaEdit.utils';
 
 interface CreateTableModalProps {
@@ -22,7 +23,7 @@ export function CreateTableModal({ existing, onSubmit, onCancel }: CreateTableMo
   const submit = handleSubmit(values => onSubmit(toTableName(values.name), values.name.trim()));
 
   return (
-    <Modal open title="Create Table" okText="Create" onOk={() => void submit()} onCancel={onCancel} destroyOnHidden afterOpenChange={visible => visible && setFocus('name')}>
+    <CustomDialog title="Create Table" okText="Create" width={520} onOk={() => void submit()} onCancel={onCancel} onOpened={() => setFocus('name')}>
       <Form layout="vertical" component={false}>
         <FormField control={control} name="name" label="Table name" render={field => <Input {...field} placeholder="Input table name" onPressEnter={() => void submit()} />} />
       </Form>
@@ -31,6 +32,6 @@ export function CreateTableModal({ existing, onSubmit, onCancel }: CreateTableMo
           Will be created as <Typography.Text code>{name}</Typography.Text>
         </Typography.Text>
       )}
-    </Modal>
+    </CustomDialog>
   );
 }

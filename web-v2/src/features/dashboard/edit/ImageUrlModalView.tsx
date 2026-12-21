@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Image, Input } from 'antd';
-import { CustomDialog } from '../dialogs/CustomDialog';
+import { CustomDialog } from '@/shared/dialogs/CustomDialog';
 
 interface ImageUrlModalViewProps {
   title: string;

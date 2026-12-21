@@ -10,6 +10,8 @@ import { TableService } from '@/core/schema/TableService';
 import { updateViewQuery } from '@/features/chart-builder/field-actions/updateViewQuery';
 import { toErrorMessage } from '@/shared/http/errorMessage';
 import { schemaKeys } from '@/shared/schema/schemaQueries';
+import { useConfirm } from '@/shared/dialogs/ConfirmContext';
+import { useToast } from '@/shared/toast/useToast';
 import { selectionToParams } from '../../schema/schema.utils';
 import { getWarehouseSection, WarehouseSection } from '../../warehouse.utils';
 import { tableQueryOf, toTableFromQuery, type TableFromQueryForm } from './tableFromQuery.utils';
@@ -37,7 +39,9 @@ export function useTableFromQuery(view: TableSchema | undefined, release: () => 
   const edits = useDi(SchemaEditService);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const { message, modal } = App.useApp();
+  const { modal } = App.useApp();
+  const toast = useToast();
+  const confirm = useConfirm();
   const [query, setQuery] = useState<string>();
 
   const create = useMutation({
@@ -45,7 +49,7 @@ export function useTableFromQuery(view: TableSchema | undefined, release: () => 
     onSuccess: table => {
       setQuery(undefined);
       void queryClient.invalidateQueries({ queryKey: schemaKeys.database(table.dbName) });
-      void message.success(`Table ${table.dbName}.${table.name} created`);
+      toast.success(`Table ${table.dbName}.${table.name} created`);
     }
   });
   const update = useMutation({
@@ -53,17 +57,17 @@ export function useTableFromQuery(view: TableSchema | undefined, release: () => 
     onSuccess: ({ table, lost }) => {
       void queryClient.invalidateQueries({ queryKey: schemaKeys.database(table.dbName) });
       if (lost.length > 0) void modal.warning({ title: 'Some formulas were not kept', content: `${lost.join(', ')} no longer work on the new query.` });
-      else void message.success(`Table ${table.dbName}.${table.name} updated`);
+      else toast.success(`Table ${table.dbName}.${table.name} updated`);
       release();
       void navigate(schemaPathOf(table.dbName, table.name));
     },
-    onError: error => void message.error(`Update table failed: ${toErrorMessage(error)}`)
+    onError: error => toast.error(`Update table failed: ${toErrorMessage(error)}`)
   });
 
   const confirmUpdate = (table: TableSchema, sql: string) =>
-    modal.confirm({
+    confirm({
       title: 'Update Table From Query',
-      content: `The ${table.tableType ?? 'view'} ${table.dbName}.${table.displayName || table.name} will read this query from now on.`,
+      message: `The ${table.tableType ?? 'view'} ${table.dbName}.${table.displayName || table.name} will read this query from now on.`,
       okText: 'Update',
       onOk: () => update.mutate({ table, sql })
     });

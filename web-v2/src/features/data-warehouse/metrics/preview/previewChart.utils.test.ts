@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type Highcharts from 'highcharts';
 import { previewChartOptions, seriesDescription } from './previewChart.utils';
 
-const COLORS = { column: '#0066ff', text: '#4f4f4f', axis: '#f0f0f0', surface: '#ffffff' };
+const COLORS = { column: '#597fff', text: '#4f4f4f', axis: '#f0f0f0', surface: '#ffffff' };
 const MONTHS = [
   { label: 'Sep 2026', value: 10 },
   { label: 'Oct 2026', value: null },

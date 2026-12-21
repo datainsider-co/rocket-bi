@@ -37,10 +37,10 @@ export function DataSourceConfigHeader({
       actions={
         connection && (
           <>
-            <Button icon={<i className="di-icon-sync" />} loading={isUpdatingSchema} onClick={onUpdateSchema}>
+            <Button type="text" icon={<i className="di-icon-sync" />} loading={isUpdatingSchema} onClick={onUpdateSchema}>
               Update Schema
             </Button>
-            <Button icon={<i className="di-icon-reset" />} loading={isRefreshing} onClick={onRefresh}>
+            <Button type="text" icon={<i className="di-icon-reset" />} loading={isRefreshing} onClick={onRefresh}>
               Refresh
             </Button>
           </>

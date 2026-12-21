@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Input } from 'antd';
 import type { WidgetId } from '@/core/dashboard/Position';
-import { HeaderDialog } from '../dialogs/HeaderDialog';
+import { HeaderDialog } from '@/shared/dialogs/HeaderDialog';
 import { matchingOptions, toggled, type PickOption } from './pickWidgets.utils';
 import './editDialogs.css';
 

@@ -1,22 +1,14 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Input } from 'antd';
-import { DialogScope } from '../theme/DialogScope';
 import { ConfirmDialogView } from './ConfirmDialogView';
 import { CustomDialog } from './CustomDialog';
 import { HeaderDialog } from './HeaderDialog';
 
 const noop = () => undefined;
 
-/** The dashboard's dialog shells, in the layer the page opens them in: light with the default accent in every theme. */
+/** The app's dialog shells. */
 const meta = {
-  title: 'Dashboard/Dialogs',
-  decorators: [
-    Story => (
-      <DialogScope>
-        <Story />
-      </DialogScope>
-    )
-  ]
+  title: 'Shared/Dialogs'
 } satisfies Meta;
 
 export default meta;
@@ -45,11 +37,13 @@ export const Header: Story = {
 export const HeaderOnGrey: Story = {
   render: () => (
     <HeaderDialog title="Config Tab" actionName="Save" width={800} grey onSubmit={noop} onCancel={noop}>
-      <div style={{ height: 120, borderRadius: 4, background: '#fff' }} />
+      <div className="header-dialog__panel" style={{ height: 120 }}>
+        The dialog's content
+      </div>
     </HeaderDialog>
   )
 };
 
 export const Confirm: Story = {
-  render: () => <ConfirmDialogView title="Remove widget" message="Are you sure that you want to remove this widget?" onOk={noop} onCancel={noop} />
+  render: () => <ConfirmDialogView title="Remove widget" message="Are you sure that you want to remove this widget?" okText="Yes" cancelText="No" onOk={noop} onCancel={noop} />
 };

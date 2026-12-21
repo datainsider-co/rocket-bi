@@ -1,7 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { App } from 'antd';
 import { useFieldArray, useForm, type Control, type FieldArrayWithId } from 'react-hook-form';
 import { useDi } from '@/app/di/DiContext';
 import { newTable, type TableDefinition } from '@/core/schema/TableDefinition';
@@ -9,6 +8,8 @@ import { TableService } from '@/core/schema/TableService';
 import { toErrorMessage } from '@/shared/http/errorMessage';
 import { schemaKeys } from '@/shared/schema/schemaQueries';
 import { LEAVE_CONTENT, LEAVE_TITLE, useUnsavedGuard } from '@/shared/routing/useUnsavedGuard';
+import { useConfirm } from '@/shared/dialogs/ConfirmContext';
+import { useToast } from '@/shared/toast/useToast';
 import { warehouseKeys } from '../../warehouseQueries';
 import {
   changesType,
@@ -49,7 +50,8 @@ export interface SchemaEditor {
 export function useSchemaEditor(target: SchemaEditTarget, onSaved: (table: TableDefinition) => void, onCancel: () => void): SchemaEditor {
   const service = useDi(TableService);
   const queryClient = useQueryClient();
-  const { modal, message } = App.useApp();
+  const toast = useToast();
+  const confirm = useConfirm();
   const original = useMemo(() => (target.kind === 'edit' ? target.table.columns : []), [target]);
   const schema = useMemo(() => schemaFormSchema(target.kind === 'edit' ? takenColumnNames(target.table) : new Set<string>()), [target]);
   const form = useForm<SchemaFormValues>({ resolver: zodResolver(schema), defaultValues: schemaFormValuesOf(original) });
@@ -67,7 +69,7 @@ export function useSchemaEditor(target: SchemaEditTarget, onSaved: (table: Table
     onSuccess: async saved => {
       queryClient.setQueryData(warehouseKeys.table(saved), saved);
       await queryClient.invalidateQueries({ queryKey: schemaKeys.database(saved.dbName) });
-      void message.success(target.kind === 'edit' ? `Table ${saved.displayName} saved` : `Table ${saved.displayName} created`);
+      toast.success(target.kind === 'edit' ? `Table ${saved.displayName} saved` : `Table ${saved.displayName} created`);
       release();
       onSaved(saved);
     }
@@ -77,14 +79,14 @@ export function useSchemaEditor(target: SchemaEditTarget, onSaved: (table: Table
   const onSave = useCallback(() => {
     void form.handleSubmit(values => {
       if (!changesType(values, original)) return mutate(values);
-      modal.confirm({ title: 'Change column type', content: TYPE_CHANGE_MESSAGE, okText: 'Save', onOk: () => mutateAsync(values).catch(() => undefined) });
+      confirm({ title: 'Change column type', message: TYPE_CHANGE_MESSAGE, okText: 'Save', onOk: () => mutateAsync(values).catch(() => undefined) });
     })();
-  }, [form, original, modal, mutate, mutateAsync]);
+  }, [form, original, confirm, mutate, mutateAsync]);
 
   const cancel = useCallback(() => {
     if (!dirty) return onCancel();
-    modal.confirm({ title: LEAVE_TITLE, content: LEAVE_CONTENT, okText: 'Leave', cancelText: 'Cancel', onOk: onCancel });
-  }, [dirty, modal, onCancel]);
+    confirm({ title: LEAVE_TITLE, message: LEAVE_CONTENT, okText: 'Leave', cancelText: 'Cancel', onOk: onCancel });
+  }, [dirty, confirm, onCancel]);
 
   const onTypeChange = useCallback(
     (index: number, type: string) => {

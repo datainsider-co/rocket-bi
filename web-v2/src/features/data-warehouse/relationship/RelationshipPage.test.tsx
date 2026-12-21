@@ -88,4 +88,25 @@ describe('RelationshipPage', () => {
     await user.click(screen.getByRole('button', { name: 'Stay' }));
     expect(router.state.location.pathname).toBe('/data-warehouse/relationship');
   });
+
+  it('asks about leaving over an open Discard question, and asks again after Stay', async () => {
+    const { router, user } = setup({ views: [], relationships: [], extra_data: {} });
+    const region = await panel();
+    await within(region).findByText(/Drag tables from the database tree/);
+    dropSales(region.querySelector('.react-flow')!.parentElement!);
+    await within(region).findByText('sales');
+
+    await user.click(within(region).getByRole('button', { name: 'Discard Changes' }));
+    await screen.findByRole('dialog', { name: 'Discard changes' });
+    void router.navigate('/data-warehouse/schema');
+
+    const leave = await screen.findByRole('dialog', { name: 'Leave without saving?' });
+    expect(screen.queryByRole('dialog', { name: 'Discard changes' })).not.toBeInTheDocument();
+    await user.click(within(leave).getByRole('button', { name: 'Stay' }));
+    expect(router.state.location.pathname).toBe('/data-warehouse/relationship');
+
+    void router.navigate('/data-warehouse/schema');
+    expect(await screen.findByRole('dialog', { name: 'Leave without saving?' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/data-warehouse/relationship');
+  });
 });

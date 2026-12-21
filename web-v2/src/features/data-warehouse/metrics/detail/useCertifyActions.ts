@@ -1,10 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { App } from 'antd';
 import { useDi } from '@/app/di/DiContext';
 import type { Metric } from '@/core/semantic/Metric';
 import { SemanticService } from '@/core/semantic/SemanticService';
 import { toErrorMessage } from '@/shared/http/errorMessage';
 import { useToast } from '@/shared/toast/useToast';
+import { useConfirm } from '@/shared/dialogs/ConfirmContext';
 import { metricKeys } from '../metricsQueries';
 import { metricTitle } from '../metrics.utils';
 
@@ -13,7 +13,7 @@ export function useCertifyActions(metric: Metric) {
   const service = useDi(SemanticService);
   const queryClient = useQueryClient();
   const toast = useToast();
-  const { modal } = App.useApp();
+  const confirm = useConfirm();
 
   /** Everything may follow (ratios, counts, values), but the button only waits for the metric itself. */
   const refresh = () => {
@@ -44,11 +44,10 @@ export function useCertifyActions(metric: Metric) {
     isDiscarding: discard.isPending,
     onCertify: () => certify.mutate(),
     onDiscardPending: () => {
-      void modal.confirm({
+      confirm({
         title: 'Discard pending changes',
-        content: `"${metricTitle(metric)}" keeps running as it does now. The changes waiting for approval are dropped.`,
+        message: `"${metricTitle(metric)}" keeps running as it does now. The changes waiting for approval are dropped.`,
         okText: 'Discard',
-        okButtonProps: { danger: true },
         // The error shows as a toast; the confirm closes either way.
         onOk: () => discard.mutateAsync().catch(() => undefined)
       });

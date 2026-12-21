@@ -1,5 +1,4 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { ConfirmProvider } from '../dialogs/ConfirmContext';
 import { DashboardThemeProvider } from './DashboardThemeProvider';
 import { getDashboardTheme } from './dashboardThemes';
 import './dashboardTheme.css';
@@ -19,7 +18,7 @@ export function DashboardStoryFrame({ children, themeName = 'light_default', sty
   return (
     <div className="dashboard-theme dashboard-page" data-dashboard-theme={getDashboardTheme(themeName).cssName} style={style}>
       <DashboardThemeProvider themeName={themeName}>
-        <ConfirmProvider>{children}</ConfirmProvider>
+        {children}
       </DashboardThemeProvider>
     </div>
   );

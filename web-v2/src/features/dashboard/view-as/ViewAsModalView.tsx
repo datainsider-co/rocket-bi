@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { AutoComplete, Input } from 'antd';
 import type { UserProfile } from '@/core/user/UserProfile';
 import { UserItem } from '@/features/share/people/UserItem';
-import { CustomDialog } from '../dialogs/CustomDialog';
+import { CustomDialog } from '@/shared/dialogs/CustomDialog';
 import { attributeChips } from './viewAs.utils';
 import './ViewAsModal.css';
 

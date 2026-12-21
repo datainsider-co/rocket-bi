@@ -31,7 +31,7 @@ function renderSortCaret({ sortOrder }: { sortOrder: 'ascend' | 'descend' | null
 
 /**
  * v1 header cells (`CustomTable` `thead th`): 48px high, 12px bold, label and sort caret side by side. Colors and
- * padding come from `DirectoryTableTheme`.
+ * padding come from the app's theme (`app/theme/appTheme.ts`).
  */
 const HEADER_CLASSES = [
   '[&_.ant-table-thead>tr>th]:h-12',
@@ -80,7 +80,7 @@ export function DirectoryTable({ items, isLoading, nameOrder, onToggleNameSort, 
   ];
 
   return (
-    <div ref={boxRef} className="min-h-0 flex-1 overflow-hidden rounded bg-[color:var(--directory-panel-bg,transparent)]">
+    <div ref={boxRef} className="min-h-0 flex-1 overflow-hidden rounded bg-[color:var(--secondary)]">
       <Table<Directory>
         className={HEADER_CLASSES}
         rowKey="id"
