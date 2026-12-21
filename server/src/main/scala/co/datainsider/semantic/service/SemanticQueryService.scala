@@ -18,6 +18,7 @@ import co.datainsider.common.client.exception.{
 import co.datainsider.semantic.compiler.{DimensionResolver, MetricExpander, TimeRange}
 import co.datainsider.semantic.controller.request.{DimensionRequest, SemanticPreviewRequest, SemanticQueryRequest}
 import co.datainsider.semantic.domain.{
+  ChartTypes,
   Grains,
   Metric,
   MetricDefinition,
@@ -31,8 +32,17 @@ import com.twitter.util.Future
 
 import scala.util.Try
 
-/** @param querySetting set only when every metric shares one base table; it references metrics and has no time range */
-case class SemanticQueryResponse(headers: Seq[String], records: Seq[Seq[Any]], querySetting: Option[ChartSetting])
+/**
+  * @param querySetting    the widget setting to save the query as: it references metrics and keeps the time range as
+  *                        a filter of the metrics' time field. None when the query cannot be saved as one widget.
+  * @param unsavableReason why querySetting is None; set exactly when it is
+  */
+case class SemanticQueryResponse(
+    headers: Seq[String],
+    records: Seq[Seq[Any]],
+    querySetting: Option[ChartSetting],
+    unsavableReason: Option[String] = None
+)
 
 trait SemanticQueryService {
   def query(req: SemanticQueryRequest): Future[SemanticQueryResponse]
@@ -47,7 +57,7 @@ class SemanticQueryServiceImpl(
     metricExpander: MetricExpander,
     relationshipService: RelationshipService
 ) extends SemanticQueryService {
-  import SemanticQueryServiceImpl.{PreviewId, previewMetric}
+  import SemanticQueryServiceImpl.{DifferentBaseTables, PreviewId, previewMetric}
 
   private type Table = (String, String)
 
@@ -92,14 +102,14 @@ class SemanticQueryServiceImpl(
         Seq.empty,
         req.timeRange,
         req.limit,
-        req.request
+        request = req.request
       )
       response <- execute(orgId, queryReq, resolve).rescue {
         // The definition is the caller's input: a table or column it names that cannot be read is a bad request.
         case e @ (_: NotFoundError | _: TableNotFoundError | _: DbNotFoundError | _: DbExecuteError) =>
           Future.exception(BadRequestError(s"cannot preview the definition: ${e.getMessage}", e))
       }
-    } yield response.copy(querySetting = None)
+    } yield response.copy(querySetting = None, unsavableReason = None)
   }
 
   private def execute(orgId: Long, req: SemanticQueryRequest, resolve: Resolver): Future[SemanticQueryResponse] = {
@@ -115,10 +125,12 @@ class SemanticQueryServiceImpl(
       // Groups are queried in full: a per-group limit would drop rows other groups still need.
       val records = SemanticResultMerger.merge(rows, plans.map(_.output), req.dimensions.map(sortKey))
       val oneBaseTable = groups.size == 1 && plans.forall(_.output.isInstanceOf[ValueOf])
+      val savable = if (oneBaseTable) savableSetting(req, plans, groups.head.head.base) else Left(DifferentBaseTables)
       SemanticQueryResponse(
         headers = req.dimensions.map(dimensionName) ++ plans.map(_.metric.name),
         records = req.limit.fold(records)(records.take),
-        querySetting = if (oneBaseTable) Some(savableSetting(req, plans)) else None
+        querySetting = savable.toOption,
+        unsavableReason = savable.left.toOption
       )
     }
   }
@@ -131,6 +143,10 @@ class SemanticQueryServiceImpl(
       throw BadRequestError(s"unsupported time grain '$grain', expected one of $expected")
     }
     req.timeRange.map(TimeRange.validate).foreach(_.left.foreach(msg => throw BadRequestError(msg)))
+    req.chartType.filterNot(ChartTypes.All.contains).foreach { chartType =>
+      val expected = ChartTypes.All.toSeq.sorted.mkString(", ")
+      throw BadRequestError(s"unsupported chart type '$chartType', expected one of $expected")
+    }
   }
 
   private def plan(resolve: Resolver, id: Long): Future[Plan] = {
@@ -286,15 +302,26 @@ class SemanticQueryServiceImpl(
   private def filters(conditions: Seq[Condition]): Array[Condition] =
     if (conditions.isEmpty) Array.empty else Array(And(conditions.toArray))
 
-  private def savableSetting(req: SemanticQueryRequest, plans: Seq[Plan]): TableChartSetting =
-    TableChartSetting(
-      columns = dimensionColumns(req) ++
-        plans.map(p => TableColumn(p.metric.name, MetricFunction(p.metric.id, p.metric.name))),
-      filters = filters(req.filters)
+  private def savableSetting(req: SemanticQueryRequest, plans: Seq[Plan], base: Table): Either[String, ChartSetting] = {
+    val metrics = plans.map { p =>
+      val timeFields = p.columns.flatMap(_.timeFields).distinct
+      SavableMetric(p.metric.id, p.metric.name, if (timeFields.size == 1) timeFields.headOption else None)
+    }
+    SavableSettingBuilder.build(
+      req.chartType.getOrElse(ChartTypes.Table),
+      dimensionColumns(req),
+      metrics,
+      base,
+      req.filters,
+      req.timeRange
     )
+  }
 }
 
 object SemanticQueryServiceImpl {
+
+  val DifferentBaseTables =
+    "metrics from different base tables cannot be saved as one widget; save them as separate widgets"
 
   /** The id a previewed definition is planned under: no saved metric has id 0. */
   private val PreviewId = 0L

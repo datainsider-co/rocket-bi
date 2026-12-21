@@ -11,12 +11,14 @@ import javax.inject.Inject
 /** @param timeGrain one of Grains.All; groups the field by day, week, month, quarter or year */
 case class DimensionRequest(field: TableField, timeGrain: Option[String])
 
+/** @param chartType one of ChartTypes.All; the chart the savable setting is built for, table when absent */
 case class SemanticQueryRequest(
     metricIds: Seq[Long],
     dimensions: Seq[DimensionRequest],
     filters: Seq[Condition],
     timeRange: Option[TimeRange],
     limit: Option[Int],
+    chartType: Option[String] = None,
     @Inject request: Request = null
 ) extends LoggedInRequest
 

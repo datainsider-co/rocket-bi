@@ -1,12 +1,14 @@
 package co.datainsider.semantic.service
 
 import co.datainsider.bi.client.JdbcClient
-import co.datainsider.bi.domain.chart.TableChartSetting
+import co.datainsider.bi.domain.chart.{SeriesChartSetting, TableChartSetting}
 import co.datainsider.bi.domain.query.{
   And,
   Condition,
   Equal,
   GreaterThan,
+  GreaterThanOrEqual,
+  LessThan,
   GroupBy,
   MetricFunction,
   NotEqual,
@@ -161,9 +163,10 @@ class SemanticQueryServiceTest extends IntegrationTest {
       dimensions: Seq[DimensionRequest] = Seq(region),
       timeRange: Option[TimeRange] = None,
       filters: Seq[Condition] = Seq.empty,
-      limit: Option[Int] = None
+      limit: Option[Int] = None,
+      chartType: Option[String] = None
   ): SemanticQueryResponse =
-    await(service.query(SemanticQueryRequest(metrics.map(_.id), dimensions, filters, timeRange, limit, request)))
+    await(service.query(SemanticQueryRequest(metrics.map(_.id), dimensions, filters, timeRange, limit, chartType, request)))
 
   test("one metric grouped by a dimension of a many-to-one table") {
     val r = query(Seq(revenue))
@@ -245,7 +248,7 @@ class SemanticQueryServiceTest extends IntegrationTest {
       relationshipService
     )
 
-    val r = await(semantic.query(SemanticQueryRequest(Seq(revenue.id), Seq(region), Seq.empty, None, None, request)))
+    val r = await(semantic.query(SemanticQueryRequest(Seq(revenue.id), Seq(region), Seq.empty, None, None, request = request)))
 
     assert(r.records == Seq(Seq("north", 150.0), Seq("south", 30.0), Seq("west", 20.0)))
     assert(chartRequests.nonEmpty && chartRequests.forall(_.dashboardId.isEmpty))
@@ -267,6 +270,41 @@ class SemanticQueryServiceTest extends IntegrationTest {
     assert(r.records == Seq(Seq("north", 100.0), Seq("south", 30.0)))
     val functions = r.querySetting.get.asInstanceOf[TableChartSetting].columns.map(_.function).toSeq
     assert(functions == Seq(GroupBy(region.field), MetricFunction(revenue.id, "revenue")))
+  }
+
+  test("a line chart is saved as a series setting with the time range as a filter on the metric's time field") {
+    val r = query(Seq(revenue), timeRange = Some(TimeRange("2024-01-01", "2024-02-01")), chartType = Some("line"))
+
+    val setting = r.querySetting.get.asInstanceOf[SeriesChartSetting]
+    assert(r.unsavableReason.isEmpty)
+    assert(setting.xAxis.function == GroupBy(region.field))
+    assert(setting.yAxis.map(_.function).toSeq == Seq(MetricFunction(revenue.id, "revenue")))
+    val orderDate = TableField(db, "orders", "order_date", "String")
+    assert(setting.filters.length == 1)
+    val And(conditions) = setting.filters.head
+    assert(conditions.toSeq == Seq(GreaterThanOrEqual(orderDate, "2024-01-01"), LessThan(orderDate, "2024-02-01")))
+  }
+
+  test("metrics of two base tables return the reason they cannot be saved") {
+    val r = query(Seq(revenue, visitCount))
+
+    assert(r.querySetting.isEmpty)
+    assert(r.unsavableReason.contains(
+      "metrics from different base tables cannot be saved as one widget; save them as separate widgets"
+    ))
+  }
+
+  test("a query that does not fit the chart type still returns its rows with the reason it cannot be saved") {
+    val r = query(Seq(revenue), chartType = Some("number"))
+
+    assert(r.records.nonEmpty)
+    assert(r.querySetting.isEmpty)
+    assert(r.unsavableReason.contains("a number chart needs one metric and no dimension"))
+  }
+
+  test("an unknown chart type is rejected") {
+    val e = intercept[BadRequestError](query(Seq(revenue), chartType = Some("pie")))
+    assert(e.getMessage == "unsupported chart type 'pie', expected one of column, line, number, table")
   }
 
   test("every request filter must hold") {
