@@ -2,18 +2,26 @@ import { memo } from 'react';
 import { Dropdown } from 'antd';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { ColumnTypeIcon } from '@/shared/schema/ColumnTypeIcon';
-import { TABLE_DRAG_HANDLE_CLASS, type TableNode } from './relationshipGraph.utils';
-
-const NO_NAME = '<<noname>>';
+import { NO_NAME, TABLE_DRAG_HANDLE_CLASS, type TableNode } from './relationshipGraph.utils';
+import { sameTableDrawing } from './tableNodes.utils';
+import { TableOutlineView } from './TableOutlineView';
+import { useZoomedOut } from './useZoomedOut';
 
 /**
  * A table on the relationship canvas (v1 `TableSchemaItem`): the database name, the table header that moves it,
  * and one row per shown column. Each row is a handle, so dragging a row onto another table's row joins them. Its
- * menu expands the table, and removes it where tables can be removed (the global relationships). Showing or hiding
- * rows changes the node's height, which makes React Flow measure the handles again.
+ * menu expands the table, and removes it where tables can be removed (the global relationships). Its size and rows
+ * are computed with the node (`tableNodeLayout`), so React Flow can place it before it is drawn; the stylesheet must
+ * draw it at that size, because React Flow still measures it once it is on screen. Zoomed out, it is a
+ * `TableOutlineView` of the same size.
  */
 function TableNodeViewImpl({ id, data, isConnectable }: NodeProps<TableNode>) {
   const { table, columns, related, expanded, onToggleExpand, onRemove } = data;
+  // Not part of `data`, which reaches React Flow one render after the zoom does: zooming out brings many tables on
+  // screen at once, and each would be drawn in full first, then replaced by its outline.
+  const zoomedOut = useZoomedOut();
+  if (zoomedOut) return <TableOutlineView table={table} columns={columns} related={related} />;
+
   const items = [{ key: 'toggle', label: expanded ? 'Collapse' : 'Expand' }, ...(onRemove ? [{ key: 'remove', label: 'Remove', danger: true }] : [])];
 
   return (
@@ -58,4 +66,4 @@ function TableNodeViewImpl({ id, data, isConnectable }: NodeProps<TableNode>) {
   );
 }
 
-export const TableNodeView = memo(TableNodeViewImpl);
+export const TableNodeView = memo(TableNodeViewImpl, sameTableDrawing);

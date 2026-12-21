@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import { BaseEdge, type EdgeProps } from '@xyflow/react';
-import { TABLE_NODE_WIDTH, bezierPath, curvedBezier, rowCenter } from './curvedPath.utils';
+import { bezierPath, curvedBezier, rowCenter } from './curvedPath.utils';
+import { TABLE_NODE_WIDTH } from './tableNodeLayout.utils';
 import type { RelationshipEdge } from './relationshipGraph.utils';
 
 /** v1's curved connector between two column rows. Clicks are handled by the canvas (`onEdgeClick`). */

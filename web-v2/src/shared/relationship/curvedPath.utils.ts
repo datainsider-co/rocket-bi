@@ -1,8 +1,5 @@
 import type { Point } from './relationship.utils';
 
-/** Width of a table node; lines leave and enter at its sides. */
-export const TABLE_NODE_WIDTH = 209;
-
 interface Bezier {
   readonly start: Point;
   readonly control1: Point;
