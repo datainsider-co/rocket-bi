@@ -47,9 +47,10 @@ ROCKETBI_API_URL=http://localhost:8080 MCP_PUBLIC_URL=http://localhost:8000 pnpm
    claude mcp add --transport http rocketbi http://localhost:8000/mcp
    ```
 
-   `http://localhost:8000` assumes the release gateway (`docker/docker-compose.gateway.yml`, added in a later task)
-   in front of this service on `:3100`. Without the gateway run the service with `MCP_PUBLIC_URL=http://localhost:3100`
-   and add `http://localhost:3100/mcp` instead.
+   `http://localhost:8000` assumes the release gateway (`docker/docker-compose.gateway.yml`, see "MCP and OAuth" in
+   `docker/README.md`) in front of this service, RocketBI's server and web-v2. Without the gateway you cannot sign in, because the
+   authorization server and the consent page must share the origin; with the gateway the service itself can run on any
+   port (`MCP_PORT`, matched by `MCP_UPSTREAM`).
 
 2. In Claude Code run `/mcp`, choose `rocketbi` and Authenticate. The browser opens RocketBI's sign-in and consent
    pages; after you approve, Claude Code can use the tools as you.
@@ -79,3 +80,20 @@ on `sample_v2.sales`: `total_revenue` (targets 5,000,000 a month and 60,000,000 
 | A wrong session id | "RocketBI session expired or invalid, sign in again"; the id is not in the log |
 
 Not tried: a non-admin user, and a conversation in Claude Code itself (the steps were run over the MCP protocol).
+
+## Gateway checks (2026-12-21)
+
+Server from this branch (`ROCKETBI_PUBLIC_URL=http://localhost:8000`) on `:18091`, this service with
+`MCP_PUBLIC_URL=http://localhost:8000` on `:3101`, web-v2 dev server on `:3000`, and the release gateway on `:8000`
+(`docker compose -f docker/docker-compose.yml -f docker/docker-compose.gateway.yml config` reports no error).
+
+| Request | Result |
+|---|---|
+| `GET localhost:8000/.well-known/oauth-authorization-server` | JSON with `issuer` `http://localhost:8000`, `token_endpoint` `http://localhost:8000/api/oauth/token`, PKCE `S256` |
+| `GET localhost:8000/.well-known/oauth-protected-resource` and `.../oauth-protected-resource/mcp` | JSON with `resource` `http://localhost:8000/mcp` and `authorization_servers` `["http://localhost:8000"]` |
+| `POST localhost:8000/mcp` with no token | 401, `WWW-Authenticate: Bearer resource_metadata="http://localhost:8000/.well-known/oauth-protected-resource"` |
+| `POST localhost:8000/api/oauth/register` (loopback redirect URI) | 200 with a `client_id`, so `/api/` reaches the server with the prefix removed |
+| `GET localhost:8000/api/oauth/grants` with no token | 401 from the server |
+| `GET localhost:8000/`, `/oauth/authorize`, `/settings/connected-apps` | 200 from web-v2 |
+
+Not tried by this check: the browser sign-in and consent with Claude Code, and revoking in Connected apps.
