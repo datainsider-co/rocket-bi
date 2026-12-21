@@ -50,7 +50,7 @@ object SavableSettingBuilder {
         Right(NumberChartSetting(value = values.head, filters = filters, options = viz("number_chart_setting")))
       else Left(NumberShape)
     case ChartTypes.Line | ChartTypes.Column =>
-      val options = viz("highcharts_series_chart_setting") + ("chart" -> Map("type" -> chartType))
+      val options = viz("highcharts_series_chart_setting", Map("chart" -> Map("type" -> chartType)))
       (dimensions, values) match {
         case (Seq(x), ys) if ys.nonEmpty =>
           Right(SeriesChartSetting(xAxis = x, yAxis = ys.toArray, filters = filters, options = options))
@@ -60,8 +60,12 @@ object SavableSettingBuilder {
       }
   }
 
-  /** `class_name` of `options` is the visualization web-v2 draws the setting with. */
-  private def viz(className: String): Map[String, Any] = Map("class_name" -> className)
+  /**
+    * `options.class_name` is the visualization web-v2 draws the setting with; `options.options` holds its display
+    * options (Highcharts-like, snake_case), which web-v2 completes with its defaults.
+    */
+  private def viz(className: String, display: Map[String, Any] = Map.empty): Map[String, Any] =
+    Map("class_name" -> className, "options" -> display)
 
   private def rangeConditions(
       metrics: Seq[SavableMetric],

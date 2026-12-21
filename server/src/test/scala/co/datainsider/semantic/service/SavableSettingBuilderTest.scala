@@ -46,7 +46,7 @@ class SavableSettingBuilderTest extends FunSuite {
     assert(setting.yAxis.map(_.function).toSeq == Seq(MetricFunction(7, "revenue"), MetricFunction(8, "order_count")))
     assert(setting.legend.isEmpty)
     assert(setting.options("class_name") == "highcharts_series_chart_setting")
-    assert(setting.options("chart") == Map("type" -> "line"))
+    assert(setting.options("options") == Map("chart" -> Map("type" -> "line")))
   }
 
   test("a column chart with two dimensions and one metric breaks it down by the second dimension") {
@@ -54,7 +54,7 @@ class SavableSettingBuilderTest extends FunSuite {
 
     assert(setting.xAxis == month)
     assert(setting.legend.contains(region))
-    assert(setting.options("chart") == Map("type" -> "column"))
+    assert(setting.options("options") == Map("chart" -> Map("type" -> "column")))
   }
 
   test("a series chart of any other shape cannot be saved") {
