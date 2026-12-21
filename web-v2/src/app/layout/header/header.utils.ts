@@ -1,4 +1,5 @@
 import type { FeatureFlags } from '@/app/featureFlags';
+import { METRICS_PATH } from '@/features/data-warehouse/warehouse.utils';
 
 /** A page the header links to. Paths follow v1 (`web/src/router/Router.ts`) so links keep working as pages land. */
 export interface HeaderLink {
@@ -34,6 +35,7 @@ const BASE_NAV_ITEMS: readonly HeaderNavItem[] = [
       { key: 'schema', label: 'Schema', to: '/data-warehouse/schema' },
       { key: 'query-analysis', label: 'Query Analysis', to: '/data-warehouse/query-editor' },
       { key: 'relationship', label: 'Relationship', to: '/data-warehouse/relationship' },
+      { key: 'metrics', label: 'Metrics', to: METRICS_PATH },
       { key: 'data-cook', label: 'Data Cook', to: '/data-warehouse/data-cook' }
     ]
   }

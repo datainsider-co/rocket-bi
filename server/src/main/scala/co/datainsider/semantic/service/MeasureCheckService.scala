@@ -23,8 +23,12 @@ class MeasureCheckServiceImpl(schema: SchemaLookup) extends MeasureCheckService 
           case Some(table) =>
             val existing = table.columns.map(_.name.toLowerCase).toSet
             columns(measure).find(c => !existing.contains(c.toLowerCase)) match {
-              case Some(missing) => Future.exception(BadRequestError(s"column $missing not found in $dbName.$tblName"))
-              case None          => Future.value(measure)
+              case Some(missing) =>
+                val position = MeasureParser.positionOf(expression, missing).getOrElse(0)
+                Future.exception(
+                  BadRequestError(s"column '$missing' not found in $dbName.$tblName at position $position")
+                )
+              case None => Future.value(measure)
             }
         }
     }

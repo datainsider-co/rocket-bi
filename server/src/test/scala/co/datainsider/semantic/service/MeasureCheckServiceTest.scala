@@ -22,6 +22,12 @@ class MeasureCheckServiceTest extends FunSuite {
     assert(e.getMessage.contains("cost"))
   }
 
+  test("reports where the missing column is, not its table prefix or an earlier column") {
+    def messageOf(expression: String) = intercept[BadRequestError](check("orders", expression)).getMessage
+    assert(messageOf("amount - cost") == "column 'cost' not found in sales.orders at position 9")
+    assert(messageOf("cost.amount * (1 - `cost`)") == "column 'cost' not found in sales.orders at position 19")
+  }
+
   test("rejects a missing table, naming it") {
     val e = intercept[BadRequestError](check("nope", "amount"))
     assert(e.getMessage.contains("sales.nope"))

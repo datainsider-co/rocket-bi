@@ -665,6 +665,47 @@ Chưa kiểm trên M1: chưa tái hiện được cú crash, nên cần người
 - Đã kiểm bằng Playwright trên `pnpm dev`: Create Table với parameter `O'Brien tea` gửi `'O''Brien tea'`, tên `products` bị
   từ chối, `DW12 Obrien` thành `dw12_obrien`; mở `?mode=update` của nó, thêm điều kiện, Ctrl+S, xác nhận, sang Schema.
 
+## Metrics (mới ở v2, 2026-12-16)
+
+Trang Metrics không có ở v1: đây là phần 3a của semantic layer. Thiết kế ở
+[`2026-12-15-semantic-layer-metrics-page-design.md`](../../docs/superpowers/specs/2026-12-15-semantic-layer-metrics-page-design.md).
+Chart builder chọn metric (phần 3b) chưa làm.
+
+- **Code**: API ở `core/semantic`, trang ở `features/data-warehouse/metrics`: `list/`, `detail/`, `form/`, `preview/` (khung
+  xem trước cạnh form), `value/` (giá trị của tháng trọn gần nhất, dùng chung cho danh sách và chi tiết).
+- **Routes**: `/data-warehouse/metrics`, `/metrics/new`, `/metrics/:id`, `/metrics/:id/edit`. `:id` chỉ nhận số nguyên dương.
+
+| Việc | API |
+|---|---|
+| Danh sách, số trên tab | `GET semantic/metrics?status&keyword&from&size&sort` (`sort=widget_count` ở tab Draft) |
+| Chi tiết, các bản | `GET semantic/metrics/{id}` → `{ metric, versions }`, bản cũ nhất đứng đầu |
+| Tạo, sửa, xoá | `POST semantic/metrics`, `PUT` / `DELETE semantic/metrics/{id}` (`?force=true` khi đang có nơi dùng) |
+| Duyệt, huỷ bản chờ | `POST semantic/metrics/certify { ids }` (cả lô hoặc không gì cả), `POST semantic/metrics/{id}/discard_pending` |
+| Quét lại | `POST semantic/metrics/scan` |
+| Nơi đang dùng | `GET semantic/metrics/{id}/usage` (widget), `GET semantic/metrics/{id}/ratios` (tỷ lệ) |
+| Kiểm công thức | `POST semantic/measures/parse { db_name, tbl_name, expression }` |
+| Giá trị | `POST semantic/query` (metric đã lưu), `POST semantic/preview` (định nghĩa chưa lưu hoặc bản chờ) |
+
+- **Quyền**: ai đăng nhập cũng xem được. Tạo, sửa, duyệt, quét, xoá và preview chỉ cho role `11` (`Roles.ADMIN` ở server).
+  Client hỏi ở một chỗ duy nhất: `useIsOrgAdmin` (ẩn nút) và `AdminOnly` (chặn trang form). Role này đọc từ `caas.user_roles`
+  join `caas.role`; chủ tổ chức không tự có, nên thiếu dòng ở một trong hai bảng thì kể cả `root` cũng bị 403.
+- **Bản chờ** (sửa công thức của metric đã duyệt) chưa có hiệu lực, chỉ admin thấy: khối so sánh ở trang chi tiết, dòng trong
+  lịch sử và nhãn "Pending changes" ở danh sách.
+- **Hai con số widget, không bao giờ cộng lại**: "widgets with the same formula" (`evidence.widget_count`, do scan đếm, các
+  widget này tự tính và không bị ảnh hưởng khi sửa metric) và "Linked widgets" (`usage`, sẽ hỏng khi xoá metric). Trước phần
+  3b thì số thứ hai luôn là 0.
+- **Filter của metric**: server AND mọi phần tử ở cấp ngoài cùng, còn trình sửa filter của RLS đọc danh sách ngoài cùng là các
+  nhóm OR. Luôn đổi qua `filterGroupsOfMetric` / `metricFiltersOf` (`metricFilters.utils.ts`), không đưa thẳng.
+- **Giá trị "tháng gần nhất"** là tháng trọn trước tháng hiện tại theo giờ trình duyệt. Metric không có time field (nhiều metric
+  do scan tạo) hiện `—` kèm lý do.
+- **Không dùng `time_grain: month`**: engine đặt sai nhãn tháng trên MySQL (`0043-Dec` cho 2014-01) và chia sai tháng trên
+  PostgreSQL / Redshift. Biểu đồ 6 tháng gọi preview mỗi tháng một lần và tự đặt nhãn.
+- **Đã kiểm** trong trình duyệt (1024px và 375px) với server mới trên bản sao dữ liệu MySQL: quét lại, duyệt nhiều nháp, tạo
+  metric (công thức sai tên cột bị chặn, preview 6 tháng khớp tổng tính bằng SQL), sửa metric đã duyệt (so sánh hai bản, chỉ sửa
+  mô tả thì không sinh bản chờ), huỷ bản chờ, xoá, tab Broken.
+- **Chưa kiểm trên server thật**: thêm chỉ tiêu, cảnh báo mất điều kiện khi sửa filter phức tạp, đăng nhập bằng người không phải
+  admin, nguồn dữ liệu khác MySQL. Ba việc đầu mới có unit test.
+
 ## Các bước
 
 | Bước | Phạm vi | Trạng thái |

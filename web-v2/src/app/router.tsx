@@ -67,6 +67,22 @@ const dataCookRoute: RouteObject = {
   ]
 };
 
+/** Metrics, new in v2. `metrics/new` wins over `metrics/:id`: the router ranks a fixed segment above a param. */
+const metricRoutes: RouteObject[] = [
+  {
+    path: 'metrics',
+    ...lazyPage(() => import('@/features/data-warehouse/metrics/list/MetricsPage'), m => m.MetricsPage)
+  },
+  {
+    path: 'metrics/:id',
+    ...lazyPage(() => import('@/features/data-warehouse/metrics/detail/MetricDetailPage'), m => m.MetricDetailPage)
+  },
+  ...['metrics/new', 'metrics/:id/edit'].map(path => ({
+    path,
+    ...lazyPage(() => import('@/features/data-warehouse/metrics/form/MetricFormPage'), m => m.MetricFormPage)
+  }))
+];
+
 /**
  * Data Warehouse at v1's paths, old `/data-management/*` links included. The server has no trash (`DATA_WAREHOUSE.md`,
  * DW0), so v1's Trash page goes to the listing.
@@ -94,6 +110,7 @@ const warehouseRoutes: RouteObject[] = [
         path: 'relationship',
         ...lazyPage(() => import('@/features/data-warehouse/relationship/RelationshipPage'), m => m.RelationshipPage)
       },
+      ...metricRoutes,
       dataCookRoute
     ]
   }

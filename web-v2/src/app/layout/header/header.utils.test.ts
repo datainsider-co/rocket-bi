@@ -102,4 +102,18 @@ describe('headerNavItems', () => {
       'data-ingestion'
     ]);
   });
+
+  it('lists the Data Warehouse pages, Metrics between Relationship and Data Cook', () => {
+    const warehouse = headerNavItems({ ingestion: false }).find(item => item.key === 'data-warehouse');
+
+    expect(warehouse?.children?.map(link => link.label)).toEqual([
+      'Data Management',
+      'Schema',
+      'Query Analysis',
+      'Relationship',
+      'Metrics',
+      'Data Cook'
+    ]);
+    expect(activeLinkKeys('/data-warehouse/metrics/7/edit', warehouse?.children ?? [])).toEqual(['metrics']);
+  });
 });

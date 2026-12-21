@@ -91,7 +91,7 @@ Metrics                        [Tìm tên / tên khác]   [Quét lại] [+ Metri
   tham số `sort` (xem "Thay đổi server").
 - Mỗi dòng: tên hiển thị (và mã `name` mờ), định nghĩa tóm tắt, số **widget cùng công thức**
   (`evidence.widget_count`, xem "Hai con số widget"), giá trị thử,
-  nhãn "Có bản chờ duyệt" nếu `pending_version_id` có giá trị. Dòng hỏng có biểu tượng cảnh báo và `broken_reason`.
+  nhãn "Có bản chờ duyệt" nếu `pending_version_id` có giá trị (chỉ admin thấy, như bản chờ ở trang chi tiết). Dòng hỏng có biểu tượng cảnh báo và `broken_reason`.
   Click dòng → trang chi tiết.
 - **Định nghĩa tóm tắt** dựng ở client từ cây công thức: `AGG(công thức)` với `COUNT_DISTINCT` hiện `COUNT DISTINCT`;
   có filter thì thêm `· có N điều kiện lọc`; tỷ lệ hiện `Tên tử ÷ Tên mẫu`.
@@ -162,6 +162,8 @@ Lưu:
   định nghĩa hợp lệ.
 - Hiện giá trị của tháng trọn gần nhất và một biểu đồ cột nhỏ 6 tháng trọn gần nhất (nếu có cột thời gian; không có thì
   một con số trên toàn bộ dữ liệu).
+  Biểu đồ gọi `/semantic/preview` **mỗi tháng một lần**, không gộp theo tháng ở server: engine đang đặt sai nhãn tháng trên
+  MySQL và chia sai tháng trên PostgreSQL / Redshift (lỗi có từ trước, sửa riêng).
 - Khi sửa metric **đã duyệt**: hai cột số cạnh nhau, "Đang chạy" (bản đã duyệt, `POST /semantic/query`) và "Sau khi sửa"
   (bản đang nhập), kèm chênh lệch phần trăm.
 
@@ -205,9 +207,9 @@ Có bản chờ duyệt — sửa bởi an, 14/12                [Duyệt] [Hu�
    `/semantic/query`. Chạy định nghĩa truyền vào (chưa lưu) qua cùng đường biên dịch và cùng quyền người gọi (RLS) như
    `/semantic/query`. `definition` kiểu tỷ lệ tham chiếu metric đã có, dùng bản đang chạy (hoặc nháp) của chúng.
 3. `GET /semantic/metrics` thêm `sort` (`name` mặc định, `widget_count` = giảm dần theo số widget dùng, rồi theo tên).
-4. `POST /semantic/query` thêm tuỳ chọn `version: "published" | "pending"` (mặc định `published`) để xem bản chờ duyệt
-   của metric đã lưu; `pending` chỉ cho admin. (Hoặc trang chi tiết gọi `/semantic/preview` với định nghĩa của bản chờ:
-   để người xây chọn, miễn kết quả như nhau.)
+4. Xem giá trị của bản chờ duyệt: trang chi tiết gọi `POST /semantic/preview` (mục 2) với định nghĩa của bản chờ.
+   **Đã chọn cách này** (2026-12-16); tuỳ chọn `version: "published" | "pending"` của `/semantic/query` từng cân nhắc thì
+   bỏ, vì cho cùng kết quả mà thêm một đường quyền riêng cho admin.
 
 5. `GET /semantic/metrics/:id/ratios` (đăng nhập): các metric tỷ lệ có tử hoặc mẫu là metric này (bản nháp, đang chạy
    hoặc chờ duyệt), dùng lại logic `MetricService.ratiosUsing` hiện là private.
@@ -231,4 +233,3 @@ hiện ×100 kèm `%`.
 - Bố cục chi tiết, thành phần UI cụ thể, cách chia thành phần và hook (theo `react-clean-code`).
 - Thư viện / thành phần biểu đồ nhỏ trong khung xem trước (dùng thứ web-v2 đã có).
 - Chia nhỏ thành các bước giao hàng; nên làm thay đổi server trước.
-- Chọn giữa hai cách ở mục 4 của "Thay đổi server".

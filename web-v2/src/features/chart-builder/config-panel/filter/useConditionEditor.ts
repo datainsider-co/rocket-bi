@@ -17,6 +17,8 @@ import { useColumnValues, type ColumnValuesSource } from './useColumnValues';
 /** What a condition can draw on: the chart controls to take values from (none outside a dashboard), where its column is. */
 export interface ConditionEditorContext extends ColumnValuesSource {
   readonly controls: readonly ChartControl[];
+  /** The only conditions to offer, for a filter that can't hold them all (a metric's); every one by default. */
+  readonly conditions?: readonly FilterCondition[] | undefined;
 }
 
 /**
@@ -34,7 +36,7 @@ export function useConditionEditor(condition: ConditionData, context: ConditionE
   return {
     draft,
     input,
-    conditions: conditionChoicesOf(family),
+    conditions: conditionChoicesOf(family, context.conditions),
     /** No mode switch without controls to pick, nor for a condition taking no values. */
     controls: canUseControl(family, draft.condition) ? valueControls : [],
     columnValues,
