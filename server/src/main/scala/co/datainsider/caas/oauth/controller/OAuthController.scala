@@ -2,7 +2,8 @@ package co.datainsider.caas.oauth.controller
 
 import co.datainsider.caas.oauth.domain.{OAuthConfig, OAuthError}
 import co.datainsider.caas.oauth.service.OAuthService
-import co.datainsider.caas.user_profile.controller.http.filter.parser.UserContext.UserContextSyntax
+import co.datainsider.caas.user_profile.controller.http.filter.parser.UserContext.{OAuthPrincipalField, UserContextSyntax}
+import co.datainsider.common.client.exception.InsufficientPermissionError
 import com.twitter.finagle.http.{Request, Response}
 import com.twitter.finatra.http.Controller
 import com.twitter.util.Future
@@ -103,6 +104,15 @@ class OAuthController @Inject() (service: OAuthService, config: OAuthConfig) ext
     service
       .revoke(request.request.getOrganizationId(), request.request.currentUsername, request.clientId)
       .map(_ => Map("success" -> true))
+  }
+
+  /** Who an access token belongs to; the MCP server calls it to answer 401 for an expired or revoked token. */
+  get("/oauth/whoami") { request: Request =>
+    request.ensureLoggedIn
+    request.ctx(OAuthPrincipalField) match {
+      case Some(p) => Map("username" -> p.username, "organization_id" -> p.orgId)
+      case None    => throw InsufficientPermissionError("whoami needs an OAuth access token")
+    }
   }
 
   /** Maps [[OAuthError]] to the RFC 6749 §5.2 body. On the token endpoint `invalid_client` is a 401 and nothing is cached. */

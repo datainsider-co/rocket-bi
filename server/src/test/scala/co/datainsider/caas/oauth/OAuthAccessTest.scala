@@ -159,6 +159,23 @@ class OAuthAccessTest extends FeatureTest {
     assert(lastUsername.contains("test@gmail.com"))
   }
 
+  test("whoami answers the user of an access token") {
+    val (token, _) = accessToken(Admin)
+    val r = server.httpGet("/oauth/whoami", headers = bearer(token), andExpect = Status.Ok)
+    assert(r.contentString == s"""{"username":"$Admin","organization_id":$OrgId}""")
+  }
+
+  test("whoami is 401 for an expired or revoked access token") {
+    server.httpGet("/oauth/whoami", headers = bearer(accessToken(Admin, ttlMs = -1000L)._1), andExpect = Status.Unauthorized)
+    val (revoked, _) = accessToken(Admin)
+    assert(Await.result(repo.deleteGrants(OrgId, Admin, "client-1")) > 0)
+    server.httpGet("/oauth/whoami", headers = bearer(revoked), andExpect = Status.Unauthorized)
+  }
+
+  test("whoami is 403 for a session login") {
+    server.httpGet("/oauth/whoami", headers = Map("Authorization" -> "some-session-id"), andExpect = Status.Forbidden)
+  }
+
   test("a failed resolve never logs the token") {
     val context = LoggerFactory.getILoggerFactory.asInstanceOf[LoggerContext]
     val loggers: Seq[Logger] = Seq(context.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME), context.getLogger("co.datainsider"))

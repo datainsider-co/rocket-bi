@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { protectedResourceMetadata, unauthorizedHeader } from './auth.ts';
+import { invalidTokenHeader, protectedResourceMetadata, unauthorizedHeader } from './auth.ts';
 
 const config = { apiUrl: 'http://api', webUrl: 'http://web', publicUrl: 'http://localhost:8000', issuer: 'http://localhost:8000' };
 
@@ -28,6 +28,14 @@ describe('unauthorizedHeader', () => {
   it('strips trailing slashes from the public URL', () => {
     expect(unauthorizedHeader({ ...config, publicUrl: 'http://localhost:8000/' })).toBe(
       'Bearer resource_metadata="http://localhost:8000/.well-known/oauth-protected-resource"'
+    );
+  });
+});
+
+describe('invalidTokenHeader', () => {
+  it('says the token is invalid and points to the protected resource metadata', () => {
+    expect(invalidTokenHeader({ ...config, publicUrl: 'http://localhost:8000/' })).toBe(
+      'Bearer error="invalid_token", resource_metadata="http://localhost:8000/.well-known/oauth-protected-resource"'
     );
   });
 });

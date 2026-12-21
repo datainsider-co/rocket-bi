@@ -12,7 +12,8 @@ object OAuthRoutes {
     "POST" -> "/directories/dashboards/search".r,
     "GET" -> """/dashboards/\d+""".r,
     "POST" -> "/dashboards/create".r,
-    "POST" -> """/dashboards/\d+/widgets/create""".r
+    "POST" -> """/dashboards/\d+/widgets/create""".r,
+    "GET" -> "/oauth/whoami".r
   )
 
   /**

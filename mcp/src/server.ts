@@ -2,8 +2,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
-import { protectedResourceMetadata, unauthorizedHeader, type AuthConfig } from './auth.ts';
-import { RocketBiClient, type RocketBi } from './rocketbi/client.ts';
+import { invalidTokenHeader, protectedResourceMetadata, unauthorizedHeader, type AuthConfig } from './auth.ts';
+import { RocketBiClient, RocketBiError, SESSION_INVALID, type RocketBi } from './rocketbi/client.ts';
 import { LIST_METRICS_DESCRIPTION, listMetrics } from './tools/listMetrics.ts';
 import { QUERY_METRICS_DESCRIPTION, queryMetrics, queryShape } from './tools/queryMetrics.ts';
 import { guard } from './tools/result.ts';
@@ -90,8 +90,8 @@ export function bearerToken(req: IncomingMessage): string | undefined {
 }
 
 /**
- * `POST /mcp`: Streamable HTTP without sessions, one server per request; `GET /health`. The token is used to call
- * RocketBI and is never logged.
+ * `POST /mcp`: Streamable HTTP without sessions, one server per request; `GET /health`. The token is checked with
+ * RocketBI (`GET /oauth/whoami`) first, so an expired or revoked token gets HTTP 401; it is never logged.
  */
 export function createHttpHandler(
   config: Config,
@@ -119,7 +119,19 @@ export function createHttpHandler(
       return sendRpcError(res, 400, 'Request body must be JSON-RPC');
     }
 
-    const server = createServer(makeClient(token), config);
+    const client = makeClient(token);
+    try {
+      await client.get('/oauth/whoami');
+    } catch (e) {
+      if (e instanceof RocketBiError && e.status === 401) {
+        res.setHeader('WWW-Authenticate', invalidTokenHeader(config));
+        return sendRpcError(res, 401, SESSION_INVALID);
+      }
+      console.error('token check failed:', e instanceof RocketBiError ? `HTTP ${e.status}` : 'RocketBI unreachable');
+      return sendRpcError(res, 502, 'RocketBI is unavailable, try again later');
+    }
+
+    const server = createServer(client, config);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => {
       void transport.close();

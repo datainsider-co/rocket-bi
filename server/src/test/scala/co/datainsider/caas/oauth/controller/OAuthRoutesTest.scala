@@ -3,7 +3,7 @@ package co.datainsider.caas.oauth.controller
 import org.scalatest.FunSuite
 
 class OAuthRoutesTest extends FunSuite {
-  test("the eight MCP routes are allowed") {
+  test("the nine MCP routes are allowed") {
     Seq(
       "GET" -> "/semantic/catalog",
       "POST" -> "/semantic/query",
@@ -12,9 +12,10 @@ class OAuthRoutesTest extends FunSuite {
       "POST" -> "/directories/dashboards/search",
       "GET" -> "/dashboards/5",
       "POST" -> "/dashboards/create",
-      "POST" -> "/dashboards/12/widgets/create"
+      "POST" -> "/dashboards/12/widgets/create",
+      "GET" -> "/oauth/whoami"
     ).foreach { case (method, path) => assert(OAuthRoutes.isAllowed(method, path), s"$method $path") }
-    assert(OAuthRoutes.allowed.size == 8)
+    assert(OAuthRoutes.allowed.size == 9)
   }
 
   test("a query string does not change the decision") {
@@ -28,6 +29,8 @@ class OAuthRoutesTest extends FunSuite {
       "POST" -> "/semantic/metrics/certify",
       "GET" -> "/oauth/grants",
       "POST" -> "/oauth/authorize/approve",
+      "POST" -> "/oauth/whoami",
+      "GET" -> "/oauth/whoami/",
       "DELETE" -> "/dashboards/5",
       "GET" -> "/dashboards/5/../../admin",
       "POST" -> "/semantic/catalog",

@@ -1,7 +1,8 @@
 import { createServer as createHttpServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { protectedResourceMetadata, unauthorizedHeader } from './auth.ts';
+import { invalidTokenHeader, protectedResourceMetadata, unauthorizedHeader } from './auth.ts';
+import { RocketBiError, SESSION_INVALID } from './rocketbi/client.ts';
 import { createHttpHandler, type Config } from './server.ts';
 import { FakeRocketBi, catalog } from './testing/fakeRocketBi.ts';
 
@@ -9,8 +10,10 @@ const config: Config = { apiUrl: 'http://rocket', webUrl: 'http://web', publicUr
 let server: Server | undefined;
 const tokens: string[] = [];
 
-async function start(): Promise<string> {
-  const fake = new FakeRocketBi({ 'GET /semantic/catalog': catalog });
+const whoami = { username: 'alice', organization_id: 1 };
+
+async function start(whoamiRoute: unknown = whoami): Promise<string> {
+  const fake = new FakeRocketBi({ 'GET /semantic/catalog': catalog, 'GET /oauth/whoami': whoamiRoute });
   const handler = createHttpHandler(config, token => {
     tokens.push(token);
     return fake;
@@ -80,6 +83,37 @@ describe('HTTP', () => {
     const json = (await response.json()) as { result: { structuredContent: { metrics: { name: string }[] } } };
     expect(json.result.structuredContent.metrics.map(m => m.name)).toEqual(['doanh_thu']);
     expect(tokens).toEqual(['ssid-2']);
+  });
+
+  it('answers 401 with error="invalid_token" when RocketBI rejects the token', async () => {
+    const base = await start(() => {
+      throw new RocketBiError(401, SESSION_INVALID);
+    });
+    const response = await fetch(`${base}/mcp`, {
+      method: 'POST',
+      headers: { ...headers, Authorization: 'Bearer rbi_at_dead' },
+      body: rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } })
+    });
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get('www-authenticate')).toBe(invalidTokenHeader(config));
+    expect(await response.text()).not.toContain('rbi_at_dead');
+  });
+
+  it('answers 502 without the token when RocketBI cannot check the token', async () => {
+    const base = await start(() => {
+      throw new Error('connect ECONNREFUSED for rbi_at_secret');
+    });
+    const response = await fetch(`${base}/mcp`, {
+      method: 'POST',
+      headers: { ...headers, Authorization: 'Bearer rbi_at_secret' },
+      body: rpc('tools/list')
+    });
+
+    expect(response.status).toBe(502);
+    const text = await response.text();
+    expect(JSON.parse(text)).toMatchObject({ jsonrpc: '2.0', error: { code: -32000 } });
+    expect(text).not.toContain('rbi_at_secret');
   });
 
   it('answers health checks', async () => {

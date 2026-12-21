@@ -57,9 +57,10 @@ ROCKETBI_API_URL=http://localhost:8080 MCP_PUBLIC_URL=http://localhost:8000 pnpm
 3. Ask, for example: "which metrics are there?", "revenue by region in November 2017", "save it as a column chart
    to a new dashboard named MCP test", "is dashboard <name> on track?".
 
-You can revoke the connection in RocketBI (Connected apps). After that a tool call fails with "RocketBI
-authorization expired or revoked, reconnect RocketBI in your AI client", and you sign in again from the client's `/mcp`
-menu. The client refreshes an expired access token by itself.
+You can revoke the connection in RocketBI (Connected apps). Every `POST /mcp` first checks the token with RocketBI
+(`GET /oauth/whoami`); an expired or revoked token gets HTTP 401 with `WWW-Authenticate: Bearer error="invalid_token",
+resource_metadata=...`, so the client refreshes an expired access token by itself and, after a revoke, prompts you to
+reconnect RocketBI (sign in again from the client's `/mcp` menu). If RocketBI cannot be reached the answer is 502.
 
 Only certified metrics are visible: an admin certifies them on the Metrics page of web-v2 (or with
 `POST /semantic/metrics/certify`).

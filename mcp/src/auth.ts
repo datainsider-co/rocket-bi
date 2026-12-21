@@ -29,3 +29,8 @@ export function protectedResourceMetadata(config: AuthConfig): ProtectedResource
 export function unauthorizedHeader(config: AuthConfig): string {
   return `Bearer resource_metadata="${trimSlashes(config.publicUrl)}/.well-known/oauth-protected-resource"`;
 }
+
+/** `WWW-Authenticate` of a 401 for an expired or revoked token (RFC 6750 §3): the client refreshes or reconnects. */
+export function invalidTokenHeader(config: AuthConfig): string {
+  return `Bearer error="invalid_token", resource_metadata="${trimSlashes(config.publicUrl)}/.well-known/oauth-protected-resource"`;
+}
