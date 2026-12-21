@@ -4,6 +4,7 @@ import { App } from 'antd';
 import { useDi } from '@/app/di/DiContext';
 import type { EtlJob } from '@/core/data-cook/EtlJob';
 import { EtlService } from '@/core/data-cook/EtlService';
+import { useConfirm } from '@/shared/dialogs/ConfirmContext';
 import { toErrorMessage } from '@/shared/http/errorMessage';
 import { etlsChanged } from '../dataCookQueries';
 import { deleteForeverText, forceRunMessage, restoreEtlText, trashEtlText } from './etlListing.utils';
@@ -12,7 +13,6 @@ interface ConfirmText {
   readonly title: string;
   readonly content: string;
   readonly okText: string;
-  readonly danger: boolean;
 }
 
 /**
@@ -22,7 +22,8 @@ interface ConfirmText {
 export function useEtlActions(now: () => number = Date.now) {
   const service = useDi(EtlService);
   const queryClient = useQueryClient();
-  const { modal, message } = App.useApp();
+  const { message } = App.useApp();
+  const ask = useConfirm();
   const options = {
     onSettled: () => void etlsChanged(queryClient),
     onError: (error: Error) => void message.error(toErrorMessage(error))
@@ -54,9 +55,8 @@ export function useEtlActions(now: () => number = Date.now) {
 
   /** The error shows as a toast; the confirm closes either way. */
   const confirm = useCallback(
-    ({ title, content, okText, danger }: ConfirmText, run: () => Promise<unknown>) =>
-      void modal.confirm({ title, content, okText, okButtonProps: { danger }, onOk: () => run().catch(() => undefined) }),
-    [modal]
+    ({ title, content, okText }: ConfirmText, run: () => Promise<unknown>) => ask({ title, message: content, okText, onOk: () => run().catch(() => undefined) }),
+    [ask]
   );
 
   return {
@@ -64,17 +64,17 @@ export function useEtlActions(now: () => number = Date.now) {
     forceRun: forceRun.mutateAsync,
     cancel: cancel.mutate,
     confirmTrash: useCallback(
-      (etl: EtlJob) => confirm({ title: 'Delete ETL', content: trashEtlText(etl), okText: 'Delete', danger: true }, () => trashEtl(etl)),
+      (etl: EtlJob) => confirm({ title: 'Delete ETL', content: trashEtlText(etl), okText: 'Delete' }, () => trashEtl(etl)),
       [confirm, trashEtl]
     ),
     confirmRestore: useCallback(
-      (etl: EtlJob) => confirm({ title: 'Restore ETL', content: restoreEtlText(etl), okText: 'Restore', danger: false }, () => restoreEtl(etl)),
+      (etl: EtlJob) => confirm({ title: 'Restore ETL', content: restoreEtlText(etl), okText: 'Restore' }, () => restoreEtl(etl)),
       [confirm, restoreEtl]
     ),
     confirmDeleteForever: useCallback(
       (etl: EtlJob) =>
         confirm(
-          { title: 'Delete ETL forever', content: deleteForeverText(etl), okText: 'Delete', danger: true },
+          { title: 'Delete ETL forever', content: deleteForeverText(etl), okText: 'Delete' },
           () => deleteEtlForever(etl)
         ),
       [confirm, deleteEtlForever]

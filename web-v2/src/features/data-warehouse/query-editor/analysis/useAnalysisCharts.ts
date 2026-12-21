@@ -11,6 +11,7 @@ import { SchemaService } from '@/core/schema/SchemaService';
 import { adhocTableQueryOptions } from '@/features/chart-builder/host/useBuilderSession';
 import type { ChartBuilderRequest, ChartSaver } from '@/features/dashboard/edit/chartBuilderBridge';
 import { toErrorMessage } from '@/shared/http/errorMessage';
+import { useConfirm } from '@/shared/dialogs/ConfirmContext';
 import { aliasOf, newViewAlias, nextTempId, tabLabel, tabWidgetJson, withQuery, type AnalysisTab } from './analysis.utils';
 import type { TabsAction } from './analysisTabs';
 
@@ -40,7 +41,8 @@ export function useAnalysisCharts(tabs: readonly AnalysisTab[], analysisId: numb
   const dashboards = useDi(DashboardService);
   const schemas = useDi(SchemaService);
   const queryClient = useQueryClient();
-  const { message, modal } = App.useApp();
+  const { message } = App.useApp();
+  const confirm = useConfirm();
   const [session, setSession] = useState<BuilderSession>();
   const [adding, setAdding] = useState(false);
 
@@ -87,11 +89,10 @@ export function useAnalysisCharts(tabs: readonly AnalysisTab[], analysisId: numb
     setSession({ request: { kind: 'configChart', chart }, sql: tab.sql, parameters, tab });
   };
   const onDelete = (tab: AnalysisTab) => {
-    modal.confirm({
+    confirm({
       title: 'Delete chart',
-      content: `Are you sure that you want to delete "${tabLabel(tab)}"?`,
+      message: `Are you sure that you want to delete "${tabLabel(tab)}"?`,
       okText: 'Delete',
-      okButtonProps: { danger: true },
       onOk: async () => {
         try {
           if (analysisId !== undefined) await dashboards.deleteWidget(analysisId, tab.id);

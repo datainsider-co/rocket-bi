@@ -1,11 +1,11 @@
 import { useMemo } from 'react';
-import { App } from 'antd';
 import type { JsonObject } from '@/core/json/json';
 import type { TableSchema } from '@/core/schema/SchemaService';
 import { useFieldTree } from '@/features/chart-builder/field-tree/useFieldTree';
 import type { BuilderActions } from '@/features/chart-builder/modal/ChartBuilderModalView';
 import { useBuilder } from '@/features/chart-builder/state/BuilderContext';
 import { builderExtraDataOf } from '@/features/chart-builder/state/builderState.utils';
+import { useConfirm } from '@/shared/dialogs/ConfirmContext';
 import { previewQueryOf, storedQueryOf, storedRenderOptionsOf, type ChartOperatorKind } from './etlChart.utils';
 import { useBuilderResult } from './useBuilderResult';
 
@@ -27,16 +27,16 @@ export interface EtlChartBuilderInput {
  */
 export function useEtlChartBuilder({ kind, table, mode, onSubmit, onCancel }: EtlChartBuilderInput) {
   const { state, setting, dirty } = useBuilder();
-  const { modal } = App.useApp();
+  const confirm = useConfirm();
   const tree = useFieldTree({ usedSettings: NO_SETTINGS, adhocTable: table });
   const query = useMemo(() => setting && previewQueryOf(kind, setting), [kind, setting]);
   const result = useBuilderResult(query);
 
   const cancel = () => {
     if (!dirty) return onCancel();
-    void modal.confirm({
+    confirm({
       title: 'Discard changes?',
-      content: 'The changes to this table will be lost.',
+      message: 'The changes to this table will be lost.',
       okText: 'Discard',
       cancelText: 'Keep editing',
       onOk: onCancel

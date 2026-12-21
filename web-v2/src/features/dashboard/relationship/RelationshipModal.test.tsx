@@ -7,6 +7,7 @@ import { DiProvider } from '@/app/di/DiContext';
 import { createContainer } from '@/core/di/Container';
 import { RelationshipService } from '@/core/relationship/RelationshipService';
 import { SchemaService } from '@/core/schema/SchemaService';
+import { ConfirmProvider } from '@/shared/dialogs/ConfirmContext';
 import { fixtureRelationshipService, fixtureSchemaService } from '@/shared/relationship/relationship.fixtures';
 import { RelationshipModal } from './RelationshipModal';
 
@@ -23,7 +24,9 @@ function renderModal(editable: boolean, relationships = fixtureRelationshipServi
     <DiProvider container={container}>
       <QueryClientProvider client={queryClient}>
         <AntApp>
-          <RelationshipModal dashboardId={1} editable={editable} open onClose={onClose} />
+          <ConfirmProvider>
+            <RelationshipModal dashboardId={1} editable={editable} open onClose={onClose} />
+          </ConfirmProvider>
         </AntApp>
       </QueryClientProvider>
     </DiProvider>

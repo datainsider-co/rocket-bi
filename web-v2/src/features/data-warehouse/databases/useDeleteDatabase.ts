@@ -5,6 +5,7 @@ import { useDi } from '@/app/di/DiContext';
 import { DatabaseService, type DatabaseEntry } from '@/core/schema/DatabaseService';
 import { toErrorMessage } from '@/shared/http/errorMessage';
 import { schemaKeys } from '@/shared/schema/schemaQueries';
+import { useConfirm } from '@/shared/dialogs/ConfirmContext';
 import { warehouseKeys } from '../warehouseQueries';
 import { deleteDatabaseText } from './databases.utils';
 
@@ -18,7 +19,8 @@ export type DeletableDatabase = Pick<DatabaseEntry, 'name' | 'displayName'>;
 export function useDeleteDatabase(onDeleted?: (entry: DeletableDatabase) => void): (entry: DeletableDatabase) => void {
   const service = useDi(DatabaseService);
   const queryClient = useQueryClient();
-  const { modal, message } = App.useApp();
+  const { message } = App.useApp();
+  const confirm = useConfirm();
 
   const { mutateAsync } = useMutation({
     mutationFn: (entry: DeletableDatabase) => service.delete(entry.name),
@@ -35,15 +37,14 @@ export function useDeleteDatabase(onDeleted?: (entry: DeletableDatabase) => void
 
   return useCallback(
     (entry: DeletableDatabase) => {
-      void modal.confirm({
+      confirm({
         title: 'Delete database',
-        content: deleteDatabaseText(entry),
+        message: deleteDatabaseText(entry),
         okText: 'Delete',
-        okButtonProps: { danger: true },
         // The error shows as a toast; the confirm closes either way.
         onOk: () => mutateAsync(entry).catch(() => undefined)
       });
     },
-    [modal, mutateAsync]
+    [confirm, mutateAsync]
   );
 }

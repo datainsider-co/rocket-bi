@@ -473,25 +473,25 @@ it('tells when it is open', …);                               // onOpened gọ
 **Interfaces:**
 - Consumes: `useConfirm`, `ConfirmRequest` (Task 6).
 
-- [ ] **Step 1: Viết test.** `SchemaPage.test.tsx`: xoá bảng mở `getByRole('dialog', { name: 'Delete table' })`, Cancel thì
+- [x] **Step 1: Viết test.** `SchemaPage.test.tsx`: xoá bảng mở `getByRole('dialog', { name: 'Delete table' })`, Cancel thì
   `dropTable` không được gọi. `RelationshipPage.test.tsx`: có thay đổi, bấm "Discard Changes" rồi điều hướng đi nơi khác khi
   hộp còn mở: hộp đổi thành "Leave without saving?", bấm Stay thì URL không đổi và điều hướng lần nữa vẫn hỏi lại.
 
-- [ ] **Step 2:** Chạy hai file đó. Expected: FAIL.
+- [x] **Step 2:** Chạy hai file đó. Expected: FAIL.
 
-- [ ] **Step 3:** Đổi `modal.confirm({ title, content, okText, cancelText, onOk, onCancel })` thành
+- [x] **Step 3:** Đổi `modal.confirm({ title, content, okText, cancelText, onOk, onCancel })` thành
   `confirm({ title, message: content, … })`, giữ nguyên chữ và nhãn từng chỗ, bỏ `okButtonProps`. `useEtlActions` bỏ luôn
   trường `danger` của `ConfirmText`. Giữ `modal.warning` (`useTableFromQuery`) và `modal.error` (`useOperatorDialog`): đó là
   hộp báo tin một nút, không phải câu hỏi.
 
-- [ ] **Step 4:** `grep -rn "modal\.confirm" src/features/data-warehouse src/features/data-cook src/shared`. Expected: không có
+- [x] **Step 4:** `grep -rn "modal\.confirm" src/features/data-warehouse src/features/data-cook src/shared`. Expected: không có
   kết quả. `pnpm vitest run src/features/data-warehouse src/features/data-cook src/features/dashboard src/shared`. Expected:
   PASS; test cũ chỉ được sửa phần tìm phần tử, không sửa điều được kiểm.
 
 - [ ] **Step 5:** Trên app: xoá field trong Manage Fields, Cancel khi builder Transform có thay đổi, Discard khi Relationship
   đang toàn màn hình. Hộp phải nằm trên cùng.
 
-- [ ] **Step 6:** Commit: "Ask with v1's confirm in Data Warehouse and Data Cook".
+- [x] **Step 6:** Commit: "Ask with v1's confirm in Data Warehouse and Data Cook".
 
 ---
 

@@ -11,6 +11,7 @@ import type { TableRef } from '@/core/schema/SchemaEditService';
 import { toErrorMessage } from '@/shared/http/errorMessage';
 import { LEAVE_CONTENT, LEAVE_TITLE, useUnsavedGuard } from '@/shared/routing/useUnsavedGuard';
 import { tableDataKeys } from '@/shared/table-data/tableData.utils';
+import { useConfirm } from '@/shared/dialogs/ConfirmContext';
 import { warehouseKeys } from '../../warehouseQueries';
 import { newPolicyValues, policyValuesOf, rlsFormSchema, toRlsPolicy, type RlsFormValues } from './rls.utils';
 
@@ -38,7 +39,8 @@ export interface RlsEditor {
 export function useRlsEditor(table: TableRef, policies: readonly RlsPolicy[], onDone: () => void): RlsEditor {
   const service = useDi(RlsPolicyService);
   const queryClient = useQueryClient();
-  const { modal, message } = App.useApp();
+  const { message } = App.useApp();
+  const confirm = useConfirm();
   const form = useForm<RlsFormValues>({ resolver: zodResolver(rlsFormSchema), defaultValues: { policies: policies.map(policyValuesOf) } });
   const { fields, append, remove } = useFieldArray({ control: form.control, name: 'policies' });
   const [filterRow, setFilterRow] = useState<number>();
@@ -64,8 +66,8 @@ export function useRlsEditor(table: TableRef, policies: readonly RlsPolicy[], on
 
   const onCancel = useCallback(() => {
     if (!dirty) return onDone();
-    modal.confirm({ title: LEAVE_TITLE, content: LEAVE_CONTENT, okText: 'Leave', cancelText: 'Cancel', onOk: onDone });
-  }, [dirty, modal, onDone]);
+    confirm({ title: LEAVE_TITLE, message: LEAVE_CONTENT, okText: 'Leave', cancelText: 'Cancel', onOk: onDone });
+  }, [dirty, confirm, onDone]);
 
   return {
     control: form.control,

@@ -8,6 +8,7 @@ import { deleteColumnMessage } from '@/features/chart-builder/field-actions/fiel
 import type { FormulaFieldTarget } from '@/features/chart-builder/field-actions/useFormulaFieldForm';
 import { toErrorMessage } from '@/shared/http/errorMessage';
 import { schemaKeys } from '@/shared/schema/schemaQueries';
+import { useConfirm } from '@/shared/dialogs/ConfirmContext';
 import { warehouseKeys } from '../../warehouseQueries';
 
 /** What the tree and the Measure / Calculated Field tabs do with a table's formulas. */
@@ -32,7 +33,8 @@ export interface FormulaColumns {
 export function useFormulaColumns(): FormulaColumns {
   const edit = useDi(SchemaEditService);
   const queryClient = useQueryClient();
-  const { modal, message } = App.useApp();
+  const { message } = App.useApp();
+  const confirm = useConfirm();
   const [dialog, setDialog] = useState<FormulaFieldTarget>();
 
   const refresh = useCallback(
@@ -48,11 +50,10 @@ export function useFormulaColumns(): FormulaColumns {
       onAdd: (kind, table) => setDialog({ kind, table }),
       onEdit: (kind, table, column) => setDialog({ kind, table, editing: column }),
       onDelete: (kind, table, column) =>
-        void modal.confirm({
+        confirm({
           title: 'Delete',
-          content: deleteColumnMessage(kind, column),
+          message: deleteColumnMessage(kind, column),
           okText: 'Delete',
-          okButtonProps: { danger: true },
           onOk: async () => {
             try {
               await edit.deleteColumn(table, kind, column.name);
@@ -64,7 +65,7 @@ export function useFormulaColumns(): FormulaColumns {
           }
         })
     }),
-    [edit, modal, message, refresh]
+    [edit, confirm, message, refresh]
   );
 
   const onSaved = useCallback(

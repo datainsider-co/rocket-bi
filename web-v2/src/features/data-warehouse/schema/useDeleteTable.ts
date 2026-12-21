@@ -5,6 +5,7 @@ import { useDi } from '@/app/di/DiContext';
 import { SchemaEditService, type TableRef } from '@/core/schema/SchemaEditService';
 import { toErrorMessage } from '@/shared/http/errorMessage';
 import { schemaKeys } from '@/shared/schema/schemaQueries';
+import { useConfirm } from '@/shared/dialogs/ConfirmContext';
 import { warehouseKeys } from '../warehouseQueries';
 
 export type DeletableTable = TableRef & { readonly displayName: string };
@@ -16,7 +17,8 @@ export type DeletableTable = TableRef & { readonly displayName: string };
 export function useDeleteTable(onDeleted?: (table: DeletableTable) => void): (table: DeletableTable) => void {
   const service = useDi(SchemaEditService);
   const queryClient = useQueryClient();
-  const { modal, message } = App.useApp();
+  const { message } = App.useApp();
+  const confirm = useConfirm();
 
   const { mutateAsync } = useMutation({
     mutationFn: (table: DeletableTable) => service.dropTable(table),
@@ -32,14 +34,13 @@ export function useDeleteTable(onDeleted?: (table: DeletableTable) => void): (ta
 
   return useCallback(
     (table: DeletableTable) => {
-      void modal.confirm({
+      confirm({
         title: 'Delete table',
-        content: `Are you sure to permanently delete table '${table.displayName}'?`,
+        message: `Are you sure to permanently delete table '${table.displayName}'?`,
         okText: 'Delete',
-        okButtonProps: { danger: true },
         onOk: () => mutateAsync(table).catch(() => undefined)
       });
     },
-    [modal, mutateAsync]
+    [confirm, mutateAsync]
   );
 }

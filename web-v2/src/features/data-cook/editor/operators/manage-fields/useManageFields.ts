@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
-import { App } from 'antd';
 import type { ExpressionFieldConfiguration, FieldConfiguration } from '@/core/data-cook/EtlOperator';
+import { useConfirm } from '@/shared/dialogs/ConfirmContext';
 import { fieldRows, newExpressionField, type FieldRow } from '../manageFields.utils';
 
 /** The expression dialog: a new one, or the one at `index`. */
@@ -19,7 +19,7 @@ export function useManageFields(
   initialExtraFields: readonly ExpressionFieldConfiguration[],
   onSubmit: (fields: readonly FieldConfiguration[], extraFields: readonly ExpressionFieldConfiguration[]) => void
 ) {
-  const { modal } = App.useApp();
+  const confirm = useConfirm();
   const [fields, setFields] = useState(initialFields);
   const [extraFields, setExtraFields] = useState(initialExtraFields);
   const [keyword, setKeyword] = useState('');
@@ -44,14 +44,13 @@ export function useManageFields(
   );
   const removeExpression = useCallback(
     (index: number) =>
-      void modal.confirm({
+      confirm({
         title: 'Delete Field',
-        content: `Are you sure that you want to remove the field ${extraFields[index]?.displayName ?? ''}?`,
+        message: `Are you sure that you want to remove the field ${extraFields[index]?.displayName ?? ''}?`,
         okText: 'Delete',
-        okButtonProps: { danger: true },
         onOk: () => setExtraFields(current => current.filter((_, at) => at !== index))
       }),
-    [modal, extraFields]
+    [confirm, extraFields]
   );
 
   return {

@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { App } from 'antd';
 import type { RelationshipInfo } from '@/core/relationship/RelationshipInfo';
+import { useConfirm } from '@/shared/dialogs/ConfirmContext';
 import type { RelationshipEditorState } from './useRelationshipEditor';
 
 /**
@@ -18,7 +19,8 @@ function errorMessage(error: unknown): string {
 
 /** Save and Discard Changes of the control bar. `onSaved` runs once the server took it (the dashboard closes). */
 export function useRelationshipEditActions(saver: RelationshipSaver, editor: Pick<RelationshipEditorState, 'discard' | 'toSaveInfo'>, onSaved: () => void) {
-  const { modal, message } = App.useApp();
+  const { message } = App.useApp();
+  const confirm = useConfirm();
   const { save, saving } = saver;
   const { discard, toSaveInfo } = editor;
 
@@ -30,13 +32,13 @@ export function useRelationshipEditActions(saver: RelationshipSaver, editor: Pic
   }, [save, toSaveInfo, onSaved, message]);
 
   const onDiscard = useCallback(() => {
-    void modal.confirm({
+    confirm({
       title: 'Discard changes',
-      content: 'Are you sure you want to discard the changes you made?',
+      message: 'Are you sure you want to discard the changes you made?',
       okText: 'Discard',
       onOk: discard
     });
-  }, [modal, discard]);
+  }, [confirm, discard]);
 
   return { saving, onSave, onDiscard };
 }
