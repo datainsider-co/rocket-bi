@@ -6,6 +6,7 @@ import { DashboardModule } from '@/core/dashboard/DashboardModule';
 import { DataCookModule } from '@/core/data-cook/DataCookModule';
 import { DirectoryModule } from '@/core/directory/DirectoryModule';
 import { IngestionModule } from '@/core/ingestion/IngestionModule';
+import { OAuthModule } from '@/core/oauth/OAuthService';
 import { PermissionModule } from '@/core/permission/PermissionModule';
 import { QueryModule } from '@/core/query/QueryService';
 import { RelationshipModule } from '@/core/relationship/RelationshipModule';
@@ -37,5 +38,6 @@ export const appModules: readonly DiModule[] = [
   ShareModule,
   IngestionModule,
   DataCookModule,
-  AdminModule
+  AdminModule,
+  OAuthModule
 ];

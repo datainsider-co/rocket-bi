@@ -40,6 +40,9 @@ trait DirectoryService {
 
   def listShared(request: ListDirectoriesRequest): Future[Array[Directory]]
 
+  /** Dashboards the user owns or that are shared with them, whose name contains the keyword. */
+  def searchDashboards(request: SearchDashboardsRequest): Future[PaginationResponse[Directory]]
+
   def listSharedDirectories(request: ListDirectoriesRequest): Future[Array[Directory]]
 
   def listSharedRoot(request: ListDirectoriesRequest): Future[Array[Directory]]
@@ -184,6 +187,26 @@ class DirectoryServiceImpl @Inject() (
       directories <- listSharedDirs(request)
       directories2 <- listDashboardSharedAsDirectories(request)
     } yield (directories ++ directories2)
+  }
+
+  override def searchDashboards(request: SearchDashboardsRequest): Future[PaginationResponse[Directory]] = {
+    val orgId: Long = getOrgId(request.currentOrganizationId)
+    if (request.from < 0) throw BadRequestError(s"from must not be negative, got ${request.from}")
+    if (request.size <= 0) throw BadRequestError(s"size must be positive, got ${request.size}")
+    val all = ListDirectoriesRequest(isRemoved = Some(false), from = 0, size = Int.MaxValue, request = request.request)
+    for {
+      owned <- directoryRepository.list(
+        orgId,
+        all.copy(ownerId = Some(request.currentUsername), directoryType = Some(DirectoryType.Dashboard))
+      )
+      shared <- listShared(all)
+    } yield DashboardSearch.select(
+      owned,
+      shared,
+      request.keyword,
+      request.from,
+      math.min(request.size, SearchDashboardsRequest.MaxSize)
+    )
   }
 
   override def listParents(request: GetDirectoryRequest): Future[ParentDirectoriesResponse] = {

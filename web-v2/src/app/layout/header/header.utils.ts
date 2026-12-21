@@ -58,6 +58,7 @@ export function headerNavItems(flags: FeatureFlags): readonly HeaderNavItem[] {
 
 export const USER_PROFILE_PATH = '/settings/user-profile/me';
 export const ORGANIZATION_SETTINGS_PATH = '/settings/organization';
+export const CONNECTED_APPS_PATH = '/settings/connected-apps';
 export const SETTINGS_PATHS: readonly string[] = ['/settings'];
 
 /** Shown when the organization has no name yet. */

@@ -5,7 +5,7 @@ import co.datainsider.bi.domain.Directory
 import co.datainsider.bi.domain.Directory.{MyData, Shared}
 import co.datainsider.bi.domain.Ids.{DirectoryId, UserId}
 import co.datainsider.bi.domain.request._
-import co.datainsider.bi.domain.response.{DirectoryResponse, ParentDirectoriesResponse}
+import co.datainsider.bi.domain.response.{DirectoryResponse, PaginationResponse, ParentDirectoriesResponse}
 import co.datainsider.bi.service._
 import co.datainsider.bi.util.profiler.Profiler
 import co.datainsider.bi.util.tracker.{ActionType, ResourceType, UserActivityTracker}
@@ -114,6 +114,17 @@ class DirectoryController @Inject() (
     .post(s"/directories/quick_list") { request: ListDirectoriesRequest =>
       Profiler(s"/directories/quick_list") {
         directoryService.quickList(request)
+      }
+    }
+
+  filter[MustLoggedInFilter]
+    .post(s"/directories/dashboards/search") { request: SearchDashboardsRequest =>
+      Profiler(s"/directories/dashboards/search") {
+        val orgId = getOrganizationId(request.currentOrganizationId)
+        for {
+          page <- directoryService.searchDashboards(request)
+          responses <- enhanceWithUserProfile(orgId, page.data)
+        } yield PaginationResponse(responses, page.total)
       }
     }
 

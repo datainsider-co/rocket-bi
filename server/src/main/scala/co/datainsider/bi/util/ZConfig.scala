@@ -11,7 +11,7 @@ import scala.collection.JavaConversions._
 object ZConfig {
 
   val env = System.getProperty("mode", "local")
-  val config = ConfigFactory.load().withFallback(ConfigFactory.parseFile(new File("conf/" + env + ".conf")))
+  val config = ConfigFactory.load().withFallback(ConfigFactory.parseFile(new File("conf/" + env + ".conf"))).resolve()
   def isDevMode = Set("local", "development").contains(env.toLowerCase)
 
   def getInt(s: String): Int = config.getInt(s)

@@ -9,6 +9,9 @@ import co.datainsider.caas.admin.controller.http.{AdminUserController, SettingCo
 import co.datainsider.caas.admin.module.AdminAccessFilterModule
 import co.datainsider.caas.apikey.controller.http.ApiKeyController
 import co.datainsider.caas.apikey.module.{ApiKeyModule, TestApiKeyModule}
+import co.datainsider.caas.oauth.controller.OAuthController
+import co.datainsider.caas.oauth.filter.OAuthRouteFilter
+import co.datainsider.caas.oauth.module.OAuthModule
 import co.datainsider.caas.login_provider.module.LoginProviderModule
 import co.datainsider.caas.user_caas.module.CaasModule
 import co.datainsider.caas.user_profile.controller.http.filter.parser.{LoggedInUserParser, OrganizationParser}
@@ -59,7 +62,8 @@ class Server extends HttpServer {
       LoginProviderModule,
       CaasModule,
       UserProfileModule,
-      ApiKeyModule
+      ApiKeyModule,
+      OAuthModule
     )
 
   override protected def configureHttp(router: HttpRouter): Unit = {
@@ -67,6 +71,7 @@ class Server extends HttpServer {
       .filter[CORSFilter](beforeRouting = true)
       .filter[CommonFilters]
       .filter[LoggedInUserParser]
+      .filter[OAuthRouteFilter]
       .add[HealthController]
       .add[ContactUsController]
       .add[ShareTokenParser, LicenseFilter, QueryController]
@@ -91,6 +96,7 @@ class Server extends HttpServer {
       .add[LicenseFilter, AdminUserController]
       .add[LicenseFilter, AdminPermissionController]
       .add[OrganizationController]
+      .add[OAuthController]
       .add[LicenseFilter, ConnectionController]
       .exceptionMapper[CaseClassExceptionMapping]
       .exceptionMapper[JsonParseExceptionMapping]

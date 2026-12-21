@@ -1,8 +1,10 @@
 package co.datainsider.caas.user_profile.controller.http.filter.parser
 
 import co.datainsider.caas.apikey.domain.response.ApiKeyResponse
+import co.datainsider.caas.oauth.domain.OAuthPrincipal
+import co.datainsider.caas.oauth.service.OAuthLoginBuilder
 import co.datainsider.caas.user_profile.client.{CaasClientService, OrgClientService}
-import co.datainsider.caas.user_profile.controller.http.filter.parser.UserContext.UserAuthField
+import co.datainsider.caas.user_profile.controller.http.filter.parser.UserContext.{OAuthPrincipalField, UserAuthField}
 import co.datainsider.caas.user_profile.domain.org.Organization
 import co.datainsider.caas.user_profile.domain.user.{LoginResponse, SessionInfo, UserInfo, UserProfile}
 import com.twitter.finagle.http.{Request, Response}
@@ -22,6 +24,9 @@ import javax.inject.Inject
 
 object UserContext {
   val UserAuthField = Request.Schema.newField[Option[LoginResponse]]
+
+  /** Set when the request is logged in with an OAuth access token. */
+  val OAuthPrincipalField = Request.Schema.newField[Option[OAuthPrincipal]](None)
 
   implicit class UserContextSyntax(val request: Request) extends AnyVal {
 
@@ -140,14 +145,22 @@ case class MockUserSessionResolver() extends UserSessionResolver {
     }
 }
 
+object DefaultUserSessionResolver {
+  private val BearerScheme = """(?i)^bearer(\s.*)?$""".r
+  private val BearerAccessToken = """^(?i:bearer) (rbi_at_\S+)$""".r
+}
+
 case class DefaultUserSessionResolver @Inject() (
     client: CaasClientService,
-    orgClientService: OrgClientService
+    orgClientService: OrgClientService,
+    oauthLogin: OAuthLoginBuilder
 ) extends UserSessionResolver
     with Logging {
+  import DefaultUserSessionResolver._
 
   override def resolveUser(request: Request): Future[Option[LoginResponse]] = {
     getSessionId(request) match {
+      case Some(header @ BearerScheme(_)) => resolveFromBearer(request, header)
       case Some(sessionId) =>
         client
           .checkSession(sessionId)
@@ -162,6 +175,19 @@ case class DefaultUserSessionResolver @Inject() (
     }
   }
 
+  /** Only `Bearer rbi_at_…` is an OAuth login; any other Bearer value is unauthenticated, never a session id. */
+  private def resolveFromBearer(request: Request, header: String): Future[Option[LoginResponse]] =
+    header match {
+      case BearerAccessToken(token) =>
+        oauthLogin.resolve(token).map(_.map {
+          case (principal, login) =>
+            request.ctx.update(OAuthPrincipalField, Some(principal))
+            login
+        })
+      case _ => Future.None
+    }
+
+  /** The `ssid` cookie wins over the `Authorization` header, so a cookie also wins over a Bearer token. */
   private def getSessionId(request: Request): Option[String] = {
 
     val authCookie = request.cookies.get("ssid").map(_.value).notNullOrEmpty

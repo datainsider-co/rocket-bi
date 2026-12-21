@@ -68,3 +68,15 @@ case class DeleteUserDataRequest(
     transferToEmail: Option[String] = None,
     @Inject request: Request = null
 ) extends LoggedInRequest
+
+/** @param keyword matched against dashboard names, case ignored; size is capped at SearchDashboardsRequest.MaxSize */
+case class SearchDashboardsRequest(
+    keyword: String,
+    from: Int = 0,
+    size: Int = 20,
+    @Inject request: Request = null
+) extends LoggedInRequest
+
+object SearchDashboardsRequest {
+  val MaxSize = 50
+}
