@@ -77,20 +77,20 @@ Xoá: `features/directory/listing/table/{DirectoryTableTheme.tsx,directoryTable.
 - Produces: thư mục tạm ngoài repo (gọi là `$SHOTS`) có hai bộ ảnh; lệnh `npx playwright test unchanged` báo lệch từng
   pixel so với trước khi sửa.
 
-- [ ] **Step 1:** Tạo worktree riêng, nhánh `feat/haonn/v1-look-app-wide` từ `feat/haonn/semantic-metrics-web`
+- [x] **Step 1:** Tạo worktree riêng, nhánh `feat/haonn/v1-look-app-wide` từ `feat/haonn/semantic-metrics-web`
   (`superpowers:using-git-worktrees`); không đổi nhánh ở thư mục gốc vì có phiên khác đang làm ở đó. Chạy
   `pnpm install --frozen-lockfile` trong `web-v2/`. Chép spec và plan này sang rồi commit; không commit
   `2026-12-16-metrics-v1-look.md` của phiên khác. Mọi lệnh từ đây chạy trong worktree.
 
-- [ ] **Step 2:** Chạy dev server riêng, không đụng server cổng 3000 của người dùng:
+- [x] **Step 2:** Chạy dev server riêng, không đụng server cổng 3000 của người dùng:
   `cd web-v2 && VITE_API_TARGET=http://127.0.0.1:8080 pnpm dev --port 3001 --strictPort`. Trang Metrics cần backend demo:
   thêm một server nữa với `VITE_API_TARGET=http://127.0.0.1:18080`, cổng 3002. Chỉ dừng những server tự mở.
 
-- [ ] **Step 3:** Trong `$SHOTS`: `npm init -y && npm i @playwright/test@1.49.1` (Chromium build 1148 đã có trong
+- [x] **Step 3:** Trong `$SHOTS`: `npm init -y && npm i @playwright/test@1.49.1` (Chromium build 1148 đã có trong
   `~/.cache/ms-playwright`, không tải thêm). Viewport 1440×900, đăng nhập một lần bằng tài khoản local trong
   `web-v2/AGENTS.md` rồi dùng lại `storageState`.
 
-- [ ] **Step 4:** `unchanged.spec.ts`, mỗi cảnh một `toHaveScreenshot` với `animations: 'disabled'`, `maxDiffPixels: 0`:
+- [x] **Step 4:** `unchanged.spec.ts`, mỗi cảnh một `toHaveScreenshot` với `animations: 'disabled'`, `maxDiffPixels: 0`:
   - Dashboard "v2 Sample" và "v2 Filters" ở chế độ xem và sửa; menu Adding; menu của một widget; một popover bộ lọc; dialog
     Rename và View As; hộp xác nhận xoá widget (đóng bằng No).
   - "v2 Sample" với theme Anzac: dùng `page.route` đổi `setting.theme_name` trong response tải dashboard thành
@@ -98,10 +98,10 @@ Xoá: `features/directory/listing/table/{DirectoryTableTheme.tsx,directoryTable.
   - Chart builder: tab Build, tab Settings, một dropdown đang mở.
   - `/login`, quên mật khẩu bước 1.
 
-- [ ] **Step 5:** `changed.spec.ts`, mỗi cảnh lưu vào `$SHOTS/$PHASE/<tên>.png` (`PHASE=before|after`): mọi màn và dialog ở
+- [x] **Step 5:** `changed.spec.ts`, mỗi cảnh lưu vào `$SHOTS/$PHASE/<tên>.png` (`PHASE=before|after`): mọi màn và dialog ở
   dòng thứ hai, thứ ba, dark mode và mobile 375px trong bảng "Kiểm tra" của spec.
 
-- [ ] **Step 6:** Chạy `npx playwright test unchanged --update-snapshots`, rồi chạy lại không có cờ. Expected: PASS. Cảnh nào
+- [x] **Step 6:** Chạy `npx playwright test unchanged --update-snapshots`, rồi chạy lại không có cờ. Expected: PASS. Cảnh nào
   tự lệch khi chưa sửa gì thì thêm chờ hoặc `mask`, đến khi hai lần liên tiếp PASS. Chạy `PHASE=before` cho `changed`.
 
 ---
@@ -121,7 +121,7 @@ Xoá: `features/directory/listing/table/{DirectoryTableTheme.tsx,directoryTable.
   lại biến của app bên trong một dashboard theme khác); thuộc tính `data-theme-mode="light|dark"` trên `<html>`; các biến ở
   bảng Step 4.
 
-- [ ] **Step 1: Viết test**
+- [x] **Step 1: Viết test**
 
 ```ts
 // appTheme.test.ts (sửa hai test cũ: colorPrimary '#597fff'; thêm)
@@ -162,15 +162,15 @@ it('keeps the brand blue for what it holds', () => {
 });
 ```
 
-- [ ] **Step 2:** `pnpm vitest run src/app/theme src/features/auth/AuthLayout.test.tsx src/features/dashboard/theme`.
+- [x] **Step 2:** `pnpm vitest run src/app/theme src/features/auth/AuthLayout.test.tsx src/features/dashboard/theme`.
   Expected: FAIL.
 
-- [ ] **Step 3: `appTheme.ts`.** `authTheme(mode)` = nội dung `appTheme` hôm nay cộng `inherit: false`. `appTheme(mode)` =
+- [x] **Step 3: `appTheme.ts`.** `authTheme(mode)` = nội dung `appTheme` hôm nay cộng `inherit: false`. `appTheme(mode)` =
   phần đó với `colorPrimary: '#597fff'`, cộng toàn bộ `token` và `components` đang có trong `dashboardAntdTheme('light_default')`
   (gộp theo từng component), cộng `Layout: { bodyBg: '#f2f2f7' }` ở light. `dashboardAntdTheme` chỉ còn `colorPrimary`,
   `Input.{hoverBorderColor, activeBorderColor}`, `Tabs.{itemHoverColor, itemActiveColor}`, đều bằng accent.
 
-- [ ] **Step 4: `themeVars.css`.** Selector sáng `:root, .app-theme`; tối `:root[data-theme-mode='dark'],
+- [x] **Step 4: `themeVars.css`.** Selector sáng `:root, .app-theme`; tối `:root[data-theme-mode='dark'],
   :root[data-theme-mode='dark'] .app-theme`.
 
 | Biến | Sáng | Tối |
@@ -188,24 +188,24 @@ it('keeps the brand blue for what it holds', () => {
 | `--input-background-color` | `var(--primary)` | `#2a2a2a` |
 | `--danger` | `#ea6b6b` | như sáng |
 
-- [ ] **Step 5: `antdDefaults.css`.** Chuyển mọi rule của `dashboardAntd.css` sang, trừ nhóm `.dashboard-context-menu` (ở
+- [x] **Step 5: `antdDefaults.css`.** Chuyển mọi rule của `dashboardAntd.css` sang, trừ nhóm `.dashboard-context-menu` (ở
   lại). Thay tiền tố `.dashboard-page ` bằng `:root ` để giữ nguyên độ ưu tiên của selector. Ba rule của `.ant-btn` thêm
   `:where(:not(.auth-layout *))` để Login không đổi. Import `themeVars.css` và `antdDefaults.css` trong `global.css`, ngay
   sau hai dòng import Tailwind, để chúng đứng trước mọi CSS của feature.
 
-- [ ] **Step 6:** `global.css`: `--color-brand: #597fff`. Xoá biến không ai dùng `--accent-2` trong `dashboardTheme.css`; đổi
+- [x] **Step 6:** `global.css`: `--color-brand: #597fff`. Xoá biến không ai dùng `--accent-2` trong `dashboardTheme.css`; đổi
   màu cột trong `previewChart.utils.test.ts` sang `#597fff`.
 
-- [ ] **Step 7:** `ThemeProvider` ghi `document.documentElement.dataset.themeMode = mode` trong `useEffect` và truyền
+- [x] **Step 7:** `ThemeProvider` ghi `document.documentElement.dataset.themeMode = mode` trong `useEffect` và truyền
   `popover={{ arrow: false }}` cho `ConfigProvider`. `AuthLayout` bọc nội dung trong `ConfigProvider theme={authTheme(mode)}`,
   thẻ ngoài cùng có class `auth-layout` và style `--color-brand: #0066ff`.
 
-- [ ] **Step 8:** Chạy lại lệnh ở Step 2. Expected: PASS. Chạy nhóm ảnh "không đổi". Expected: chỉ lệch ở các ngoại lệ của
+- [x] **Step 8:** Chạy lại lệnh ở Step 2. Expected: PASS. Chạy nhóm ảnh "không đổi". Expected: chỉ lệch ở các ngoại lệ của
   spec; duyệt từng ảnh lệch rồi cập nhật riêng ảnh đó. Lệch khác là lỗi phải sửa.
 
-- [ ] **Step 9:** Mở một trang bất kỳ ngoài dashboard, bật Dark mode: menu xổ xuống, popover, dialog đọc được.
+- [x] **Step 9:** Mở một trang bất kỳ ngoài dashboard, bật Dark mode: menu xổ xuống, popover, dialog đọc được.
 
-- [ ] **Step 10:** Commit: "Make v1's accent and control looks the app's default".
+- [x] **Step 10:** Commit: "Make v1's accent and control looks the app's default".
 
 ---
 
@@ -221,7 +221,7 @@ it('keeps the brand blue for what it holds', () => {
 **Interfaces:**
 - Consumes: `appTheme`, biến CSS của Task 2.
 
-- [ ] **Step 1: Viết test**
+- [x] **Step 1: Viết test**
 
 ```ts
 it("gives tables v1's rows at the default and middle sizes, not the small one", () => {
@@ -239,25 +239,25 @@ it("draws Segmented as v1's button group", () => {
 });
 ```
 
-- [ ] **Step 2:** `pnpm vitest run src/app/theme`. Expected: FAIL.
+- [x] **Step 2:** `pnpm vitest run src/app/theme`. Expected: FAIL.
 
-- [ ] **Step 3:** Chuyển token của `directoryTableTheme` vào `appTheme` (màu chỉ ở light), thêm hai token `MD`. `Segmented`
+- [x] **Step 3:** Chuyển token của `directoryTableTheme` vào `appTheme` (màu chỉ ở light), thêm hai token `MD`. `Segmented`
   như test, cộng `itemColor: 'var(--secondary-text-color)'`, `boxShadowTertiary: 'none'`. `controlPaddingHorizontal` là 21
   vì antd trừ 1px viền, ra đúng 20px.
 
-- [ ] **Step 4:** `antdDefaults.css`:
+- [x] **Step 4:** `antdDefaults.css`:
   - `:root .ant-segmented .ant-segmented-item-selected { color: #fff }`, để ô đang chọn vẫn đọc được khi nhóm tab bị khoá
     lúc sửa schema.
   - `:root .ant-btn-variant-text.ant-btn-color-default:where(:not(.dashboard-page *, .auth-layout *))`: `font-weight: 400`,
     `color: var(--secondary-text-color)`.
 
-- [ ] **Step 5:** My Data bỏ `DirectoryTableTheme`, giữ `<div className="flex min-h-0 flex-1 flex-col">` quanh bảng. Trong ô và
+- [x] **Step 5:** My Data bỏ `DirectoryTableTheme`, giữ `<div className="flex min-h-0 flex-1 flex-col">` quanh bảng. Trong ô và
   nền: `--directory-name-color` thành `var(--text-color)`, `--directory-panel-bg` thành `var(--secondary)`.
 
-- [ ] **Step 6:** Lệnh ở Step 2. Expected: PASS. So ảnh My Data trước và sau: bảng không đổi. Databases, Schema: dòng 48px;
+- [x] **Step 6:** Lệnh ở Step 2. Expected: PASS. So ảnh My Data trước và sau: bảng không đổi. Databases, Schema: dòng 48px;
   kết quả query: chiều cao dòng như trước. Nhóm ảnh "không đổi": PASS.
 
-- [ ] **Step 7:** Commit: "Give every table, tab group and text button v1's look".
+- [x] **Step 7:** Commit: "Give every table, tab group and text button v1's look".
 
 ---
 
@@ -270,7 +270,7 @@ it("draws Segmented as v1's button group", () => {
 **Interfaces:**
 - Produces: `PageHeader({ icon, title, to?: string, trail?, actions? })`; có `to` thì tiêu đề là link.
 
-- [ ] **Step 1: Viết test**
+- [x] **Step 1: Viết test**
 
 ```tsx
 it('names the page in a heading', …);      // getByRole('heading', { name: 'Databases' }), không có link
@@ -281,14 +281,14 @@ it('links the title when it has somewhere to go', () => {
 it('shows the trail and the actions', …);  // cả hai node đều có trong banner
 ```
 
-- [ ] **Step 2:** `pnpm vitest run src/shared/layout`. Expected: FAIL ở test link.
+- [x] **Step 2:** `pnpm vitest run src/shared/layout`. Expected: FAIL ở test link.
 
-- [ ] **Step 3:** `PageHeader`: tiêu đề 24px, weight 500, letter-spacing .2px, line-height 1.4; icon 24px màu `#5f6368`
+- [x] **Step 3:** `PageHeader`: tiêu đề 24px, weight 500, letter-spacing .2px, line-height 1.4; icon 24px màu `#5f6368`
   (`var(--secondary-text-color)`), cách chữ 16px; dưới cùng là đường kẻ 0.5px màu `var(--text-color)`, opacity .2, cách trên
   8px, cách nội dung 16px. `ListingHeader` dựng lại trên `PageHeader` (`to` = `section.path`, `trail` = `Breadcrumb` hiện có,
   `actions` = Refresh). Story có ba trạng thái: thường, có link và breadcrumb, có nút.
 
-- [ ] **Step 4:** Thêm `type="text"` cho đúng các nút sau, không đổi gì khác:
+- [x] **Step 4:** Thêm `type="text"` cho đúng các nút sau, không đổi gì khác:
 
 | File (trong `src/features/`) | Nút |
 |---|---|
@@ -309,11 +309,11 @@ it('shows the trail and the actions', …);  // cả hai node đều có trong b
   Để nguyên (nút xoá, trong form, trong dialog, vùng kết quả): Delete của metric, Add column, Add policy, Add Chart, thanh
   tham số, Targets, hồ sơ người dùng.
 
-- [ ] **Step 5:** `pnpm vitest run src/shared/layout src/features/directory src/features/data-warehouse src/features/data-cook
+- [x] **Step 5:** `pnpm vitest run src/shared/layout src/features/directory src/features/data-warehouse src/features/data-cook
   src/features/ingestion src/features/organization src/features/data-source`. Expected: PASS. Xem ảnh ở 1440px và 375px:
   không nút nào mất hoặc tràn.
 
-- [ ] **Step 6:** Commit: "Use one page header with v1's title and borderless buttons".
+- [x] **Step 6:** Commit: "Use one page header with v1's title and borderless buttons".
 
 ---
 
@@ -333,7 +333,7 @@ interface SideNavProps { label: string; items: readonly SideNavItem[]; active: s
 SideNavButton(props: ButtonProps)   // nút trắng "New", icon mặc định di-icon-add; truyền hết props để Dropdown gắn được
 ```
 
-- [ ] **Step 1: Viết test**
+- [x] **Step 1: Viết test**
 
 ```tsx
 it('links every item and marks the one in use', () => {
@@ -346,9 +346,9 @@ it('marks nothing without an active item', …);
 it('puts the action above the links', …);   // compareDocumentPosition: nút đứng trước nav
 ```
 
-- [ ] **Step 2:** `pnpm vitest run src/shared/layout`. Expected: FAIL.
+- [x] **Step 2:** `pnpm vitest run src/shared/layout`. Expected: FAIL.
 
-- [ ] **Step 3:** `SideNav` giữ `Layout.Sider breakpoint="md" collapsedWidth={0} theme="light"` nền trong suốt, `width={226}`
+- [x] **Step 3:** `SideNav` giữ `Layout.Sider breakpoint="md" collapsedWidth={0} theme="light"` nền trong suốt, `width={226}`
   (menu 210 + cách 16). Bên trong là `<nav aria-label><ul>` gồm `<Link>` thường, không dùng antd `Menu`. Số đo trong
   `sideNav.css`, `@layer components`:
   - Mục: cao 33px, bo 8px, lề `8px 16px`, icon 16px cách chữ 8px, chữ 14px letter-spacing .6px màu `var(--secondary-text-color)`,
@@ -358,14 +358,14 @@ it('puts the action above the links', …);   // compareDocumentPosition: nút �
     `var(--secondary-text-color)` 14px weight 500, icon cách chữ 10px; hover nền `var(--hover-color)` viền `#d6d6d6`; cách
     mục đầu 16px.
 
-- [ ] **Step 4:** Bốn sidebar chỉ còn ánh xạ section sang `SideNavItem` (My Data dùng `navLabel`, còn lại `title`) và nút New /
+- [x] **Step 4:** Bốn sidebar chỉ còn ánh xạ section sang `SideNavItem` (My Data dùng `navLabel`, còn lại `title`) và nút New /
   New ETL. `aria-label` của `nav` giữ nguyên: Directory, Data Cook, Data Ingestion, Organization Settings.
 
-- [ ] **Step 5:** `pnpm vitest run src/shared/layout src/features/directory src/features/data-cook src/features/ingestion
+- [x] **Step 5:** `pnpm vitest run src/shared/layout src/features/directory src/features/data-cook src/features/ingestion
   src/features/organization`. Expected: PASS, gồm `IngestionLayout.test.tsx` không sửa. Ở 375px menu vẫn thu gọn và mở lại
   được.
 
-- [ ] **Step 6:** Commit: "Share one side menu with v1's look".
+- [x] **Step 6:** Commit: "Share one side menu with v1's look".
 
 ---
 
@@ -403,7 +403,7 @@ onOpened?: () => void;         // khi dialog đã mở xong, để focus
 // class header-dialog__panel: khối trắng var(--secondary), lề 24px, bo 4px, cho HeaderDialog grey
 ```
 
-- [ ] **Step 1: Viết test**
+- [x] **Step 1: Viết test**
 
 ```tsx
 // ConfirmContext.test.tsx
@@ -433,27 +433,27 @@ it('locks while saving, unless cancelling is allowed', …);    // saving: Cance
 it('tells when it is open', …);                               // onOpened gọi 1 lần
 ```
 
-- [ ] **Step 2:** `pnpm vitest run src/shared/dialogs`. Expected: FAIL.
+- [x] **Step 2:** `pnpm vitest run src/shared/dialogs`. Expected: FAIL.
 
-- [ ] **Step 3: Chuyển file và CSS.** `dialogs.css`: tiền tố `.dashboard-page ` thành `:root `; ô nhập của `custom-dialog` đổi
+- [x] **Step 3: Chuyển file và CSS.** `dialogs.css`: tiền tố `.dashboard-page ` thành `:root `; ô nhập của `custom-dialog` đổi
   `#f2f2f7` thành `var(--input-background-color)` (đọc được ở dark mode, dashboard vẫn ra `#f2f2f7`); thêm
   `header-dialog__panel`. Story bỏ decorator `DialogScope`, đổi title thành `Shared/Dialogs`.
 
-- [ ] **Step 4: `ConfirmDialogView`.** Đưa icon (`aria-hidden`) và tiêu đề vào prop `title` của `Modal` để dialog có tên; chỉnh
+- [x] **Step 4: `ConfirmDialogView`.** Đưa icon (`aria-hidden`) và tiêu đề vào prop `title` của `Modal` để dialog có tên; chỉnh
   CSS cho hình không đổi. Thêm `zIndex={1500}` và `rootClassName="app-theme"`.
 
-- [ ] **Step 5: `ConfirmProvider`.** Bỏ `DialogScope`, render thẳng `ConfirmDialogView`. Câu hỏi đang mở giữ trong ref để hàm
+- [x] **Step 5: `ConfirmProvider`.** Bỏ `DialogScope`, render thẳng `ConfirmDialogView`. Câu hỏi đang mở giữ trong ref để hàm
   `confirm` không đổi giữa các lần render (`useUnsavedGuard` để nó trong deps của effect) và không gọi `onCancel` bên trong
   hàm cập nhật state. Đặt provider một lần trong `AppProviders`, bên trong `AntApp`; `.storybook/preview.tsx` cũng vậy. Bỏ
   provider ở `DashboardPage` và `DashboardStoryFrame`.
 
-- [ ] **Step 6:** `useMainDateFilter` và `useWidgetEditActions` truyền `okText: 'Yes', cancelText: 'No'`. `useLeaveGuard` chỉ đổi
+- [x] **Step 6:** `useMainDateFilter` và `useWidgetEditActions` truyền `okText: 'Yes', cancelText: 'No'`. `useLeaveGuard` chỉ đổi
   import.
 
-- [ ] **Step 7:** `pnpm vitest run src/shared/dialogs src/features/dashboard src/features/chart-builder`. Expected: PASS. Nhóm
+- [x] **Step 7:** `pnpm vitest run src/shared/dialogs src/features/dashboard src/features/chart-builder`. Expected: PASS. Nhóm
   ảnh "không đổi", gồm hộp xác nhận xoá widget ở cả hai theme: PASS.
 
-- [ ] **Step 8:** Commit: "Share the v1 dialog frames and confirm with the whole app".
+- [x] **Step 8:** Commit: "Share the v1 dialog frames and confirm with the whole app".
 
 ---
 

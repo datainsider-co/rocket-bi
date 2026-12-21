@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useBlocker } from 'react-router';
-import { useConfirm } from '../dialogs/ConfirmContext';
+import { useConfirm } from '@/shared/dialogs/ConfirmContext';
 import { leavesDashboard } from './editMenus.utils';
 
 /**

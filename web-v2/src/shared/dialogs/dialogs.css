@@ -1,18 +1,18 @@
 /*
-  The dashboard's dialog shells, measured on v1 at 1440 px: `DiCustomModal` (`CustomDialog`), `EtlModal`
-  (`HeaderDialog`) and the confirmation (`ConfirmDialogView`). Over `dashboardAntd.css`, which gives every modal of the
-  page v1's paddings, title and corners.
+  The app's dialog shells, measured on v1 at 1440 px: `DiCustomModal` (`CustomDialog`), `EtlModal` (`HeaderDialog`) and
+  the confirmation (`ConfirmDialogView`). Over `app/theme/antdDefaults.css`, which gives every modal v1's paddings, title
+  and corners.
 */
 @layer components {
   /* v1 `DiCustomModal`, `buttonSize="full"`: two 40px buttons sharing the footer, 16px apart. */
-  .dashboard-page .custom-dialog .ant-modal-footer {
+  :root .custom-dialog .ant-modal-footer {
     display: flex;
     gap: 16px;
     padding-top: 17px;
   }
 
-  .dashboard-page .custom-dialog .ant-modal-footer > .ant-btn,
-  .dashboard-page .custom-dialog .ant-modal-footer > .ant-btn + .ant-btn {
+  :root .custom-dialog .ant-modal-footer > .ant-btn,
+  :root .custom-dialog .ant-modal-footer > .ant-btn + .ant-btn {
     flex: 1;
     min-width: 0;
     height: 40px;
@@ -28,25 +28,25 @@
     line-height: 18px;
   }
 
-  .dashboard-page .custom-dialog .ant-input,
-  .dashboard-page .custom-dialog .ant-input-affix-wrapper {
+  :root .custom-dialog .ant-input,
+  :root .custom-dialog .ant-input-affix-wrapper {
     height: 42px;
     padding: 0 12px;
     border: none;
     border-radius: 4px;
-    background: #f2f2f7;
+    background: var(--input-background-color);
     box-shadow: none;
     color: var(--text-color);
     font-size: 14px;
   }
 
-  .dashboard-page .custom-dialog .ant-input-affix-wrapper > .ant-input {
+  :root .custom-dialog .ant-input-affix-wrapper > .ant-input {
     height: auto;
     padding: 0;
     background: none;
   }
 
-  .dashboard-page .custom-dialog .ant-input::placeholder {
+  :root .custom-dialog .ant-input::placeholder {
     color: #677883;
   }
 
@@ -59,14 +59,21 @@
   }
 
   /* v1 `EtlModal`: grey around its panels, or white (`secondary-background-color`). */
-  .dashboard-page .header-dialog--grey .ant-modal-container {
+  :root .header-dialog--grey .ant-modal-container {
     background: var(--primary);
   }
 
-  .dashboard-page .header-dialog .ant-modal-title {
+  :root .header-dialog .ant-modal-title {
     font-weight: 400;
     font-size: 14px;
     letter-spacing: normal;
+  }
+
+  /* v1 `EtlModal`'s white blocks on the grey: 24px inside, 4px corners. */
+  .header-dialog__panel {
+    padding: 24px;
+    border-radius: 4px;
+    background: var(--secondary);
   }
 
   .header-dialog__header {
@@ -99,8 +106,8 @@
   }
 
   /* v1 `.cancel-button` (a bordered `DiButton` 24.67px tall) and `.submit-button` (`btn-sm`, 4px 16px). */
-  .dashboard-page .header-dialog .header-dialog__cancel,
-  .dashboard-page .header-dialog .header-dialog__submit {
+  :root .header-dialog .header-dialog__cancel,
+  :root .header-dialog .header-dialog__submit {
     flex: none;
     height: 25px;
     border-radius: 4px;
@@ -109,23 +116,33 @@
     letter-spacing: normal;
   }
 
-  .dashboard-page .header-dialog .header-dialog__cancel {
+  :root .header-dialog .header-dialog__cancel {
     margin-right: 16px;
     padding: 0 8px;
   }
 
-  .dashboard-page .header-dialog .header-dialog__submit {
+  :root .header-dialog .header-dialog__submit {
     height: 24px;
     padding: 0 16px;
   }
 
   /* v1's sweetalert confirmation: 398px, a 48px warning ring, the title in bold and two 42px buttons. */
-  .dashboard-page .confirm-dialog .ant-modal-container {
+  :root .confirm-dialog .ant-modal-container {
     padding: 16px;
     text-align: center;
   }
 
-  .dashboard-page .confirm-dialog .ant-modal-body {
+  /* The sign and the question are the modal's title, which names the dialog; they look as they did in the body. */
+  :root .confirm-dialog .ant-modal-header {
+    padding: 0;
+  }
+
+  :root .confirm-dialog .ant-modal-title {
+    min-height: 0;
+    letter-spacing: normal;
+  }
+
+  :root .confirm-dialog .ant-modal-body {
     padding: 0;
   }
 
@@ -167,14 +184,14 @@
     padding: 4px;
   }
 
-  .dashboard-page .confirm-dialog .confirm-dialog__actions > .ant-btn {
+  :root .confirm-dialog .confirm-dialog__actions > .ant-btn {
     flex: 1;
     height: 42px;
     font-weight: 400;
     letter-spacing: normal;
   }
 
-  .dashboard-page .confirm-dialog .confirm-dialog__actions > .ant-btn-variant-outlined {
+  :root .confirm-dialog .confirm-dialog__actions > .ant-btn-variant-outlined {
     color: var(--text-color);
   }
 }

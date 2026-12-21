@@ -6,7 +6,7 @@ import { RevertButton } from '@/shared/settings/fields/RevertButton';
 import { SelectSetting } from '@/shared/settings/fields/SelectSetting';
 import { TextSetting } from '@/shared/settings/fields/TextSetting';
 import { SettingsCollapse } from '@/shared/settings/SettingsCollapse';
-import { HeaderDialog } from '../dialogs/HeaderDialog';
+import { HeaderDialog } from '@/shared/dialogs/HeaderDialog';
 import { getDashboardTheme } from '../theme/dashboardThemes';
 import { DEFAULT_PANEL_HEADER, DEFAULT_TAB_HEADER, tabHeaderStyleOf, type TabHeaderStyle } from '../widgets/tab/tabWidget.utils';
 import { FONT_FAMILIES, FONT_SIZES } from './settings/settingOptions';

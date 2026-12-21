@@ -3,6 +3,7 @@ import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { App as AntApp } from 'antd';
 import { ThemeProvider } from '@/app/theme/ThemeContext';
 import { DiProvider } from '@/app/di/DiContext';
+import { ConfirmProvider } from '@/shared/dialogs/ConfirmContext';
 import { Devtools } from '@/app/Devtools';
 import type { DiResolver } from '@/core/di/Container';
 
@@ -17,7 +18,9 @@ export function AppProviders({ queryClient, container, children }: AppProvidersP
     <DiProvider container={container}>
       <QueryClientProvider client={queryClient}>
         <ThemeProvider>
-          <AntApp>{children}</AntApp>
+          <AntApp>
+            <ConfirmProvider>{children}</ConfirmProvider>
+          </AntApp>
           <Devtools />
         </ThemeProvider>
       </QueryClientProvider>
