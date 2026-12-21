@@ -34,5 +34,12 @@ export function useConnectedApps() {
     [modal, revoke]
   );
 
-  return { apps: grants.data ?? [], isLoading: grants.isPending, confirmRevoke };
+  return {
+    apps: grants.data ?? [],
+    isLoading: grants.isPending,
+    // Never fall back to the empty list on a failure: it would hide apps the user may need to revoke.
+    errorMessage: grants.isError ? toErrorMessage(grants.error) : undefined,
+    retry: () => void grants.refetch(),
+    confirmRevoke
+  };
 }

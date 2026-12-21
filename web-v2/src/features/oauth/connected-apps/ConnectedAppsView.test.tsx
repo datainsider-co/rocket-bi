@@ -13,7 +13,7 @@ const APPS: ConnectedApp[] = [
 ];
 
 function renderView(apps: ConnectedApp[], onRevoke = vi.fn<(app: ConnectedApp) => void>()) {
-  render(<ConnectedAppsView apps={apps} isLoading={false} onRevoke={onRevoke} />);
+  render(<ConnectedAppsView apps={apps} isLoading={false} onRetry={vi.fn<() => void>()} onRevoke={onRevoke} />);
   return onRevoke;
 }
 
@@ -42,7 +42,7 @@ describe('ConnectedAppsView', () => {
   it('asks to revoke the app of the clicked row', async () => {
     const onRevoke = renderView(APPS);
 
-    await userEvent.click(within(screen.getByRole('row', { name: /Cursor/ })).getByRole('button', { name: 'Revoke' }));
+    await userEvent.click(within(screen.getByRole('row', { name: /Cursor/ })).getByRole('button', { name: 'Revoke Cursor' }));
 
     expect(onRevoke).toHaveBeenCalledExactlyOnceWith(APPS[1]);
   });

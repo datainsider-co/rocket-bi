@@ -36,7 +36,7 @@ function renderPage(oauth: OAuthService) {
 }
 
 async function clickRevoke(name: string) {
-  await userEvent.click(within(await screen.findByRole('row', { name: new RegExp(name) })).getByRole('button', { name: 'Revoke' }));
+  await userEvent.click(within(await screen.findByRole('row', { name: new RegExp(name) })).getByRole('button', { name: `Revoke ${name}` }));
 }
 
 describe('Connected apps page', () => {
@@ -84,5 +84,25 @@ describe('Connected apps page', () => {
     renderPage(fakeOAuthService({ listGrants: vi.fn<OAuthService['listGrants']>(async () => []) }));
 
     expect(await screen.findByText('No AI apps are connected to your account.')).toBeInTheDocument();
+  });
+
+  it('shows an error with Retry, not the empty message, when the list fails', async () => {
+    let fail = true;
+    const oauth = fakeOAuthService({
+      listGrants: vi.fn<OAuthService['listGrants']>(async () =>
+        fail ? Promise.reject(new ApiError('cannot list', 500, 'internal')) : APPS
+      )
+    });
+    renderPage(oauth);
+
+    expect(await screen.findByText('cannot list')).toBeInTheDocument();
+    expect(screen.queryByText('No AI apps are connected to your account.')).not.toBeInTheDocument();
+    const calls = vi.mocked(oauth.listGrants).mock.calls.length;
+
+    fail = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    expect(await screen.findByText('Claude Code')).toBeInTheDocument();
+    expect(vi.mocked(oauth.listGrants).mock.calls.length).toBeGreaterThan(calls);
   });
 });
