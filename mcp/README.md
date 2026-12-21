@@ -49,3 +49,20 @@ ROCKETBI_API_URL=http://localhost:8080 pnpm dev
 
 Only certified metrics are visible: an admin certifies them on the Metrics page of web-v2 (or with
 `POST /semantic/metrics/certify`).
+
+## Tried on the local docker stack (2026-12-21)
+
+Server from this branch on `:18090` (same MySQL and SSDB as the stack), this service on `:3100`, two certified metrics
+on `sample_v2.sales`: `total_revenue` (targets 5,000,000 a month and 60,000,000 a year from 2017-01-01) and
+`units_sold`.
+
+| Step | Result |
+|---|---|
+| `list_metrics` | Both metrics, with direction, targets and the columns of `sample_v2.sales` |
+| `query_metrics` revenue by region, 2017-11-01 to 2017-12-01 | Europe 682,303.67, the same as `SUM(total_revenue)` in MySQL; all-time totals match the "Revenue by region" chart of dashboard v2 Sample |
+| `save_widget` as a column chart to a new dashboard "MCP test" | Dashboard and chart created; the stored setting references metric 1 and has the November range as an AND filter on `order_date`; web-v2 draws it as a column chart titled with the given title |
+| `show_dashboard` on "MCP test" and on "v2 Sample" | Same 682,303.67 through `/chart/query`; KPI, column, line, pie and table charts read, with the metric's targets and direction |
+| `save_widget` of two metrics as a number chart | Refused: "a number chart needs one metric and no dimension. Save them as separate widgets" |
+| A wrong session id | "RocketBI session expired or invalid, sign in again"; the id is not in the log |
+
+Not tried: a non-admin user, and a conversation in Claude Code itself (the steps were run over the MCP protocol).
