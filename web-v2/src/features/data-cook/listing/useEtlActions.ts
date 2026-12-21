@@ -1,11 +1,11 @@
 import { useCallback } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { App } from 'antd';
 import { useDi } from '@/app/di/DiContext';
 import type { EtlJob } from '@/core/data-cook/EtlJob';
 import { EtlService } from '@/core/data-cook/EtlService';
 import { useConfirm } from '@/shared/dialogs/ConfirmContext';
 import { toErrorMessage } from '@/shared/http/errorMessage';
+import { useToast } from '@/shared/toast/useToast';
 import { etlsChanged } from '../dataCookQueries';
 import { deleteForeverText, forceRunMessage, restoreEtlText, trashEtlText } from './etlListing.utils';
 
@@ -22,29 +22,29 @@ interface ConfirmText {
 export function useEtlActions(now: () => number = Date.now) {
   const service = useDi(EtlService);
   const queryClient = useQueryClient();
-  const { message } = App.useApp();
+  const toast = useToast();
   const ask = useConfirm();
   const options = {
     onSettled: () => void etlsChanged(queryClient),
-    onError: (error: Error) => void message.error(toErrorMessage(error))
+    onError: (error: Error) => toast.error(toErrorMessage(error))
   };
 
   const forceRun = useMutation({
     mutationFn: ({ etl, atTime }: { etl: EtlJob; atTime: number }) => service.forceRun(etl.id, atTime),
-    onSuccess: (_, { atTime }) => void message.success(forceRunMessage(atTime, now())),
+    onSuccess: (_, { atTime }) => toast.success(forceRunMessage(atTime, now())),
     ...options
   });
 
   const cancel = useMutation({
     mutationFn: (etl: EtlJob) => service.cancel(etl.id),
-    onSuccess: () => void message.success('ETL cancelled'),
+    onSuccess: () => toast.success('ETL cancelled'),
     ...options
   });
 
   const trash = useMutation({ mutationFn: (etl: EtlJob) => service.moveToTrash(etl.id), ...options });
   const restore = useMutation({
     mutationFn: (etl: EtlJob) => service.restore(etl.id),
-    onSuccess: () => void message.success('ETL restored'),
+    onSuccess: () => toast.success('ETL restored'),
     ...options
   });
   const deleteForever = useMutation({ mutationFn: (etl: EtlJob) => service.deleteForever(etl.id), ...options });

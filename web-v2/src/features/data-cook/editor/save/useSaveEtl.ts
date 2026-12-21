@@ -1,10 +1,10 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { App } from 'antd';
 import { useDi } from '@/app/di/DiContext';
 import type { EtlJob } from '@/core/data-cook/EtlJob';
 import { EtlService } from '@/core/data-cook/EtlService';
 import { toErrorMessage } from '@/shared/http/errorMessage';
 import { etlGraphFromLeaves } from '@/core/data-cook/etlGraph';
+import { useToast } from '@/shared/toast/useToast';
 import { dataCookKeys, etlsChanged } from '../../dataCookQueries';
 import { signatureChanges } from '../preview/etlPreview.utils';
 import type { EtlEditorDispatch } from '../draft/useEtlEditorState';
@@ -32,7 +32,7 @@ export function useSaveEtl(
 ) {
   const service = useDi(EtlService);
   const queryClient = useQueryClient();
-  const { message } = App.useApp();
+  const toast = useToast();
 
   const save = useMutation({
     mutationFn: async (etl: EtlJob) => {
@@ -43,7 +43,7 @@ export function useSaveEtl(
       keepPreviews(queryClient, sent, saved);
       dispatch({ type: 'saved', etl: saved });
       onSaved(saved);
-      void message.success('ETL saved');
+      toast.success('ETL saved');
     },
     onSettled: () => void etlsChanged(queryClient)
   });

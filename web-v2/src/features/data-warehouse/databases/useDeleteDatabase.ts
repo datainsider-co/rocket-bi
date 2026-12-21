@@ -1,11 +1,11 @@
 import { useCallback } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { App } from 'antd';
 import { useDi } from '@/app/di/DiContext';
 import { DatabaseService, type DatabaseEntry } from '@/core/schema/DatabaseService';
 import { toErrorMessage } from '@/shared/http/errorMessage';
 import { schemaKeys } from '@/shared/schema/schemaQueries';
 import { useConfirm } from '@/shared/dialogs/ConfirmContext';
+import { useToast } from '@/shared/toast/useToast';
 import { warehouseKeys } from '../warehouseQueries';
 import { deleteDatabaseText } from './databases.utils';
 
@@ -19,7 +19,7 @@ export type DeletableDatabase = Pick<DatabaseEntry, 'name' | 'displayName'>;
 export function useDeleteDatabase(onDeleted?: (entry: DeletableDatabase) => void): (entry: DeletableDatabase) => void {
   const service = useDi(DatabaseService);
   const queryClient = useQueryClient();
-  const { message } = App.useApp();
+  const toast = useToast();
   const confirm = useConfirm();
 
   const { mutateAsync } = useMutation({
@@ -29,10 +29,10 @@ export function useDeleteDatabase(onDeleted?: (entry: DeletableDatabase) => void
       void queryClient.invalidateQueries({ queryKey: schemaKeys.database(entry.name), refetchType: 'none' });
       void queryClient.invalidateQueries({ queryKey: warehouseKeys.databases });
       void queryClient.invalidateQueries({ queryKey: schemaKeys.databases });
-      void message.success(`Database ${entry.displayName} deleted`);
+      toast.success(`Database ${entry.displayName} deleted`);
       onDeleted?.(entry);
     },
-    onError: error => void message.error(toErrorMessage(error))
+    onError: error => toast.error(toErrorMessage(error))
   });
 
   return useCallback(

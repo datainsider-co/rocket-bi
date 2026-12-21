@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { App } from 'antd';
 import type { EtlOperator } from '@/core/data-cook/EtlOperator';
 import type { JsonObject } from '@/core/json/json';
+import { useToast } from '@/shared/toast/useToast';
 import type { EtlDraft } from '../draft/etlDraft.utils';
 import type { EtlEditorDispatch } from '../draft/useEtlEditorState';
 import type { TablePreviewState } from '../preview/useEtlPreview';
@@ -36,7 +37,8 @@ export function useOperatorDialog(
   previews: ReadonlyMap<string, TablePreviewState>,
   show: (tblName: string) => void
 ): OperatorDialogModel {
-  const { message, modal } = App.useApp();
+  const { modal } = App.useApp();
+  const toast = useToast();
   const [dialog, setDialog] = useState<OperatorDialog>();
   const { graph } = draft;
 
@@ -47,7 +49,7 @@ export function useOperatorDialog(
         const name = parent?.destTable.tblDisplayName || next.parent;
         const status = previews.get(next.parent)?.status;
         if (status === 'loading') {
-          void message.info(`The preview of ${name} is loading`);
+          toast.info(`The preview of ${name} is loading`);
           return;
         }
         if (status !== 'ready') {
@@ -57,7 +59,7 @@ export function useOperatorDialog(
       }
       setDialog(next);
     },
-    [graph, previews, message, modal]
+    [graph, previews, toast, modal]
   );
   const close = useCallback(() => setDialog(undefined), []);
   const add = useCallback(

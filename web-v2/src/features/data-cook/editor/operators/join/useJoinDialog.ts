@@ -1,11 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { App } from 'antd';
 import type { EtlGraph } from '@/core/data-cook/etlGraph';
 import type { EtlOperator, JoinOperator, JoinType } from '@/core/data-cook/EtlOperator';
 import type { TableSchema } from '@/core/schema/SchemaService';
 import type { TreeTable } from '@/shared/database-tree/databaseTree.utils';
 import { toErrorMessage } from '@/shared/http/errorMessage';
+import { useToast } from '@/shared/toast/useToast';
 import { findSource, newSourceOperator } from '../../draft/etlDraft.utils';
 import type { TablePreviewState } from '../../preview/useEtlPreview';
 import { useLoadSource } from '../../source/useLoadSource';
@@ -44,7 +44,7 @@ export interface JoinDialogContext {
  */
 export function useJoinDialog(sides: JoinSides, context: JoinDialogContext) {
   const { graph, previews, dbName, onAdd, onUpdate } = context;
-  const { message } = App.useApp();
+  const toast = useToast();
   const loadSource = useLoadSource();
   const [right, setRight] = useState(sides.right);
   const [form, setForm] = useState<JoinForm>(() => (sides.editing ? joinFormOf(sides.editing) : { conditions: [EMPTY_CONDITION], joinType: 'left' }));
@@ -86,7 +86,7 @@ export function useJoinDialog(sides: JoinSides, context: JoinDialogContext) {
       choose(next);
       setPicking(false);
     },
-    onError: failure => void message.error(toErrorMessage(failure))
+    onError: failure => toast.error(toErrorMessage(failure))
   });
 
   const submit = useCallback(() => {

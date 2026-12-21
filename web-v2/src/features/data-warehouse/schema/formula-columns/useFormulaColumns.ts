@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { App } from 'antd';
 import { useDi } from '@/app/di/DiContext';
 import { SchemaEditService, type ExpressionColumnKind } from '@/core/schema/SchemaEditService';
 import type { SchemaColumn, TableSchema } from '@/core/schema/SchemaService';
@@ -9,6 +8,7 @@ import type { FormulaFieldTarget } from '@/features/chart-builder/field-actions/
 import { toErrorMessage } from '@/shared/http/errorMessage';
 import { schemaKeys } from '@/shared/schema/schemaQueries';
 import { useConfirm } from '@/shared/dialogs/ConfirmContext';
+import { useToast } from '@/shared/toast/useToast';
 import { warehouseKeys } from '../../warehouseQueries';
 
 /** What the tree and the Measure / Calculated Field tabs do with a table's formulas. */
@@ -33,7 +33,7 @@ export interface FormulaColumns {
 export function useFormulaColumns(): FormulaColumns {
   const edit = useDi(SchemaEditService);
   const queryClient = useQueryClient();
-  const { message } = App.useApp();
+  const toast = useToast();
   const confirm = useConfirm();
   const [dialog, setDialog] = useState<FormulaFieldTarget>();
 
@@ -58,14 +58,14 @@ export function useFormulaColumns(): FormulaColumns {
             try {
               await edit.deleteColumn(table, kind, column.name);
             } catch (error) {
-              void message.error(`Can not delete column ${column.displayName}: ${toErrorMessage(error)}`);
+              toast.error(`Can not delete column ${column.displayName}: ${toErrorMessage(error)}`);
               return;
             }
             refresh(table);
           }
         })
     }),
-    [edit, confirm, message, refresh]
+    [edit, confirm, toast, refresh]
   );
 
   const onSaved = useCallback(

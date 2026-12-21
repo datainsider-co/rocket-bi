@@ -1,7 +1,6 @@
 import { useCallback, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { App } from 'antd';
 import { useFieldArray, useForm, type Control, type FieldArrayWithId } from 'react-hook-form';
 import { useDi } from '@/app/di/DiContext';
 import type { JsonObject } from '@/core/json/json';
@@ -12,6 +11,7 @@ import { toErrorMessage } from '@/shared/http/errorMessage';
 import { LEAVE_CONTENT, LEAVE_TITLE, useUnsavedGuard } from '@/shared/routing/useUnsavedGuard';
 import { tableDataKeys } from '@/shared/table-data/tableData.utils';
 import { useConfirm } from '@/shared/dialogs/ConfirmContext';
+import { useToast } from '@/shared/toast/useToast';
 import { warehouseKeys } from '../../warehouseQueries';
 import { newPolicyValues, policyValuesOf, rlsFormSchema, toRlsPolicy, type RlsFormValues } from './rls.utils';
 
@@ -39,7 +39,7 @@ export interface RlsEditor {
 export function useRlsEditor(table: TableRef, policies: readonly RlsPolicy[], onDone: () => void): RlsEditor {
   const service = useDi(RlsPolicyService);
   const queryClient = useQueryClient();
-  const { message } = App.useApp();
+  const toast = useToast();
   const confirm = useConfirm();
   const form = useForm<RlsFormValues>({ resolver: zodResolver(rlsFormSchema), defaultValues: { policies: policies.map(policyValuesOf) } });
   const { fields, append, remove } = useFieldArray({ control: form.control, name: 'policies' });
@@ -52,7 +52,7 @@ export function useRlsEditor(table: TableRef, policies: readonly RlsPolicy[], on
     onSuccess: saved => {
       queryClient.setQueryData(warehouseKeys.policies(table), saved);
       void queryClient.invalidateQueries({ queryKey: tableDataKeys.all });
-      void message.success('RLS policies saved');
+      toast.success('RLS policies saved');
       onDone();
     }
   });

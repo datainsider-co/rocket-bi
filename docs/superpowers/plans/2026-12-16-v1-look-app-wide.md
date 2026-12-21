@@ -510,7 +510,7 @@ it('tells when it is open', …);                               // onOpened gọ
 **Interfaces:**
 - Produces: `Toast` có thêm `info: (text: string) => void`.
 
-- [ ] **Step 1: Viết test**
+- [x] **Step 1: Viết test**
 
 ```tsx
 it.each([['success', 'Success'], ['error', 'Error'], ['info', 'Info']] as const)('shows a %s card titled %s', async (kind, title) => {
@@ -521,16 +521,16 @@ it.each([['success', 'Success'], ['error', 'Error'], ['info', 'Info']] as const)
 });
 ```
 
-- [ ] **Step 2:** `pnpm vitest run src/shared/toast`. Expected: FAIL ở `info`.
+- [x] **Step 2:** `pnpm vitest run src/shared/toast`. Expected: FAIL ở `info`.
 
-- [ ] **Step 3:** Thêm `info`: cùng thẻ, tiêu đề "Info" màu `var(--accent)`. Đổi `message.success / error / info` ở các file trên
+- [x] **Step 3:** Thêm `info`: cùng thẻ, tiêu đề "Info" màu `var(--accent)`. Đổi `message.success / error / info` ở các file trên
   sang `useToast()`, giữ nguyên chữ. `useResultExport` giữ `message.loading`, chỉ đổi phần báo lỗi.
 
-- [ ] **Step 4:** `grep -rnE "message\.(success|error|info|warning)" src/features/data-warehouse src/features/data-cook
+- [x] **Step 4:** `grep -rnE "message\.(success|error|info|warning)" src/features/data-warehouse src/features/data-cook
   src/shared/relationship`. Expected: không có kết quả. `pnpm vitest run src/shared src/features/data-warehouse
   src/features/data-cook src/features/dashboard/relationship`. Expected: PASS.
 
-- [ ] **Step 5:** Commit: "Show v1's toasts in Data Warehouse and Data Cook".
+- [x] **Step 5:** Commit: "Show v1's toasts in Data Warehouse and Data Cook".
 
 ---
 

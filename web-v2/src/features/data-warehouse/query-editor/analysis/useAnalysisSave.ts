@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { App } from 'antd';
 import { useNavigate } from 'react-router';
 import { useDi } from '@/app/di/DiContext';
 import { DashboardService } from '@/core/dashboard/DashboardService';
 import { dashboardKeys } from '@/features/dashboard/detail/dashboardQueries';
 import { toErrorMessage } from '@/shared/http/errorMessage';
+import { useToast } from '@/shared/toast/useToast';
 import { analysisPath } from '../queryEditor.utils';
 import { isTabDirty, tabWidgetJson, type AnalysisTab } from './analysis.utils';
 import type { TabsAction } from './analysisTabs';
@@ -37,7 +37,7 @@ export function useAnalysisSave({ tabs, analysisId, dispatch, release }: Analysi
   const service = useDi(DashboardService);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const { message } = App.useApp();
+  const toast = useToast();
   const [naming, setNaming] = useState(false);
 
   const update = useMutation({
@@ -46,17 +46,17 @@ export function useAnalysisSave({ tabs, analysisId, dispatch, release }: Analysi
     },
     onSuccess: (_, id) => {
       dispatch({ type: 'saved' });
-      void message.success('Save analysis successful!');
+      toast.success('Save analysis successful!');
       void queryClient.invalidateQueries({ queryKey: dashboardKeys.detail(id), refetchType: 'none' });
     },
-    onError: error => void message.error(`Save analysis failed: ${toErrorMessage(error)}`)
+    onError: error => toast.error(`Save analysis failed: ${toErrorMessage(error)}`)
   });
   const create = useMutation({
     mutationFn: ({ name, folderId }: { name: string; folderId: number }) => service.createQuery(name, folderId, tabs.map(tabWidgetJson)),
     onSuccess: created => {
       setNaming(false);
       release();
-      void message.success(`Analysis "${created.name}" created`);
+      toast.success(`Analysis "${created.name}" created`);
       void navigate(analysisPath(created.id), { replace: analysisId === undefined });
     }
   });

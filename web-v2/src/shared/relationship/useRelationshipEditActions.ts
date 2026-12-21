@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
-import { App } from 'antd';
 import type { RelationshipInfo } from '@/core/relationship/RelationshipInfo';
 import { useConfirm } from '@/shared/dialogs/ConfirmContext';
+import { useToast } from '@/shared/toast/useToast';
 import type { RelationshipEditorState } from './useRelationshipEditor';
 
 /**
@@ -19,7 +19,7 @@ function errorMessage(error: unknown): string {
 
 /** Save and Discard Changes of the control bar. `onSaved` runs once the server took it (the dashboard closes). */
 export function useRelationshipEditActions(saver: RelationshipSaver, editor: Pick<RelationshipEditorState, 'discard' | 'toSaveInfo'>, onSaved: () => void) {
-  const { message } = App.useApp();
+  const toast = useToast();
   const confirm = useConfirm();
   const { save, saving } = saver;
   const { discard, toSaveInfo } = editor;
@@ -27,9 +27,9 @@ export function useRelationshipEditActions(saver: RelationshipSaver, editor: Pic
   const onSave = useCallback(() => {
     save(toSaveInfo(), {
       onSuccess: onSaved,
-      onError: error => void message.error(errorMessage(error))
+      onError: error => toast.error(errorMessage(error))
     });
-  }, [save, toSaveInfo, onSaved, message]);
+  }, [save, toSaveInfo, onSaved, toast]);
 
   const onDiscard = useCallback(() => {
     confirm({

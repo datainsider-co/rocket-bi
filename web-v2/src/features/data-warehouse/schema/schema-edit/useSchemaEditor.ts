@@ -1,7 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { App } from 'antd';
 import { useFieldArray, useForm, type Control, type FieldArrayWithId } from 'react-hook-form';
 import { useDi } from '@/app/di/DiContext';
 import { newTable, type TableDefinition } from '@/core/schema/TableDefinition';
@@ -10,6 +9,7 @@ import { toErrorMessage } from '@/shared/http/errorMessage';
 import { schemaKeys } from '@/shared/schema/schemaQueries';
 import { LEAVE_CONTENT, LEAVE_TITLE, useUnsavedGuard } from '@/shared/routing/useUnsavedGuard';
 import { useConfirm } from '@/shared/dialogs/ConfirmContext';
+import { useToast } from '@/shared/toast/useToast';
 import { warehouseKeys } from '../../warehouseQueries';
 import {
   changesType,
@@ -50,7 +50,7 @@ export interface SchemaEditor {
 export function useSchemaEditor(target: SchemaEditTarget, onSaved: (table: TableDefinition) => void, onCancel: () => void): SchemaEditor {
   const service = useDi(TableService);
   const queryClient = useQueryClient();
-  const { message } = App.useApp();
+  const toast = useToast();
   const confirm = useConfirm();
   const original = useMemo(() => (target.kind === 'edit' ? target.table.columns : []), [target]);
   const schema = useMemo(() => schemaFormSchema(target.kind === 'edit' ? takenColumnNames(target.table) : new Set<string>()), [target]);
@@ -69,7 +69,7 @@ export function useSchemaEditor(target: SchemaEditTarget, onSaved: (table: Table
     onSuccess: async saved => {
       queryClient.setQueryData(warehouseKeys.table(saved), saved);
       await queryClient.invalidateQueries({ queryKey: schemaKeys.database(saved.dbName) });
-      void message.success(target.kind === 'edit' ? `Table ${saved.displayName} saved` : `Table ${saved.displayName} created`);
+      toast.success(target.kind === 'edit' ? `Table ${saved.displayName} saved` : `Table ${saved.displayName} created`);
       release();
       onSaved(saved);
     }
