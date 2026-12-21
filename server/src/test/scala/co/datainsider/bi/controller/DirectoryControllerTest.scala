@@ -47,6 +47,28 @@ class DirectoryControllerTest extends FeatureTest with BeforeAndAfterAll {
     dirId = dirResponse.id
   }
 
+  test("search dashboards by name finds a dashboard of the user, case ignored") {
+    val created = server.httpPost(
+      "/dashboards/create",
+      postBody = s"""{"name":"Doanh thu tuần MCP","parent_directory_id":$rootId}""",
+      andExpect = Status.Ok
+    )
+    val dashboardId = Serializer.fromJson[JsonNode](created.getContentString()).at("/id").asLong()
+
+    val r = server.httpPost(
+      "/directories/dashboards/search",
+      postBody = """{"keyword":"doanh THU tuần mcp","size":100}""",
+      andExpect = Status.Ok
+    )
+    val page = Serializer.fromJson[JsonNode](r.getContentString())
+    assert(page.at("/total").asLong() == 1)
+    assert(page.at("/data/0/dashboard_id").asLong() == dashboardId)
+    assert(page.at("/data/0/name").asText() == "Doanh thu tuần MCP")
+
+    val none = server.httpPost("/directories/dashboards/search", postBody = """{"keyword":"no such dashboard"}""", andExpect = Status.Ok)
+    assert(Serializer.fromJson[JsonNode](none.getContentString()).at("/total").asLong() == 0)
+  }
+
   test("test star directory") {
     val r = server.httpPost(
       s"/directories/$dirId/star",
