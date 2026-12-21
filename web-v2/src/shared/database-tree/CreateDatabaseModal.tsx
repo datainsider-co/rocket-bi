@@ -1,9 +1,10 @@
 import { useMemo } from 'react';
-import { Alert, Form, Input, Modal, Typography } from 'antd';
+import { Alert, Form, Input, Typography } from 'antd';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { DatabaseInfo } from '@/core/schema/SchemaService';
 import { FormField } from '@/shared/form/FormField';
+import { CustomDialog } from '@/shared/dialogs/CustomDialog';
 import { createDatabaseSchema, toDatabaseName, type CreateDatabaseForm } from './databaseTree.utils';
 
 interface CreateDatabaseModalProps {
@@ -25,16 +26,7 @@ export function CreateDatabaseModal({ existing, isSubmitting, error, onSubmit, o
   const submit = handleSubmit(values => onSubmit(values.name));
 
   return (
-    <Modal
-      open
-      title="Create Database"
-      okText="Create"
-      confirmLoading={isSubmitting}
-      onOk={() => void submit()}
-      onCancel={onCancel}
-      destroyOnHidden
-      afterOpenChange={visible => visible && setFocus('name')}
-    >
+    <CustomDialog title="Create Database" okText="Create" width={520} saving={isSubmitting} cancelWhileSaving onOk={() => void submit()} onCancel={onCancel} onOpened={() => setFocus('name')}>
       <Form layout="vertical" component={false}>
         <FormField
           control={control}
@@ -49,6 +41,6 @@ export function CreateDatabaseModal({ existing, isSubmitting, error, onSubmit, o
         </Typography.Text>
       )}
       {error && <Alert className="mt-3" type="error" showIcon message={error} />}
-    </Modal>
+    </CustomDialog>
   );
 }

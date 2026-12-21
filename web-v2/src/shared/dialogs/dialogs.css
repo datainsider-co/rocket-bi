@@ -50,6 +50,50 @@
     color: #677883;
   }
 
+  /* A textarea keeps the height of its rows. */
+  :root .custom-dialog textarea.ant-input {
+    height: auto;
+    padding: 12px;
+  }
+
+  /*
+    Every field takes the same grey look. AutoComplete is left out: the View As dialog of the dashboard styles its own.
+    The border stays, transparent, so a field with an error can show it.
+  */
+  :root .custom-dialog .ant-select:not(.ant-select-auto-complete),
+  :root .custom-dialog .ant-input-number,
+  :root .custom-dialog .ant-picker {
+    min-height: 42px;
+    border-color: transparent;
+    border-radius: 4px;
+    background: var(--input-background-color);
+    box-shadow: none;
+  }
+
+  /* A field with an error still says so. */
+  :root .custom-dialog .ant-input.ant-input-status-error,
+  :root .custom-dialog .ant-input-affix-wrapper.ant-input-affix-wrapper-status-error {
+    border: 1px solid var(--danger);
+  }
+
+  :root .custom-dialog .ant-select.ant-select-status-error,
+  :root .custom-dialog .ant-input-number.ant-input-number-status-error,
+  :root .custom-dialog .ant-picker.ant-picker-status-error {
+    border-color: var(--danger);
+  }
+
+  /* v1 `DiInputComponent`'s label, on the antd form's: 14 / 18, 8px over the field. */
+  :root .custom-dialog .ant-form-item-label {
+    padding-bottom: 8px;
+  }
+
+  :root .custom-dialog .ant-form-item-label > label {
+    height: auto;
+    color: var(--text-color);
+    font-size: 14px;
+    line-height: 18px;
+  }
+
   /* v1 `.di-custom-modal--error`, and the `error` slot of the input. */
   .custom-dialog__error {
     margin-top: 8px;

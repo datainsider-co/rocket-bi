@@ -1,12 +1,13 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Form, Input, Modal, Radio, Select, Typography } from 'antd';
+import { Alert, Form, Input, Radio, Select, Typography } from 'antd';
 import { useForm, useWatch } from 'react-hook-form';
 import { useDi } from '@/app/di/DiContext';
 import { TableKind } from '@/core/schema/TableDefinition';
 import { SchemaService } from '@/core/schema/SchemaService';
 import { FormField } from '@/shared/form/FormField';
 import { databaseQueryOptions, databasesQueryOptions } from '@/shared/schema/schemaQueries';
+import { CustomDialog } from '@/shared/dialogs/CustomDialog';
 import { toTableName } from '../../schema/schema-edit/schemaEdit.utils';
 import { TABLE_FROM_QUERY_TYPES, tableFromQuerySchema, type TableFromQueryForm } from './tableFromQuery.utils';
 
@@ -40,7 +41,7 @@ export function CreateTableFromQueryModal({ dbName, creating, error, onSubmit, o
   });
 
   return (
-    <Modal open title="Create Table From Query" okText="Create" confirmLoading={creating} onOk={() => void submit()} onCancel={onCancel} destroyOnHidden afterOpenChange={visible => visible && setFocus('name')}>
+    <CustomDialog title="Create Table From Query" okText="Create" width={520} saving={creating} cancelWhileSaving onOk={() => void submit()} onCancel={onCancel} onOpened={() => setFocus('name')}>
       <Form layout="vertical" component={false}>
         <FormField
           control={control}
@@ -57,6 +58,6 @@ export function CreateTableFromQueryModal({ dbName, creating, error, onSubmit, o
         <FormField control={control} name="tableType" label="Table Type" render={field => <Radio.Group {...field} optionType="button" options={[...TABLE_FROM_QUERY_TYPES]} />} />
       </Form>
       {error && <Alert type="error" showIcon title={error} />}
-    </Modal>
+    </CustomDialog>
   );
 }

@@ -552,21 +552,21 @@ it.each([['success', 'Success'], ['error', 'Error'], ['info', 'Info']] as const)
 | `features/data-warehouse/query-editor/analysis/SaveAnalysisModal.tsx` | Save Analysis / Create | `saving={creating} cancelWhileSaving` |
 | `features/data-cook/editor/EtlNameModal.tsx` | theo prop / Rename | không |
 
-- [ ] **Step 1:** `dialogs.css`: trong `custom-dialog`, `.ant-select:not(.ant-select-auto-complete)`, `.ant-input-number` và
+- [x] **Step 1:** `dialogs.css`: trong `custom-dialog`, `.ant-select:not(.ant-select-auto-complete)`, `.ant-input-number` và
   `.ant-picker` có nền `var(--input-background-color)`, không viền, không bóng, bo 4px, `min-height: 42px`. `textarea` giữ
   chiều cao theo `rows`, lề `12px`. Nhãn của `Form.Item`: 14px / 18px, cách ô 8px. Ô đang lỗi vẫn phải nhận ra được: giữ viền
   `var(--danger)` cho `.ant-input-status-error`, `.ant-select-status-error`, `.ant-picker-status-error`. (Loại trừ AutoComplete
   vì dialog View As của dashboard có CSS riêng.)
 
-- [ ] **Step 2:** Đổi sáu dialog. Nội dung, schema và câu chữ bên trong giữ nguyên.
+- [x] **Step 2:** Đổi sáu dialog. Nội dung, schema và câu chữ bên trong giữ nguyên.
 
-- [ ] **Step 3:** `pnpm vitest run src/shared/database-tree src/features/data-warehouse src/features/data-cook`. Expected: PASS
+- [x] **Step 3:** `pnpm vitest run src/shared/database-tree src/features/data-warehouse src/features/data-cook`. Expected: PASS
   không sửa test. Nhóm ảnh "không đổi" (Rename, View As): PASS.
 
 - [ ] **Step 4:** Xem trên app: sáu dialog, Config Parameter với đủ bốn kiểu (text, number, date, list), một lần bấm Create khi
   để trống (thấy ô lỗi), và dark mode. Đặt cạnh Create Database của v1 ở `http://127.0.0.1:5050`.
 
-- [ ] **Step 5:** Commit: "Put the small Data Warehouse dialogs in v1's frame".
+- [x] **Step 5:** Commit: "Put the small Data Warehouse dialogs in v1's frame".
 
 ---
 
