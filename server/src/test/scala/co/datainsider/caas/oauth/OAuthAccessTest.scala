@@ -133,6 +133,15 @@ class OAuthAccessTest extends FeatureTest {
     server.httpGet("/semantic/catalog", headers = bearer(accessToken(Gone)._1), andExpect = Status.Unauthorized)
   }
 
+  test("the Bearer scheme is case-insensitive") {
+    val (token, _) = accessToken(Admin)
+    server.httpGet("/semantic/catalog", headers = Map("Authorization" -> s"bearer $token"), andExpect = Status.Ok)
+    assert(lastUsername.contains(Admin))
+    server.httpGet("/semantic/catalog", headers = Map("Authorization" -> s"BEARER $token"), andExpect = Status.Ok)
+    assert(lastUsername.contains(Admin))
+    server.httpGet("/semantic/catalog", headers = Map("Authorization" -> s"bearer  $token"), andExpect = Status.Unauthorized)
+  }
+
   test("a Bearer header without the access prefix is not tried as a session id") {
     server.httpGet("/semantic/catalog", headers = bearer("05c91ec8-719e-41c0-9b52-1846a8eeb921"), andExpect = Status.Unauthorized)
   }

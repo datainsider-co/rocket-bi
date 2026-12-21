@@ -147,7 +147,7 @@ case class MockUserSessionResolver() extends UserSessionResolver {
 
 object DefaultUserSessionResolver {
   private val BearerScheme = """(?i)^bearer(\s.*)?$""".r
-  private val BearerAccessToken = """^Bearer (rbi_at_\S+)$""".r
+  private val BearerAccessToken = """^(?i:bearer) (rbi_at_\S+)$""".r
 }
 
 case class DefaultUserSessionResolver @Inject() (
