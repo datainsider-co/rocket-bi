@@ -2,7 +2,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
-import { RocketBiClient, type RocketBi } from './rocketbi/client.ts';
+import { invalidTokenHeader, protectedResourceMetadata, unauthorizedHeader, type AuthConfig } from './auth.ts';
+import { RocketBiClient, RocketBiError, SESSION_INVALID, type RocketBi } from './rocketbi/client.ts';
 import { LIST_METRICS_DESCRIPTION, listMetrics } from './tools/listMetrics.ts';
 import { QUERY_METRICS_DESCRIPTION, queryMetrics, queryShape } from './tools/queryMetrics.ts';
 import { guard } from './tools/result.ts';
@@ -10,7 +11,7 @@ import { SAVE_WIDGET_DESCRIPTION, saveShape, saveWidget } from './tools/saveWidg
 import { MAX_DASHBOARDS, SEARCH_DASHBOARDS_DESCRIPTION, searchDashboards } from './tools/searchDashboards.ts';
 import { SHOW_DASHBOARD_DESCRIPTION, showDashboard } from './tools/showDashboard.ts';
 
-export interface Config {
+export interface Config extends AuthConfig {
   /** RocketBI API, e.g. http://localhost:8080 */
   apiUrl: string;
   /** RocketBI web, for links in results */
@@ -89,8 +90,8 @@ export function bearerToken(req: IncomingMessage): string | undefined {
 }
 
 /**
- * `POST /mcp`: Streamable HTTP without sessions, one server per request; `GET /health`. The token is used to call
- * RocketBI and is never logged.
+ * `POST /mcp`: Streamable HTTP without sessions, one server per request; `GET /health`. The token is checked with
+ * RocketBI (`GET /oauth/whoami`) first, so an expired or revoked token gets HTTP 401; it is never logged.
  */
 export function createHttpHandler(
   config: Config,
@@ -99,13 +100,16 @@ export function createHttpHandler(
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const path = (req.url ?? '/').split('?')[0];
     if (path === '/health' && req.method === 'GET') return send(res, 200, 'ok');
+    if ((path === '/.well-known/oauth-protected-resource' || path === '/.well-known/oauth-protected-resource/mcp') && req.method === 'GET') {
+      return sendJson(res, 200, protectedResourceMetadata(config));
+    }
     if (path !== '/mcp') return send(res, 404, 'not found');
     if (req.method !== 'POST') return sendRpcError(res, 405, 'Method not allowed: this server keeps no session, use POST');
 
     const token = bearerToken(req);
     if (!token) {
-      res.setHeader('WWW-Authenticate', 'Bearer realm="rocketbi"');
-      return sendRpcError(res, 401, 'Missing Authorization: Bearer <RocketBI session id>');
+      res.setHeader('WWW-Authenticate', unauthorizedHeader(config));
+      return sendRpcError(res, 401, 'Missing Authorization: Bearer <access token>, connect RocketBI in your AI client');
     }
 
     let body: unknown;
@@ -115,7 +119,19 @@ export function createHttpHandler(
       return sendRpcError(res, 400, 'Request body must be JSON-RPC');
     }
 
-    const server = createServer(makeClient(token), config);
+    const client = makeClient(token);
+    try {
+      await client.get('/oauth/whoami');
+    } catch (e) {
+      if (e instanceof RocketBiError && e.status === 401) {
+        res.setHeader('WWW-Authenticate', invalidTokenHeader(config));
+        return sendRpcError(res, 401, SESSION_INVALID);
+      }
+      console.error('token check failed:', e instanceof RocketBiError ? `HTTP ${e.status}` : 'RocketBI unreachable');
+      return sendRpcError(res, 502, 'RocketBI is unavailable, try again later');
+    }
+
+    const server = createServer(client, config);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => {
       void transport.close();
@@ -133,6 +149,10 @@ export function createHttpHandler(
 
 function send(res: ServerResponse, status: number, text: string): void {
   res.writeHead(status, { 'Content-Type': 'text/plain' }).end(text);
+}
+
+function sendJson(res: ServerResponse, status: number, body: unknown): void {
+  res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
 }
 
 function sendRpcError(res: ServerResponse, status: number, message: string): void {

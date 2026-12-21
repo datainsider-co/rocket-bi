@@ -4,13 +4,13 @@ import { RocketBiClient, RocketBiError, SESSION_INVALID } from './client.ts';
 const respond = (status: number, body: string) => vi.fn<typeof fetch>(async () => new Response(body, { status }));
 
 describe('RocketBiClient', () => {
-  it('sends the token as the Authorization header, without Bearer', async () => {
+  it('sends the token as a Bearer Authorization header', async () => {
     const fetchFn = respond(200, '[]');
     await new RocketBiClient('http://rocket/', 'abc', fetchFn).get('/semantic/catalog');
 
     const [url, init] = fetchFn.mock.calls[0] ?? [];
     expect(url).toBe('http://rocket/semantic/catalog');
-    expect((init?.headers as Record<string, string>)['Authorization']).toBe('abc');
+    expect((init?.headers as Record<string, string>)['Authorization']).toBe('Bearer abc');
   });
 
   it('posts JSON as is and parses the answer', async () => {
@@ -21,7 +21,7 @@ describe('RocketBiClient', () => {
     expect(fetchFn.mock.calls[0]?.[1]?.body).toBe('{"metric_ids":[7]}');
   });
 
-  it('reports an expired or invalid session without the token', async () => {
+  it('reports an expired or revoked authorization without the token', async () => {
     const error = await new RocketBiClient('http://rocket', 'abc', respond(401, '{"message":"session abc is invalid"}'))
       .get('/semantic/catalog')
       .catch((e: unknown) => e);

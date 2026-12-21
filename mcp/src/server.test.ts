@@ -1,15 +1,20 @@
 import { createServer as createHttpServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createHttpHandler } from './server.ts';
+import { invalidTokenHeader, protectedResourceMetadata, unauthorizedHeader } from './auth.ts';
+import { RocketBiError, SESSION_INVALID } from './rocketbi/client.ts';
+import { createHttpHandler, type Config } from './server.ts';
 import { FakeRocketBi, catalog } from './testing/fakeRocketBi.ts';
 
+const config: Config = { apiUrl: 'http://rocket', webUrl: 'http://web', publicUrl: 'http://localhost:8000/', issuer: 'http://localhost:8000' };
 let server: Server | undefined;
 const tokens: string[] = [];
 
-async function start(): Promise<string> {
-  const fake = new FakeRocketBi({ 'GET /semantic/catalog': catalog });
-  const handler = createHttpHandler({ apiUrl: 'http://rocket', webUrl: 'http://web' }, token => {
+const whoami = { username: 'alice', organization_id: 1 };
+
+async function start(whoamiRoute: unknown = whoami): Promise<string> {
+  const fake = new FakeRocketBi({ 'GET /semantic/catalog': catalog, 'GET /oauth/whoami': whoamiRoute });
+  const handler = createHttpHandler(config, token => {
     tokens.push(token);
     return fake;
   });
@@ -27,13 +32,26 @@ const rpc = (method: string, params: unknown = {}) => JSON.stringify({ jsonrpc: 
 const headers = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' };
 
 describe('HTTP', () => {
-  it('asks for a bearer token', async () => {
+  it('answers a request without a token with 401 and the metadata location', async () => {
     const base = await start();
     const response = await fetch(`${base}/mcp`, { method: 'POST', headers, body: rpc('tools/list') });
 
     expect(response.status).toBe(401);
-    expect(response.headers.get('www-authenticate')).toMatch(/^Bearer/);
+    expect(response.headers.get('www-authenticate')).toBe(unauthorizedHeader(config));
+    expect(await response.text()).not.toMatch(/session/i);
   });
+
+  it.each(['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp'])(
+    'serves the protected resource metadata on %s',
+    async path => {
+      const base = await start();
+      const response = await fetch(`${base}${path}`);
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-type')).toMatch(/^application\/json/);
+      expect(await response.json()).toEqual(protectedResourceMetadata(config));
+    }
+  );
 
   it('lists the five tools for a request with a token', async () => {
     const base = await start();
@@ -65,6 +83,37 @@ describe('HTTP', () => {
     const json = (await response.json()) as { result: { structuredContent: { metrics: { name: string }[] } } };
     expect(json.result.structuredContent.metrics.map(m => m.name)).toEqual(['doanh_thu']);
     expect(tokens).toEqual(['ssid-2']);
+  });
+
+  it('answers 401 with error="invalid_token" when RocketBI rejects the token', async () => {
+    const base = await start(() => {
+      throw new RocketBiError(401, SESSION_INVALID);
+    });
+    const response = await fetch(`${base}/mcp`, {
+      method: 'POST',
+      headers: { ...headers, Authorization: 'Bearer rbi_at_dead' },
+      body: rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } })
+    });
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get('www-authenticate')).toBe(invalidTokenHeader(config));
+    expect(await response.text()).not.toContain('rbi_at_dead');
+  });
+
+  it('answers 502 without the token when RocketBI cannot check the token', async () => {
+    const base = await start(() => {
+      throw new Error('connect ECONNREFUSED for rbi_at_secret');
+    });
+    const response = await fetch(`${base}/mcp`, {
+      method: 'POST',
+      headers: { ...headers, Authorization: 'Bearer rbi_at_secret' },
+      body: rpc('tools/list')
+    });
+
+    expect(response.status).toBe(502);
+    const text = await response.text();
+    expect(JSON.parse(text)).toMatchObject({ jsonrpc: '2.0', error: { code: -32000 } });
+    expect(text).not.toContain('rbi_at_secret');
   });
 
   it('answers health checks', async () => {
