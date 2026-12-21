@@ -160,6 +160,23 @@ export const appRoutes: RouteObject[] = [
         ...lazyPage(() => import('@/features/dashboard/detail/DashboardPage'), m => m.EmbeddedDashboardPage)
       },
       {
+        // The AI client opens this in the browser; the full query must survive the login round trip.
+        path: '/oauth/authorize',
+        loader: args => requireSession(args),
+        element: (
+          <AuthLayout>
+            <Outlet />
+          </AuthLayout>
+        ),
+        errorElement: <RouteErrorPage />,
+        children: [
+          {
+            index: true,
+            ...lazyPage(() => import('@/features/oauth/authorize/OAuthConsentPage'), m => m.OAuthConsentPage)
+          }
+        ]
+      },
+      {
         loader: args => requireSession(args),
         element: <AppLayout />,
         children: [
