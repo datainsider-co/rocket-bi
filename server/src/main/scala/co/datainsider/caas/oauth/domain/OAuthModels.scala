@@ -29,3 +29,28 @@ case class OAuthToken(
 )
 
 case class Grant(clientId: String, clientName: String, grantedAt: Long, lastUsedAt: Option[Long])
+
+/** OAuth failure; `error` is the RFC 6749 error code, `description` must never contain a token, code or verifier. */
+case class OAuthError(error: String, description: String, status: Int = 400) extends Exception(description)
+
+case class OAuthConfig(
+    issuer: String,
+    resource: String,
+    apiPrefix: String,
+    codeTtlMs: Long,
+    accessTtlMs: Long,
+    refreshTtlMs: Long
+)
+
+case class AuthorizeParams(
+    clientId: String,
+    redirectUri: String,
+    codeChallenge: String,
+    codeChallengeMethod: String,
+    scope: Option[String],
+    resource: Option[String]
+)
+
+case class TokenResponse(accessToken: String, tokenType: String, expiresIn: Long, refreshToken: String, scope: String)
+
+case class OAuthPrincipal(orgId: Long, username: String, clientId: String, grantId: String)
