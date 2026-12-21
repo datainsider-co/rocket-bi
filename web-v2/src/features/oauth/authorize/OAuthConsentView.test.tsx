@@ -22,6 +22,14 @@ describe('OAuthConsentView', () => {
     expect(screen.getByRole('heading').textContent).toBe('Claude Code wants to access RocketBI as hello@gmail.com in Data Insider');
   });
 
+  it('names the host the browser returns to and warns that the app is not verified', () => {
+    setup({ check: { ...CHECK, redirectUri: 'https://claude.ai/api/mcp/auth_callback' } });
+
+    expect(screen.getByText('claude.ai')).toBeInTheDocument();
+    expect(screen.getByText(/You will be returned to/).textContent).toBe('You will be returned to claude.ai');
+    expect(screen.getByText('This app is not verified by RocketBI. Only allow it if you started this connection.')).toBeInTheDocument();
+  });
+
   it('calls back on Allow and Deny', async () => {
     const { onAllow, onDeny } = setup();
 

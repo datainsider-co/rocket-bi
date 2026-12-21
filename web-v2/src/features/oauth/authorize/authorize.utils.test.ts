@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '@/shared/http/ApiError';
-import { denyRedirect, parseAuthorizeSearch, toConsentErrorMessage } from './authorize.utils';
+import { denyRedirect, parseAuthorizeSearch, redirectHost, toConsentErrorMessage } from './authorize.utils';
 
 const VALID = 'response_type=code&client_id=c1&redirect_uri=http%3A%2F%2Flocalhost%3A1%2Fcb&code_challenge=abc&code_challenge_method=S256';
 
@@ -85,5 +85,16 @@ describe('toConsentErrorMessage', () => {
   it('falls back to a generic message', () => {
     expect(toConsentErrorMessage(new ApiError('x', 400, 'unknown'))).toBe('This authorization request is not valid.');
     expect(toConsentErrorMessage(new Error('boom'))).toBe('This authorization request is not valid.');
+  });
+});
+
+describe('redirectHost', () => {
+  it('is the host, with the port, of the redirect uri', () => {
+    expect(redirectHost('https://claude.ai/api/mcp/auth_callback?x=1')).toBe('claude.ai');
+    expect(redirectHost('http://localhost:33418/callback')).toBe('localhost:33418');
+  });
+
+  it('is the uri itself when it cannot be parsed', () => {
+    expect(redirectHost('not a url')).toBe('not a url');
   });
 });

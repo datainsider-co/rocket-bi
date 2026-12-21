@@ -40,3 +40,12 @@ export function toConsentErrorMessage(error: unknown): string {
   const description = getPath(error instanceof Error ? error.cause : undefined, ['data', 'error_description']);
   return typeof description === 'string' && description ? description : GENERIC_ERROR;
 }
+
+/** Host (with port) of the redirect uri, shown so the user sees who receives the code; the uri itself if unparsable. */
+export function redirectHost(redirectUri: string): string {
+  try {
+    return new URL(redirectUri).host || redirectUri;
+  } catch {
+    return redirectUri;
+  }
+}
