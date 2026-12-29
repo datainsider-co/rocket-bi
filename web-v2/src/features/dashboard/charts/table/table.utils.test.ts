@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import responses from '@/core/query/queryResponses.fixture.json';
 import { visualizationResponseFromJson, type JsonTableResponse, type TableHeader } from '@/core/query/VisualizationResponse';
 import type { VizOptions } from '@/core/query/vizOptions';
-import { cellColumnOf, hasPages, headerColumnOf, tableCellText, tableNumberFormat, toColumns, toRows, toTableSort, lastPageStart, isPageListed, type OnCellMenu, type TableRow } from './table.utils';
+import { cellColumnOf, hasPages, headerColumnOf, tableCellText, tableNumberFormat, toColumns, toRows, toTableSort, lastPageStart, isPageListed, type CellColumnOf, type OnCellMenu, type TableRow } from './table.utils';
 
 const response = visualizationResponseFromJson(responses.table_chart_setting) as JsonTableResponse;
 
@@ -68,6 +68,15 @@ describe('toColumns cell menu', () => {
 
   it.each([[{ '0': null }], [{}]])('leaves a cell without a value (%j) to the card', record => {
     expect(cellOf(record, vi.fn<OnCellMenu>()).onContextMenu).toBeUndefined();
+  });
+
+  it("reads the cell's column only once its menu opens", () => {
+    const columnOf = vi.fn<CellColumnOf>(() => region);
+    const [column] = toColumns({ headers: [header], cellColumnOf: columnOf, onCellMenu: vi.fn<OnCellMenu>() });
+    const cell = (column && 'onCell' in column ? column.onCell?.({ key: '0-1', record: { '0': 'Asia' }, depth: 1 }) : undefined) as HTMLAttributes<HTMLElement>;
+    expect(columnOf).not.toHaveBeenCalled();
+    cell.onContextMenu?.(rightClick() as unknown as MouseEvent<HTMLElement>);
+    expect(columnOf).toHaveBeenCalledExactlyOnceWith(header, 1);
   });
 
   it('takes no right click without a menu to open', () => {
@@ -156,6 +165,30 @@ describe('headerColumnOf', () => {
     expect(columnOf(header('5', 'x'))).toEqual({ name: 'x', column: {} });
   });
 
+  describe("in a flatten table, by the server's order of the columns", () => {
+    const column = (name: string, className: string) => ({ name, function: { class_name: className } });
+    /** The names of the columns read under header keys 0, 1, ... */
+    const readBy = (columns: unknown[], count: number) => {
+      const columnOf = headerColumnOf({ class_name: 'table_chart_setting', columns });
+      return Array.from({ length: count }, (_, index) => columnOf(header(String(index), '')).column['name']);
+    };
+    const country = column('country', 'group');
+    const profit = column('total_profit', 'avg');
+
+    // The orders a server answered with.
+    it.each([
+      ['group, sum', [region, revenue], ['region', 'total_revenue']],
+      ['group, sum, group', [region, revenue, country], ['region', 'country', 'total_revenue']],
+      ['sum, group', [revenue, region], ['region', 'total_revenue']],
+      ['sum, group, avg, group', [revenue, region, profit, country], ['region', 'country', 'total_revenue', 'total_profit']],
+      ['select, select, select', [column('b', 'select'), column('a', 'select'), column('c', 'select')], ['b', 'a', 'c']],
+      ['sum, avg', [revenue, profit], ['total_revenue', 'total_profit']],
+      ['group, select, sum: the select is left out', [region, column('units', 'select'), revenue], ['region', 'total_revenue', undefined]]
+    ])('%s', (_name, columns, names) => {
+      expect(readBy(columns, names.length)).toEqual(names);
+    });
+  });
+
   it("reads a collapse table's column by its name in the label", () => {
     const columnOf = headerColumnOf({ class_name: 'group_table_chart_setting', columns: [region, revenue] });
     expect(columnOf(header('4f5daa', 'total_revenue by region'))).toEqual({ name: 'total_revenue', column: revenue });
@@ -175,6 +208,12 @@ describe('cellColumnOf', () => {
 
   it("is a flatten table's column at the header's position, for group by columns too", () => {
     const columnOf = cellColumnOf({ class_name: 'table_chart_setting', columns: [region, country, revenue] });
+    expect(columnOf(header('1', 'country', true), 0)).toBe(country);
+    expect(columnOf(header('2', 'total_revenue'), 0)).toBe(revenue);
+  });
+
+  it("is a flatten table's column where the server put it, after the group by columns", () => {
+    const columnOf = cellColumnOf({ class_name: 'table_chart_setting', columns: [region, revenue, country] });
     expect(columnOf(header('1', 'country', true), 0)).toBe(country);
     expect(columnOf(header('2', 'total_revenue'), 0)).toBe(revenue);
   });

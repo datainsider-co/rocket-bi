@@ -72,11 +72,11 @@ export type SortableHeader = (header: TableHeader) => boolean;
 const ALL_SORTABLE: SortableHeader = () => true;
 
 /** Opens the cell's menu in place of the card's, which takes the right clicks nothing inside it took. */
-function cellMenuHandler(cell: TableCellTarget, onCellMenu: OnCellMenu) {
+function cellMenuHandler(targetOf: () => TableCellTarget, onCellMenu: OnCellMenu) {
   return (event: MouseEvent<HTMLElement>) => {
     event.preventDefault();
     event.stopPropagation();
-    onCellMenu(cell, { x: event.clientX, y: event.clientY });
+    onCellMenu(targetOf(), { x: event.clientX, y: event.clientY });
   };
 }
 
@@ -123,7 +123,7 @@ export function toColumns(input: ColumnsInput): TableColumnsType<TableRow> {
         return {
           ...titled(tableCellText(value, header, cellFormat)),
           style: decoration?.cellStyle?.(value, row.record),
-          ...(hasMenu && { onContextMenu: cellMenuHandler({ value: String(value), column: columnOf?.(header, row.depth ?? 0) ?? {} }, onCellMenu) })
+          ...(hasMenu && { onContextMenu: cellMenuHandler(() => ({ value: String(value), column: columnOf?.(header, row.depth ?? 0) ?? {} }), onCellMenu) })
         };
       },
       sorter,
@@ -157,14 +157,33 @@ export interface HeaderColumn {
 
 export type HeaderColumnOf = (header: TableHeader) => HeaderColumn;
 
+const functionClassOf = (column: unknown) => asString(getPath(column, ['function', 'class_name']));
+const isGroupColumn = (column: unknown) => functionClassOf(column) === 'group';
+
+/** The server's aggregate functions (`Function.isAggregateFunc`). */
+const AGGREGATES = new Set(['min', 'max', 'sum', 'count', 'count_distinct', 'avg', 'first', 'last', 'count_all', 'select_expr', 'select_expression', 'metric']);
+
 /**
- * The query column of each header: by position in a flatten table, whose header keys are the columns' indexes; by name
- * in a collapse or pivot table, whose keys are hashes and whose labels can read `<name> by ...`.
+ * A flatten table's columns in the order the server returns them, which its header keys count by. With a group by it
+ * puts the group by columns first, then the aggregates, and leaves out the others (`select`).
+ */
+function returnedColumnsOf(columns: readonly unknown[]): readonly unknown[] {
+  if (!columns.some(isGroupColumn)) return columns;
+  return [...columns.filter(isGroupColumn), ...columns.filter(column => AGGREGATES.has(functionClassOf(column)))];
+}
+
+/**
+ * The query column of each header: by position in a flatten table, whose header keys are indexes into the columns the
+ * server returned (`returnedColumnsOf`); by name in a collapse or pivot table, whose keys are hashes and whose labels
+ * can read `<name> by ...`.
  */
 export function headerColumnOf(setting: JsonObject): HeaderColumnOf {
   if (isPivotTableSetting(setting)) return pivotHeaderColumnOf(setting);
   const columns = asArray(setting['columns']);
-  if (!isCollapseTableSetting(setting)) return header => ({ name: header.label, column: asRecord(columns[Number(header.key)]) });
+  if (!isCollapseTableSetting(setting)) {
+    const returned = returnedColumnsOf(columns);
+    return header => ({ name: header.label, column: asRecord(returned[Number(header.key)]) });
+  }
   return header => {
     const column = columnOfLabel(columns, header.label);
     return column ? { name: asString(column['name']), column } : { name: header.label, column: {} };
@@ -178,9 +197,7 @@ export type CellColumnOf = (header: TableHeader, depth: number) => JsonObject;
 function rowGroupsOf(setting: JsonObject): JsonObject[] | undefined {
   if (isPivotTableSetting(setting)) return pivotColumnsOf(setting, 'rows');
   if (!isCollapseTableSetting(setting)) return undefined;
-  return asArray(setting['columns'])
-    .filter(isRecord)
-    .filter(column => getPath(column, ['function', 'class_name']) === 'group');
+  return asArray(setting['columns']).filter(isRecord).filter(isGroupColumn);
 }
 
 /** The header's column (`headerColumnOf`), or under a collapse or pivot table's group header the row group at the row's depth. */

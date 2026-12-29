@@ -38,8 +38,7 @@ const VIZ = {
   }
 };
 
-function renderTable(recorded: { request: JsonObject; response: unknown }, subRows?: SubRowQuery, onCellMenu?: CrossFilter['onCellMenu'], queried?: TablePaging['setting']) {
-  const setting = { ...recorded.request, options: VIZ };
+function renderTable(recorded: { request: JsonObject; response: unknown }, subRows?: SubRowQuery, onCellMenu?: CrossFilter['onCellMenu'], queried?: TablePaging['setting'], setting: JsonObject = { ...recorded.request, options: VIZ }) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ChartRenderer
@@ -101,5 +100,28 @@ describe("ChartRenderer's table cell menu", () => {
     renderTable(responses.group_table, undefined, onCellMenu, { ...responses.group_table.request, columns: [picked, revenue] });
     fireEvent.contextMenu(screen.getByText('Australia and Oceania'));
     expect(onCellMenu).toHaveBeenLastCalledWith({ value: 'Australia and Oceania', column: picked }, expect.anything());
+  });
+});
+
+describe('ChartRenderer on a flatten table with its aggregate before the group by column', () => {
+  it("colors the aggregate's cells, which the server put last, by its formatting", () => {
+    const [region, revenue] = responses.group_table.request.columns;
+    const request = { class_name: 'table_chart_setting', columns: [revenue, region], formatters: [] };
+    const scale = VIZ.options.conditional_formatting.total_revenue.background_color;
+    const setting = {
+      ...request,
+      options: { ...VIZ, options: { conditional_formatting: { total_revenue: { background_color: { ...scale, base_on_field: revenue!.function.field } } } } }
+    };
+    const header = (key: string, label: string, isGroupBy: boolean) => ({ key, label, is_group_by: isGroupBy, is_text_left: isGroupBy, formatter_key: '' });
+    const response = {
+      class_name: 'json_table_response',
+      headers: [header('0', 'region', true), header('1', 'total_revenue', false)],
+      records: [{ '0': 'Asia', '1': '100' }],
+      total: 1,
+      min_max_values: [{ value_name: 'total_revenue', min: 0, max: 100 }]
+    };
+    renderTable({ request, response }, undefined, undefined, undefined, setting);
+    expect(screen.getByText('100.00').closest('td')).toHaveStyle({ backgroundColor: 'rgb(255, 255, 255)' });
+    expect(screen.getByText('Asia').closest('td')?.style.backgroundColor).toBe('');
   });
 });
