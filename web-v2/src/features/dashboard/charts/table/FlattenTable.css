@@ -176,6 +176,7 @@
   padding: var(--ft-row-padding, 0px) 12px;
 }
 
+/* v1 has no row hover: the stripes win over antd's hover color, which is in a layer. */
 .flatten-table .flatten-table__row--even > td {
   background: var(--ft-row-even-bg, var(--row-even-background-color, transparent));
   color: var(--ft-row-even-color, var(--row-even-color, var(--secondary-text-color)));
@@ -184,19 +185,6 @@
 .flatten-table .flatten-table__row--odd > td {
   background: var(--ft-row-odd-bg, var(--row-odd-background-color, #00000003));
   color: var(--ft-row-odd-color, var(--row-odd-color, var(--secondary-text-color)));
-}
-
-/* v1 has no row hover; antd's is taken off. */
-.flatten-table .ant-table-tbody > tr.ant-table-row:hover > td.ant-table-cell-row-hover {
-  background: inherit;
-}
-
-.flatten-table .ant-table-tbody > .flatten-table__row--even:hover > td {
-  background: var(--ft-row-even-bg, var(--row-even-background-color, transparent));
-}
-
-.flatten-table .ant-table-tbody > .flatten-table__row--odd:hover > td {
-  background: var(--ft-row-odd-bg, var(--row-odd-background-color, #00000003));
 }
 
 /*
