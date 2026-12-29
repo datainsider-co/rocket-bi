@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs';
 import { useState, type ReactNode } from 'react';
 import { StyleProvider } from '@ant-design/cssinjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Table } from 'antd';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import responses from '@/core/query/queryResponses.fixture.json';
 import type { JsonObject } from '@/core/json/json';
@@ -14,6 +15,8 @@ import type { VizOptions } from '@/core/query/vizOptions';
 import type { SubRowQuery } from '../../chart-data/useSubRowQuery';
 import type { DecorateColumn } from './columnDecorations';
 import { PivotTable } from './PivotTable';
+import { TableTooltipContext } from './TableTooltipContext';
+import { TableTotalRow } from './TableTotalRow';
 import { cellColumnOf, tableNumberFormat, type OnCellMenu } from './table.utils';
 import { tableLookOf } from './tableStyle.utils';
 
@@ -89,6 +92,39 @@ describe('PivotTable', () => {
     expect(screen.getByText('127,922,581.89').closest('td')).toHaveTextContent('✅127,922,581.89');
     expect(screen.queryByText('587,060.00')).not.toBeInTheDocument();
     expect(screen.getByText('Total').closest('td')).toHaveTextContent(/^Total$/);
+  });
+
+  describe('a total wider than its column', () => {
+    afterEach(() => void vi.useRealTimers());
+    const icon = { icon: '✅', layout: 'left', align: 'center' };
+
+    it.each([
+      ['a plain cell', undefined],
+      ['a colored cell', { totalStyle: { backgroundColor: 'rgb(255, 0, 0)' } }],
+      ['a cell with an icon', { totalIcon: icon }],
+      ['an icon alone', { totalIcon: { ...icon, layout: 'only_icon' } }]
+    ])('is read in full in the tooltip of %s', (_name, look) => {
+      vi.useFakeTimers();
+      renderTable(undefined, () => ({ format: tableNumberFormat({}), ...look }));
+      const cell = document.querySelectorAll('tfoot td')[1];
+      fireEvent.mouseEnter(cell?.firstElementChild as Element);
+      act(() => vi.advanceTimersByTime(1500));
+      expect(screen.getByRole('tooltip')).toHaveTextContent('127,922,581.89');
+    });
+
+    it('has no tooltip without a text', () => {
+      vi.useFakeTimers();
+      const { container } = render(
+        <Providers>
+          <TableTooltipContext value={tableLookOf({}).tooltip}>
+            <Table columns={[{ title: 'a' }]} summary={() => <TableTotalRow totals={{ cells: [{ key: 'a', text: '', isLabel: false }] }} />} />
+          </TableTooltipContext>
+        </Providers>
+      );
+      fireEvent.mouseEnter(container.querySelector('tfoot td > *') as Element);
+      act(() => vi.advanceTimersByTime(1500));
+      expect(screen.queryByRole('tooltip')).toBeNull();
+    });
   });
 
   it('loads the rows under an expanded row', async () => {
@@ -195,6 +231,26 @@ describe('PivotTable', () => {
       expect(level(document.querySelector('tfoot'))).toBeGreaterThan(level(cellOf('Asia')));
       // antd puts the header titles at 1, in the same context as the pinned header.
       expect(level(regionHeader())).toBeGreaterThan(1);
+    });
+
+    /** What the table's CSS sets on an element itself; jsdom computes neither container units nor every inherited value. */
+    const declaredOf = (element: Element, property: string) =>
+      [...(css.sheet?.cssRules ?? [])]
+        .filter(rule => rule instanceof CSSStyleRule)
+        .filter(rule => element.matches(rule.selectorText))
+        .map(rule => rule.style.getPropertyValue(property))
+        .filter(value => value !== '');
+
+    it("cuts a total off with an ellipsis, plain, in its column's color or beside its icon", () => {
+      withTableCss();
+      renderPivot({ decorate: ({ label }) => ({ format: tableNumberFormat({}), ...(label === 'units_sold' && { totalStyle: { color: 'red' }, totalIcon: { icon: '✅', layout: 'left', align: 'center' } }) }) });
+      for (const cell of document.querySelectorAll('tfoot td')) {
+        const text = cell.querySelector('.flatten-table__total-text') as Element;
+        expect(getComputedStyle(text)).toMatchObject({ overflow: 'hidden', textOverflow: 'ellipsis', minWidth: '0px' });
+        // The table's word wrap is on the cell, so nothing inside may set its own.
+        expect(declaredOf(text, 'white-space')).toEqual([]);
+        expect(declaredOf(cell, 'white-space')).toEqual(['var(--ft-total-white-space, nowrap)']);
+      }
     });
 
     it("draws none of antd's scroll shadows, which would scroll along with the columns", () => {

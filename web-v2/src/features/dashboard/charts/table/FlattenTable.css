@@ -170,7 +170,8 @@
 
 .flatten-table .flatten-table__total > td {
   height: calc(48px + 2 * var(--ft-row-padding, 0px));
-  padding: var(--ft-row-padding, 0px) 12px !important;
+  /* The box inside has the cell's padding, so that a column's own color covers the whole cell. */
+  padding: 0 !important;
   border-bottom: var(--ft-grid-total-horizontal, none);
   background: linear-gradient(var(--ft-total-bg, var(--total-background-color, #f5f5f5)), var(--ft-total-bg, var(--total-background-color, #f5f5f5))),
     var(--ft-behind);
@@ -189,17 +190,19 @@
   text-align: var(--ft-total-align, right);
 }
 
-/* A total with its column's own style: the box inside takes the cell's padding, so its color covers the whole cell. */
-.flatten-table .flatten-table__total > .flatten-table__total-styled {
-  padding: 0 !important;
-}
-
 .flatten-table__total-fill {
   display: grid;
   box-sizing: border-box;
   align-content: center;
   height: 100%;
   padding: var(--ft-row-padding, 0px) 12px;
+}
+
+/* A total cut off by a narrowed column says so, as the other cells do. It wraps instead with the table's word wrap. */
+.flatten-table__total-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .flatten-table .flatten-table__row--even {

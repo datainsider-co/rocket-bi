@@ -3,8 +3,9 @@ import { Tooltip } from 'antd';
 import { inDashboardPage } from '../../theme/popupContainer';
 import { TableTooltipContext } from './TableTooltipContext';
 
-interface TooltipCellProps extends HTMLAttributes<HTMLTableCellElement> {
-  tag: 'th' | 'td';
+interface TooltipCellProps extends HTMLAttributes<HTMLElement> {
+  /** A `div` for a box that fills a cell antd draws itself, as in the total row. */
+  tag: 'th' | 'td' | 'div';
   /** The cell's full text (`onCell` / `onHeaderCell`). */
   'data-title'?: string;
   /** Keeps the tooltip closed for now; the cell stays the same element. */

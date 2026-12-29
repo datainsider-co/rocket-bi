@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import { Table } from 'antd';
 import { TableCellContent, type CellIcon } from './TableCellContent';
+import { TooltipCell } from './TooltipCell';
 
 /** How a column's total looks beyond the total row's style. */
 export interface TotalLook {
@@ -22,36 +23,20 @@ export interface TableTotals {
   cells: readonly TotalCell[];
 }
 
-const classNameOf = ({ isLabel, style }: TotalCell) =>
-  `${isLabel ? 'flatten-table__total-label' : 'flatten-table__total-value'}${style ? ' flatten-table__total-styled' : ''}`;
-
-/** The text and its icon are one item, so that the cell's alignment moves them together. */
-const contentOf = ({ text, icon }: TotalCell) =>
-  icon ? (
-    <span>
-      <TableCellContent text={text} icon={icon} />
-    </span>
-  ) : (
-    text
-  );
-
 /**
  * v1 pivot table's `tfoot`: the totals at the bottom of the table, kept in view while the rows scroll. antd's summary
- * cell takes no style, so a cell's own style goes on a box that fills it.
+ * cell takes no style and no title, so a box that fills it has the column's own style and the tooltip. In it the text
+ * and its icon are one item: the cell's alignment moves them together, and a narrow column cuts them off.
  */
 export function TableTotalRow({ totals }: { totals: TableTotals }) {
   return (
     <Table.Summary>
       <Table.Summary.Row className="flatten-table__total">
-        {totals.cells.map((cell, index) => (
-          <Table.Summary.Cell key={cell.key} index={index} className={classNameOf(cell)}>
-            {cell.style ? (
-              <div className="flatten-table__total-fill" style={cell.style}>
-                {contentOf(cell)}
-              </div>
-            ) : (
-              contentOf(cell)
-            )}
+        {totals.cells.map(({ key, text, isLabel, style, icon }, index) => (
+          <Table.Summary.Cell key={key} index={index} className={isLabel ? 'flatten-table__total-label' : 'flatten-table__total-value'}>
+            <TooltipCell tag="div" className="flatten-table__total-fill" style={style} data-title={text}>
+              <span className="flatten-table__total-text">{icon ? <TableCellContent text={text} icon={icon} /> : text}</span>
+            </TooltipCell>
           </Table.Summary.Cell>
         ))}
       </Table.Summary.Row>
