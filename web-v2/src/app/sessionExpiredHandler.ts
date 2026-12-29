@@ -1,9 +1,13 @@
 import type { QueryClient } from '@tanstack/react-query';
+import { isShareLinkPath } from '@/app/routeGuards';
+import { getShareToken } from '@/core/session/session';
+import { currentUserQueryKey } from '@/features/auth/current-user/currentUserQuery';
 import { toLoginHref } from '@/features/auth/redirect.utils';
 
 interface SessionExpiredDeps {
   queryClient: QueryClient;
   clearSession: () => void;
+  /** Whether the page was opened by a logged-in user (`wasLoggedIn`). */
   hasSession: () => boolean;
   /** Whether the current page was opened with a share token, so it also works without a session. */
   isShareLink: () => boolean;
@@ -12,6 +16,19 @@ interface SessionExpiredDeps {
   redirect: (href: string) => void;
   /** Loads the current URL again. */
   reload: () => void;
+}
+
+/**
+ * Whether the page was opened by a logged-in user. The cookie usually expires before the first request fails, so a
+ * loaded user counts too; a visitor never loads one.
+ */
+export function wasLoggedIn(queryClient: QueryClient, session: string | undefined): boolean {
+  return !!session || queryClient.getQueryData(currentUserQueryKey) !== undefined;
+}
+
+/** Whether a share token opened the page: another page needs a login, whatever its query. */
+export function isOnShareLink({ pathname, search }: Pick<Location, 'pathname' | 'search'>): boolean {
+  return isShareLinkPath(pathname) && !!getShareToken(search);
 }
 
 /**
