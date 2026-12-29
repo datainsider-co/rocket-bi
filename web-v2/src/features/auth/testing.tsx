@@ -55,16 +55,21 @@ export function fakeAuthenticationService(overrides: Partial<Service> = {}, user
 }
 
 /** Test-only: renders the real routes at `path`; see `renderApp`. */
-export function renderAppAt(path: string, service: Service, modules: readonly DiModule[] = []) {
-  return renderApp(createMemoryRouter(appRoutes, { initialEntries: [path] }), service, modules);
+export function renderAppAt(path: string, service: Service, modules: readonly DiModule[] = [], queryClient?: QueryClient) {
+  return renderApp(createMemoryRouter(appRoutes, { initialEntries: [path] }), service, modules, queryClient);
 }
 
 /**
  * Test-only: renders the app on `router`, with `service` bound in place of the HTTP one. Other services are
  * quiet fakes (no permissions, so no data source setup; an empty directory tree; chart queries answered from
- * fixtures); `modules` can replace them.
+ * fixtures); `modules` can replace them. Queries are always stale and never retried, unless `queryClient` is given.
  */
-export function renderApp(router: DataRouter, service: Service, modules: readonly DiModule[] = []) {
+export function renderApp(
+  router: DataRouter,
+  service: Service,
+  modules: readonly DiModule[] = [],
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+) {
   const container = createContainer([
     di => {
       di.bindValue(AuthenticationService, service);
@@ -91,7 +96,6 @@ export function renderApp(router: DataRouter, service: Service, modules: readonl
     },
     ...modules
   ]);
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <AppProviders queryClient={queryClient} container={container}>
       <RouterProvider router={router} />

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { createQueryClient } from '@/app/queryClient';
 import type { AuthenticationService } from '@/core/auth/AuthenticationService';
 import { LoginResponse } from '@/core/auth/LoginResponse';
 import { dashboardFromJson } from '@/core/dashboard/Dashboard';
@@ -56,9 +57,13 @@ describe('login page', () => {
   it('drops what a visitor had loaded when they sign in from a share link', async () => {
     const get = vi.fn<DashboardService['get']>(async () => dashboardFromJson(fixture));
     const service = fakeService();
-    const router = renderAppAt('/dashboard/v2-sample-1?token=abc', service, [
-      di => di.bindValue(DashboardService, fakeDashboardService({ get }))
-    ]);
+    // The app's own client: what it loaded stays fresh for a while, so only clearing it makes the page ask again.
+    const router = renderAppAt(
+      '/dashboard/v2-sample-1?token=abc',
+      service,
+      [di => di.bindValue(DashboardService, fakeDashboardService({ get }))],
+      createQueryClient()
+    );
     expect(await screen.findByRole('heading', { name: 'v2 Sample' })).toBeInTheDocument();
     expect(get).toHaveBeenCalledOnce();
 
