@@ -155,9 +155,6 @@ const ICON_STYLE_ICONS: Readonly<Record<string, readonly string[]>> = {
 
 export const ICON_STYLES: readonly SettingOption[] = Object.entries(ICON_STYLE_ICONS).map(([value, icons]) => ({ label: icons.join(' '), value }));
 
-/** The icons offered for a rule: every style's. */
-export const ICON_CHOICES: readonly SettingOption[] = [...new Set(Object.values(ICON_STYLE_ICONS).flat())].map(icon => ({ label: icon, value: icon }));
-
 /** A style's rules: equal percent bands, `>=` the lower bound and `<` the upper one, `<=` for the last. */
 export function iconStyleRules(style: string): JsonObject[] {
   const icons = ICON_STYLE_ICONS[style] ?? ICON_STYLE_ICONS['default'] ?? [];
@@ -198,7 +195,7 @@ export interface BaseFieldChoice extends SettingOption {
   readonly field: JsonObject;
 }
 
-/** What the "Based on field" and "Summarization" of a column's formatting are picked from. */
+/** What the "Apply to", "Based on field" and "Summarization" of a column's formatting are picked from. */
 export interface FormattingBase {
   readonly column: ColumnChoice;
   /** Whether the table's query groups; one that lists rows can't summarize. */
@@ -207,6 +204,8 @@ export interface FormattingBase {
   readonly tables: readonly TableNode[];
   /** The columns whose tables the query can read; every table when left out. */
   readonly usedBy?: readonly ColumnChoice[];
+  /** Whether the table can have a total row, for a formatting to apply to. */
+  readonly totals?: boolean;
 }
 
 /** Whether a formatting can read `field`: a field value needs a text, and a scale of listed rows a number. */
@@ -331,10 +330,14 @@ export function initialFormatting(type: FormattingType, base: FormattingBase): J
   return field ? withBaseField(config, field, base.grouped) : config;
 }
 
-/** What a dialog saves: the summarization it shows, where a stored one no longer suits the query. */
-export function savedFormatting(config: JsonObject, { column, grouped }: FormattingBase): JsonObject {
-  if (readsOwnCell(config, functionOf(column))) return config;
-  return { ...config, summarization: summarizationOf(config, grouped, functionOf(column)) };
+/**
+ * What a dialog saves: the summarization it shows, where a stored one no longer suits the query; and the values to
+ * apply to, where a table without a total row holds "Totals only" from a pivot table and shows no "Apply to".
+ */
+export function savedFormatting(config: JsonObject, { column, grouped, totals }: FormattingBase): JsonObject {
+  const applied = !totals && config['applyTo'] === 'totals_only' ? { ...config, applyTo: 'values_only' } : config;
+  if (readsOwnCell(applied, functionOf(column))) return applied;
+  return { ...applied, summarization: summarizationOf(applied, grouped, functionOf(column)) };
 }
 
 export function formattingOf(viz: VizOptions, key: string, type: FormattingType): JsonObject | undefined {

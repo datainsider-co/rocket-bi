@@ -20,7 +20,9 @@ export function ColorFormatForm({ config, base, onChange }: ColorFormatFormProps
     <div className="settings-stack">
       <div className="settings-row">
         <SelectSetting className="flex-1" label="Format by" options={FORMAT_BY} value={formatType} onChange={type => onChange(withFormatType(config, type, base))} />
-        <SelectSetting className="flex-1" label="Apply to" options={APPLY_TO} value={asString(config['applyTo'], 'values_only')} onChange={applyTo => onChange(withValue(config, 'applyTo', applyTo))} />
+        {base.totals && (
+          <SelectSetting className="flex-1" label="Apply to" options={APPLY_TO} value={asString(config['applyTo'], 'values_only')} onChange={applyTo => onChange(withValue(config, 'applyTo', applyTo))} />
+        )}
       </div>
       <BaseFieldForm config={config} base={base} onChange={onChange} />
       {formatType === 'rules' && <RulesForm rules={rules} kind="color" invalid={invalidRules(rules)} onChange={next => onChange(withValue(config, 'rules.colorRules', next))} />}

@@ -126,6 +126,31 @@ describe('ConditionalFormattingTab', () => {
     expect(await screen.findByTitle('budget.target')).toBeInTheDocument();
   });
 
+  it.each(['Background color', 'Icons'])('offers Apply to for %s on a pivot table only, the one with a total row', async label => {
+    const onChange = renderTab({ chartType: ChartType.PivotTable });
+    await userEvent.click(toggle(label));
+    await select(/^Apply to/, 'Totals only');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const [changes] = onChange.mock.lastCall ?? [];
+    expect(Object.values(changes ?? {})[0]).toMatchObject({ applyTo: 'totals_only' });
+  });
+
+  it.each(['Background color', 'Icons'])('has no Apply to for %s on other tables', async label => {
+    renderTab({ chartType: ChartType.CollapseTable });
+    await userEvent.click(toggle(label));
+    expect(screen.getByRole('combobox', { name: /^Format by/ })).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: /^Apply to/ })).not.toBeInTheDocument();
+  });
+
+  it('saves a formatting kept for totals only on the values, where there is no total row to pick', async () => {
+    const color = { enabled: true, formatType: 'scale', applyTo: 'totals_only', baseOnField: field('total_profit', 'double'), summarization: 'max' };
+    const viz = { conditionalFormatting: { region: { color } } };
+    const onChange = renderTab({ viz });
+    await userEvent.click(screen.getByRole('button', { name: 'Advanced controls' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ 'conditionalFormatting.region.color': { ...color, applyTo: 'values_only' } }));
+  });
+
   it('gives icons by field value no style and no rules', async () => {
     renderTab();
     await userEvent.click(toggle('Icons'));

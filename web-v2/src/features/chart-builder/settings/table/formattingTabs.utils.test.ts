@@ -14,7 +14,6 @@ import {
   formattingOf,
   formattingSave,
   formattingToggle,
-  ICON_CHOICES,
   iconStyleRules,
   initialFormatting,
   invalidBounds,
@@ -174,7 +173,6 @@ describe('icons', () => {
   it('falls back to the default style', () => {
     expect(iconStyleRules('x').map(rule => rule['value'])).toEqual(['🔴', '🔶', '🟢']);
     expect(defaultIconFormatting(revenue!)).toMatchObject({ layout: 'left', align: 'center', style: 'default' });
-    expect(ICON_CHOICES.length).toBeGreaterThan(10);
   });
 });
 

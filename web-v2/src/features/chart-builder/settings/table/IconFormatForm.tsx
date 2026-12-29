@@ -23,7 +23,7 @@ export function IconFormatForm({ config, base, onChange }: IconFormatFormProps) 
     <div className="settings-stack">
       <div className="settings-row">
         <SelectSetting className="flex-1" label="Format by" options={ICON_FORMAT_BY} value={formatType} onChange={type => onChange(withFormatType(config, type, base))} />
-        <SelectSetting className="flex-1" label="Apply to" options={APPLY_TO} value={asString(config['applyTo'], 'values_only')} onChange={set('applyTo')} />
+        {base.totals && <SelectSetting className="flex-1" label="Apply to" options={APPLY_TO} value={asString(config['applyTo'], 'values_only')} onChange={set('applyTo')} />}
       </div>
       <BaseFieldForm config={config} base={base} onChange={onChange} />
       <div className="settings-row">
