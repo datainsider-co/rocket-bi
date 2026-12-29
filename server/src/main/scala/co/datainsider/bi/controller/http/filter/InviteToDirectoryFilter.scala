@@ -36,6 +36,7 @@ class InviteToDirectoryFilter @Inject() (
   private def inviteToDirectory(request: Request): Future[Unit] = {
     val directoryId: String = request.getParam("id")
     request.headerMap.get(tokenKey) match {
+      case Some(_) if ShareTokenParser.isAnonymous(request.currentUsername) => Future.Unit
       case Some(token) =>
         shareService
           .invite(
