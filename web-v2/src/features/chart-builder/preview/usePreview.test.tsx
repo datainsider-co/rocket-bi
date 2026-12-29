@@ -100,6 +100,19 @@ describe('usePreview', () => {
     expect(result.current.filter.entry).toBeUndefined();
   });
 
+  it('keeps the pick of another filter whose columns change', async () => {
+    const { wrapper } = setup(responses.group_table.response);
+    const created = { name: 'created', function: { class_name: 'group', field: { class_name: 'table_field', field_name: 'created', field_type: 'datetime' } } };
+    const dateSelect = (values: JsonObject[]) =>
+      chartJson({ class_name: 'input_control_chart_setting', values, options: { class_name: 'date_select_filter_setting', options: {} } });
+    const { result, rerender } = renderHook(({ json }) => usePreview(json, 1), { wrapper, initialProps: { json: dateSelect([]) } });
+    const range = { min_value: ['2026-01-01 00:00:00'], max_value: ['2026-01-31 23:59:59'] };
+    act(() => result.current.filter.onChange(range));
+
+    rerender({ json: dateSelect([created]) });
+    expect(result.current.filter.entry).toEqual(range);
+  });
+
   it("goes back to the chart's own sorts when the sort is taken off", async () => {
     const { result } = await renderPreview();
     act(() => result.current.table.onSortChange(byRevenue));

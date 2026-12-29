@@ -10,6 +10,7 @@ import { useSubRowQuery } from '@/features/dashboard/chart-data/useSubRowQuery';
 import type { KpiParts } from '@/features/dashboard/charts/ChartRenderer';
 import { slicerKind, type SlicerKind } from '@/features/dashboard/charts/filter/slicerFilter.utils';
 import { kpiDateRangeOf } from '@/features/dashboard/charts/kpi/kpiDateRange.utils';
+import { ChartVizClass } from '@/features/dashboard/charts/vizClass';
 import { useWidgetData } from '@/features/dashboard/chart-data/useWidgetData';
 import { buildChartQuery, isAffectedByFilter } from '@/features/dashboard/controls/chartQuery.utils';
 import { defaultControlValues, type ControlEntry } from '@/features/dashboard/controls/controls.utils';
@@ -25,9 +26,9 @@ interface TableView {
   readonly sort?: TableSort;
 }
 
-/** A filter's picked values, and what it held then: numbers mean nothing to a slicer that turned to dates. */
+/** A filter's picked values, and for a slicer what it held then: numbers mean nothing once it turned to dates. */
 interface FilterPick {
-  readonly kind: SlicerKind;
+  readonly kind: SlicerKind | undefined;
   readonly entry: ControlEntry;
 }
 
@@ -66,7 +67,7 @@ export function usePreview(json: JsonObject | undefined, dashboardId: number) {
   const dateRange = useMemo(() => kpiDateRangeOf(widget.setting), [widget.setting]);
   const kpi = useMemo<KpiParts>(() => ({ trend, dateRange: dateRange && { value: dateRange } }), [trend, dateRange]);
   const viz = useMemo(() => vizFromSetting(widget.setting), [widget.setting]);
-  const kind = slicerKind(widget.setting);
+  const kind = viz.className === ChartVizClass.Slicer ? slicerKind(widget.setting) : undefined;
   const [pick, setPick] = useState<FilterPick>();
   const [now] = useState(() => new Date());
   const defaultEntry = useMemo(() => chart && defaultControlValues(chart, now), [chart, now]);
@@ -85,7 +86,7 @@ export function usePreview(json: JsonObject | undefined, dashboardId: number) {
       onSortChange: (next: TableSort | undefined) => setTableView({ setting: shown, paging: FIRST_PAGE, sort: next }),
       subRows
     },
-    filter: { entry: pick?.kind === kind ? pick.entry : defaultEntry, onChange: (entry: ControlEntry) => setPick({ kind, entry }) },
+    filter: { entry: pick && pick.kind === kind ? pick.entry : defaultEntry, onChange: (entry: ControlEntry) => setPick({ kind, entry }) },
     /** v1 kept Add disabled while the preview failed. */
     failed: data.isError
   };
