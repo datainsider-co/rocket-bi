@@ -241,6 +241,28 @@ describe('PivotTable', () => {
         .map(rule => rule.style.getPropertyValue(property))
         .filter(value => value !== '');
 
+    it('takes half the card at most, whatever its texts, until a column is dragged', () => {
+      withTableCss();
+      renderPivot();
+      const measured = () => [...document.querySelectorAll('.ant-table-measure-row > td')];
+      const [first, ...others] = measured();
+      for (const cell of [...pinnedCells(), first as Element]) expect(declaredOf(cell, 'max-width')).toEqual(['min(50cqi, 300px)']);
+      for (const cell of [...others, cellOf('17,238,363.32')]) expect(declaredOf(cell, 'max-width')).toEqual([]);
+
+      const handle = regionHeader().querySelector('.flatten-table__resizer') as Element;
+      fireEvent.pointerDown(handle, { isPrimary: true, pointerId: 1, button: 0, clientX: 300 });
+      fireEvent.pointerMove(handle, { pointerId: 1, clientX: 600 });
+      fireEvent.pointerUp(handle, { pointerId: 1 });
+      expect(pinnedCells()).not.toEqual([]);
+      for (const cell of [...pinnedCells(), ...measured()]) expect(declaredOf(cell, 'max-width')).toEqual([]);
+    });
+
+    it('measures the first column of a table without a pinned one as it is', () => {
+      withTableCss();
+      renderPivot({ shown: { ...setting, rows: [] } });
+      for (const cell of document.querySelectorAll('.ant-table-measure-row > td')) expect(declaredOf(cell, 'max-width')).toEqual([]);
+    });
+
     it("cuts a total off with an ellipsis, plain, in its column's color or beside its icon", () => {
       withTableCss();
       renderPivot({ decorate: ({ label }) => ({ format: tableNumberFormat({}), ...(label === 'units_sold' && { totalStyle: { color: 'red' }, totalIcon: { icon: '✅', layout: 'left', align: 'center' } }) }) });

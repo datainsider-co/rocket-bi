@@ -246,6 +246,15 @@
   background: linear-gradient(var(--ft-cell-bg), var(--ft-cell-bg)), var(--ft-backdrop);
 }
 
+/*
+  Until a column is dragged, the pinned one is as wide as its longest text: past the card's width it would cover every
+  other column, and its handle would be out of reach. antd measures the columns in a hidden row, by their titles.
+*/
+.flatten-table--pinned:not(.flatten-table--resized) .ant-table-cell-fix-start,
+.flatten-table--pinned:not(.flatten-table--resized) .ant-table-measure-row > td:first-child {
+  max-width: min(50cqi, 300px);
+}
+
 /* antd's box around the text would put it on a line of its own, under the row's toggle. */
 .flatten-table .ant-table-cell-fix-start > .ant-table-cell-content {
   display: contents;

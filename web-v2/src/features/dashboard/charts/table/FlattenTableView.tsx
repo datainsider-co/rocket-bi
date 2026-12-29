@@ -178,7 +178,7 @@ export function FlattenTableView(props: FlattenTableViewProps) {
     ),
     [rowClassName, columns, rows, loading, collapse, scroll, totals, renderTotals, paged, response, paging, onPageChange, onSortChange]
   );
-  const classNames = ['flatten-table flex h-full flex-col', totals && 'flatten-table--totals', resized && 'flatten-table--resized', resizing && 'flatten-table--resizing'];
+  const classNames = ['flatten-table flex h-full flex-col', totals && 'flatten-table--totals', pinned && 'flatten-table--pinned', resized && 'flatten-table--resized', resizing && 'flatten-table--resizing'];
 
   return (
     <div className={classNames.filter(Boolean).join(' ')} style={style}>
