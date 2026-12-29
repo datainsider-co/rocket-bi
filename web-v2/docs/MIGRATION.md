@@ -73,9 +73,10 @@ Approach: port `di-core` **per feature**, into `web-v2/src/core/<module>/`, only
   editor and saved analyses, global relationships). Not ported: Trash (the server has none) and the query editor's Add
   Chart To Dashboard.
 - **ChartBuilder** (Phase 4, [`CHART_BUILDER.md`](CHART_BUILDER.md)): the builder and the three table types are done
-  (CB0 to CB6, CB7a to CB7d, CB8). **Next**: the other chart types (the rest of CB7e and CB7f: tree map, heat map, ...),
-  each with its renderer and builder handler. ChartBuilder plugs into edit mode as the `ChartBuilderHost` the dashboard
-  route gives `DashboardPage`. AI prompts and the assistant are left to a project of their own.
+  (CB0 to CB6, CB7a to CB7d, CB8), and of the other chart types CB7e1 (funnel, pyramid, variable pie, parliament), CB7e2
+  (word cloud), CB7f1 (wind rose) and CB7g (the drilldown charts). **Next**: the rest of CB7e and CB7f (tree map, heat
+  map, ...), each with its renderer and builder handler. ChartBuilder plugs into edit mode as the `ChartBuilderHost` the
+  dashboard route gives `DashboardPage`. AI prompts and the assistant are left to a project of their own.
 - **Data cook** (Phase 7, [`DATA_COOK.md`](DATA_COOK.md)): the MVP is done, DC0 to DC9 (real payloads,
   `core/data-cook`, routes and layout at v1's paths, the ETL listings, ETL History, Share, the editor's canvas, its
   preview, SQL Query, Join, Manage Fields, Transform and Pivot with an embedded ChartBuilder, Save To Data Warehouse and
