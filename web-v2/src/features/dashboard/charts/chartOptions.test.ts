@@ -51,6 +51,26 @@ describe('buildSeriesChartOptions', () => {
     expect(series).toMatchObject({ type: 'line', color: '#f00' });
   });
 
+  it('draws a series of its own type in a column chart, a line of one point by its marker', () => {
+    const viz: VizOptions = {
+      chart: { type: 'column' },
+      plotOptions: { series: { marker: { enabled: false }, response: { revenue: { type: 'line', lineWidth: 4 }, cost: { type: 'column' } } } as never }
+    };
+    const response: SeriesOneResponse = {
+      kind: 'series_one',
+      xAxis: ['Asia'],
+      yAxis: [],
+      series: [
+        { name: 'Revenue', data: [1] },
+        { name: 'Cost', data: [2] }
+      ]
+    };
+    const [line, column] = buildSeriesChartOptions({ options: viz, response, themeColors: THEME, timestampXAxis: false }).series ?? [];
+    expect(line).toMatchObject({ type: 'line', lineWidth: 4, marker: { enabled: true } });
+    expect(column).toMatchObject({ type: 'column' });
+    expect(column).not.toHaveProperty('marker');
+  });
+
   it('pairs timestamps with values on a datetime axis', () => {
     const response: SeriesOneResponse = { kind: 'series_one', xAxis: ['1000', '2000'], yAxis: [], series: [{ name: 'a', data: [1, 2] }] };
     const built = buildSeriesChartOptions({ options: {}, response, themeColors: THEME, timestampXAxis: true });

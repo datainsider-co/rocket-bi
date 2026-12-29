@@ -78,8 +78,8 @@ export function seriesData(item: SeriesItem, response: SeriesOneResponse, timest
 }
 
 /** Each series' own options (Display tab), keyed by `vizKey(name)`. */
-export function perSeriesOptionsOf(options: VizOptions): Record<string, object> {
-  return ((options.plotOptions?.series as Record<string, unknown> | undefined)?.['response'] ?? {}) as Record<string, object>;
+export function perSeriesOptionsOf(options: VizOptions): Record<string, { readonly type?: string }> {
+  return ((options.plotOptions?.series as Record<string, unknown> | undefined)?.['response'] ?? {}) as Record<string, { readonly type?: string }>;
 }
 
 function seriesList(options: VizOptions, response: SeriesOneResponse, timestampXAxis: boolean): Highcharts.SeriesOptionsType[] {
@@ -87,16 +87,18 @@ function seriesList(options: VizOptions, response: SeriesOneResponse, timestampX
   const perSeries = perSeriesOptionsOf(options);
   return response.series.map(item => {
     const key = vizKey(item.name);
-    const type = options.typesByLabel?.[key] ?? defaultType;
+    const own = perSeries[key];
+    const type = own?.type ?? options.typesByLabel?.[key] ?? defaultType;
     const data = seriesData(item, response, timestampXAxis);
     return {
       name: item.name,
       data,
-      type,
       ...(item.yAxis !== undefined && { yAxis: item.yAxis }),
-      ...perSeries[key],
+      ...own,
+      type,
       // v1: the server's per-series `stack` split one stack into one per legend value.
       stack: undefined,
+      // A line through one point draws nothing.
       ...(type === 'line' && item.data.length === 1 && { marker: { enabled: true } })
     } as Highcharts.SeriesOptionsType;
   });
