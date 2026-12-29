@@ -121,7 +121,7 @@ Size is the number of source files in v1 (`.vue`/`.ts`/`.tsx`), a rough measure 
 
 | Feature | v1 location | Size | Status |
 |---|---|---|---|
-| My Data, Shared with me, Recent, Starred, Trash | `screens/directory` (routes `/mydata`, `/shared`, `/recent`, `/starred`, `/trash`) | 12 | In progress. Done (`features/directory`, `core/directory`, `core/dashboard`): the five listings at v1's paths (`/` redirects to `/mydata`), folders by `<slug>-<id>`, breadcrumbs, name sort, refresh; New folder/dashboard (in the open My Data folder, otherwise the root; v1 sent the section's virtual id, which the server rejects); rename (dashboards and queries through `dashboards/{id}/rename`), move (folder picker), star, move to trash; restore and delete forever in Trash. Duplicate and Copy of dashboards and saved queries (M8). Share links of folders open without a login (`features/directory/shared-link`: a read-only listing with no way above the shared folder; subfolders and dashboards inside it open with the same token, saved queries don't open). The Move and Copy dialogs can create a folder in place. Share: done (M7b), row share button (`row-actions/ShareButton`, hidden below sm) |
+| My Data, Shared with me, Recent, Starred, Trash | `screens/directory` (routes `/mydata`, `/shared`, `/recent`, `/starred`, `/trash`) | 12 | Done (`features/directory`, `core/directory`, `core/dashboard`): the five listings at v1's paths (`/` redirects to `/mydata`), folders by `<slug>-<id>`, breadcrumbs, name sort, refresh; New folder/dashboard (in the open My Data folder, otherwise the root; v1 sent the section's virtual id, which the server rejects); rename (dashboards and queries through `dashboards/{id}/rename`), move (folder picker), star, move to trash; restore and delete forever in Trash. Duplicate and Copy of dashboards and saved queries (M8). Share links of folders open without a login (`features/directory/shared-link`: a read-only listing with no way above the shared folder; subfolders and dashboards inside it open with the same token, saved queries don't open). The Move and Copy dialogs can create a folder in place. Share: done (M7b), row share button (`row-actions/ShareButton`, hidden below sm) |
 | Share and permission dialogs | `src/shared/components/SharePermissionManager.vue`, `di-core/share` | – | Done (M7b): `core/share` (`ShareService`, levels), `features/share` (`ShareModal`: people and groups, Get link, password protection, embed code), used by the directory rows and the dashboard's Options (`features/dashboard/share/useDashboardShare`). Password through `DirectoryService.setPassword` (the whole directory is put back with `data.config` set or dropped). Left: databases and ETL (v1 `ShareDatabaseHandler`, `DataCookShareHandler`) come with their features |
 
 ### Phase 3: Dashboard (view)
@@ -280,11 +280,13 @@ Decisions (Share links, 2026-12-29, checked in a browser on the local stack):
   needs a login, with or without a token. Saved query links need a login; old dashboard tokens
   (`dashboard:view:<id>`) are not supported.
 - **Server**: the change needs the matching `server/`. A request is attached to the anonymous user only when the token
-  exists. A folder's token covers everything below it, for view and download only. Visitors can't run SQL queries
-  (`query/sql`, and charts with a `raw_query_setting`, which show their error in place) or create items at the root.
-- **View only, unlike v1**: a visitor views, and downloads when the link allows it, with an Edit link too (v1 let them
-  edit). No drill down, drill through, Share, Relationship or View As. Changing anything needs a login. A dashboard
-  with a password still asks for it.
+  exists. A folder's token covers everything below it, for view and download only. `query/sql` and charts with a
+  `raw_query_setting` need a login (such a chart shows its error in place for a visitor); so does creating items at the
+  root.
+- **View only in web-v2, unlike v1**: a visitor views, and downloads when the link allows it, with an Edit link too
+  (v1 let them edit). No drill down from a chart's menus or drill button (the Drilldown chart types still work), no
+  drill through, Share, Relationship or View As. Editing in web-v2 needs a login. A dashboard with a password still asks
+  for it.
 - **Sign in** is in the visitor's header and comes back to the same link. The embedded page has no header.
 - **A link that no longer works** says so in place instead of going to login. A session that expires on a share link
   reloads the page as a visitor.
@@ -461,7 +463,7 @@ Plan, decisions and steps (DW0 to DW12) in [`DATA_WAREHOUSE.md`](DATA_WAREHOUSE.
 
 | Feature | v1 location | Size | Status |
 |---|---|---|---|
-| Databases (all, trash) | `screens/data-management` (`/data-warehouse/databases`) | 49 | Done (DW2 to DW5: listing, create, delete, share). No Trash: the server has none, so `/trash` goes to the listing |
+| Databases (all, trash) | `screens/data-management` (`/data-warehouse/databases`) | 49 | Done (DW2 to DW5: listing, create, delete, share). No Trash: the server has none, so `/data-warehouse/databases/trash` goes to the listing |
 | Schema explorer | `/data-warehouse/schema`, `di-core/schema` | – | Done (DW6 to DW8: database tree, table view and data, create and edit tables, calculated fields, RLS policies; the server doesn't apply the policies on MySQL, DW0) |
 | Query editor (Monaco) | `/data-warehouse/query-editor` | – | Done (DW10 to DW12; Add Chart To Dashboard dropped) |
 | Relationships | `/data-warehouse/relationship`, `di-core/data-relationship` | – | Done (DW9) |
@@ -488,8 +490,8 @@ Plan, decisions and steps (DC0 to DC9) in [`DATA_COOK.md`](DATA_COOK.md).
 | My ETL, shared, history, trash, ETL editor | `screens/data-cook` (`/data-warehouse/data-cook`), `di-core/data-cook` | 70 | MVP done: DC0 to DC9 (listings, history, share, editor with preview, SQL Query, Join, Manage Fields, Transform, Pivot, Save To Data Warehouse, Save dialog); the rest postponed, see below |
 
 **The rest of Data Cook is postponed** (2026-12-29): `server/` has no `datacook` module any more (removed 2024-11-19; the
-last version with it is at commit `b8a67467`). When work resumes: Send To Email and Save To Database (5 database types),
-with SSL / JKS later. Python Query is dropped ([`DATA_COOK.md`](DATA_COOK.md)).
+last version with it is at commit `b8a67467`, under `rocket-bi-server/`). When work resumes: Send To Email and Save To
+Database (5 database types), with SSL / JKS later. Python Query is dropped ([`DATA_COOK.md`](DATA_COOK.md)).
 
 ### Phase 8: Data ingestion
 
