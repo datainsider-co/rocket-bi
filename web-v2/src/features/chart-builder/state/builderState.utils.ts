@@ -8,12 +8,13 @@ import { convertFunctions } from '@/core/chart-builder/functionConvertor';
 import { withOptions } from '@/core/chart-builder/formatterColumns';
 import { SortType, type FunctionData } from '@/core/chart-builder/FunctionData';
 import { isSameFieldKind } from '@/core/chart-builder/functions';
-import { optionsAfterConvert, optionsAfterRemove } from '@/core/chart-builder/optionCleanup';
+import { formattedItemsOf, optionsAfterConvert, optionsAfterRemove } from '@/core/chart-builder/optionCleanup';
 import { buildSetting } from '@/core/chart-builder/querySetting';
 import { applyVizChanges, type VizChanges } from '@/core/chart-builder/vizChanges';
+import { vizKey } from '@/core/query/vizOptions';
 import type { TableSchema } from '@/core/schema/SchemaService';
 import { applyDrop, type DropAction } from '@/shared/field-dnd/fieldDnd.utils';
-import { formattingsAfterFieldChange, formattingsAfterFunctionChange } from './formattingSync.utils';
+import { formattingsAfterFieldChange, formattingsAfterFunctionChange, formattingsAfterTableChange } from './formattingSync.utils';
 import { syncTableFields, type TableRef } from './tableSync.utils';
 
 type Configs = Readonly<Record<string, readonly FunctionData[]>>;
@@ -76,7 +77,7 @@ export type BuilderAction =
   | { type: 'changeConditionField'; groupId: number; id: number; field: DroppedField }
   /** Edits from the Settings tab. */
   | { type: 'vizChanges'; changes: VizChanges }
-  /** `table` changed in the schema (`schema` is its new state, none once dropped): see `syncTableFields`. */
+  /** `table` changed in the schema (`schema` is its new state, none once dropped): see `tableSyncOf`. */
   | { type: 'syncTable'; table: TableRef; schema?: TableSchema };
 
 /** A builder for a new chart of `chartType` (v1 `ConfigBuilderStore.initDefaultState` + `setItemSelected`). */
@@ -288,11 +289,36 @@ function removeCondition(state: BuilderState, groupId: number, id: number): Buil
   return withFilters(state, rest.length > 0 ? { ...filters, [groupId]: rest } : withoutKey(filters, String(groupId)));
 }
 
-function syncTable(state: BuilderState, table: TableRef, schema: TableSchema | undefined): BuilderState {
-  const { data } = syncTableFields(state.data, table, schema);
-  if (data === state.data) return state;
-  const synced = data.configs === state.data.configs ? state : withConfigs(state, data.configs);
-  return data.filters === state.data.filters ? synced : withFilters(synced, data.filters);
+/** The options, and those switching back to the latest chart type gives, without formattings on a field that is gone. */
+function syncOptions(state: BuilderState, table: TableRef, schema: TableSchema | undefined) {
+  const { options, switchedOff } = formattingsAfterTableChange(state.options, table, schema);
+  const { latest } = state;
+  // The two are the same object until the chart type changes, and stay so.
+  const latestOptions = latest && (latest.options === state.options ? options : formattingsAfterTableChange(latest.options, table, schema).options);
+  const same = options === state.options && latestOptions === latest?.options;
+  return { state: same ? state : { ...state, options, ...(latest && latestOptions && { latest: { ...latest, options: latestOptions } }) }, switchedOff };
+}
+
+/** How many formattings switched off are of columns the chart still shows; of all, without zones to tell (no builder data). */
+function countShown(switchedOff: readonly string[], chartType: string, before: Configs, after: Configs): number {
+  if (formattedItemsOf(chartType, before).length === 0) return switchedOff.length;
+  const shown = new Set(formattedItemsOf(chartType, after).map(item => vizKey(item.name)));
+  return switchedOff.filter(key => shown.has(key)).length;
+}
+
+/**
+ * The builder after `table` changed in the schema (see `syncTableFields` and `formattingsAfterTableChange`), and how many
+ * items, conditions and formattings lost their field. The options alone changing leaves an unedited chart on its stored
+ * setting. Gives `state` itself when nothing changed.
+ */
+export function tableSyncOf(state: BuilderState, table: TableRef, schema: TableSchema | undefined): { state: BuilderState; removed: number } {
+  const { data, removed } = syncTableFields(state.data, table, schema);
+  const { state: formatted, switchedOff } = syncOptions(state, table, schema);
+  const zoned = data.configs === state.data.configs ? formatted : withConfigs(formatted, data.configs);
+  return {
+    state: data.filters === state.data.filters ? zoned : withFilters(zoned, data.filters),
+    removed: removed + countShown(switchedOff, state.data.chartType, state.data.configs, data.configs)
+  };
 }
 
 export function builderReducer(state: BuilderState, action: BuilderAction): BuilderState {
@@ -320,7 +346,7 @@ export function builderReducer(state: BuilderState, action: BuilderAction): Buil
     case 'vizChanges':
       return { ...state, options: applyVizChanges(state.options, action.changes) };
     case 'syncTable':
-      return syncTable(state, action.table, action.schema);
+      return tableSyncOf(state, action.table, action.schema).state;
   }
 }
 

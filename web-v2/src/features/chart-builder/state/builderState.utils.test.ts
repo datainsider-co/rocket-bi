@@ -14,6 +14,7 @@ import {
   builderSettingOf,
   builderStateOf,
   newBuilderState,
+  tableSyncOf,
   type BuilderAction,
   type BuilderState,
   type DroppedField
@@ -333,6 +334,60 @@ describe("a column's conditional formatting", () => {
     const state = formatted(ChartType.PivotTable, 'rows', 'values', profit);
     const moved = run(state, { type: 'changeItemField', zone: 'values', id: itemOf(state, 'values', 'total_revenue').id, field: inTable(revenue, 'sales_2024') });
     expect(moved.options).toBe(state.options);
+  });
+
+  describe('once a table changed', () => {
+    const sales = { dbName: 'sample_v2', name: 'sales' };
+    const profit = field('total_profit', 'double');
+    const inSchema = (name: string, type: string) => ({ name, displayName: name, type });
+    const schema = { ...sales, columns: [inSchema('region', 'string'), inSchema('total_revenue', 'double')] };
+
+    it.each(TABLES)('is switched off in a %s when the field it reads is gone, and counts as removed', (chartType, rows, values) => {
+      const state = formatted(chartType, rows, values, profit);
+      expect(formattersOf(state)).toHaveLength(1);
+      const { state: synced, removed } = tableSyncOf(state, sales, schema);
+      expect(removed).toBe(1);
+      expect(backgroundOf(synced)).toMatchObject({ enabled: false, base_on_field: profit.field });
+      expect(formattersOf(synced)).toEqual([]);
+      expect(synced.data).toBe(state.data);
+      expect(run(state, { type: 'syncTable', table: sales, schema })).toEqual(synced);
+    });
+
+    const edited = formatted(ChartType.PivotTable, 'rows', 'values', profit);
+    const setting = asRecord(builderSettingOf(edited));
+    const opened = builderStateOf({ setting: { ...setting, by_hand: true }, extra_data: builderExtraDataOf(edited) });
+
+    it('leaves an unedited chart on its stored setting, with only its formatting changed', () => {
+      expect(tableSyncOf(opened, sales, { ...schema, columns: [...schema.columns, inSchema('total_profit', 'double')] })).toEqual({ state: opened, removed: 0 });
+      const { state: synced } = tableSyncOf(opened, sales, schema);
+      expect(synced.touched).toBe(false);
+      expect(builderSettingOf(synced)).toEqual({ ...setting, by_hand: true, options: synced.options, formatters: [] });
+    });
+
+    it('is also off when switching back to the chart type that has it', () => {
+      const state = run(opened, { type: 'chartType', chartType: ChartType.Pie });
+      const { state: synced, removed } = tableSyncOf(state, sales, schema);
+      expect(removed).toBe(0);
+      expect(synced.options).toBe(state.options);
+      expect(backgroundOf(run(synced, { type: 'chartType', chartType: ChartType.PivotTable }))).toMatchObject({ enabled: false });
+    });
+
+    it('counts a column that goes with the formatting on it once', () => {
+      const state = formatted(ChartType.PivotTable, 'rows', 'values');
+      expect(tableSyncOf(state, sales, { ...schema, columns: [inSchema('region', 'string')] })).toMatchObject({ removed: 1 });
+    });
+
+    it('counts them all in a chart without builder data, which keeps its stored setting', () => {
+      const made = builderStateOf({ setting, extra_data: { ...builderExtraDataOf(edited), configs: {} } });
+      const { state: synced, removed } = tableSyncOf(made, sales, schema);
+      expect(removed).toBe(1);
+      expect(builderSettingOf(synced)).toEqual({ ...setting, options: synced.options, formatters: [] });
+    });
+
+    it('gives the state back when nothing it uses changed', () => {
+      const state = formatted(ChartType.PivotTable, 'rows', 'values');
+      expect(tableSyncOf(state, sales, schema).state).toBe(state);
+    });
   });
 });
 

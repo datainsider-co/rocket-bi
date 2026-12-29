@@ -11,6 +11,7 @@ import {
   formattingSave,
   formattingToggle,
   initialFormatting,
+  isUsableBase,
   type ColumnChoice,
   type FormattingBase,
   type FormattingType
@@ -36,7 +37,7 @@ interface ConditionalFormattingTabProps extends TabProps {
 /**
  * v1 `ConditionalFormattingTab`: a column's background, font color, data bars and icons, by its own values or another
  * field's. Data bars draw a column's own numbers only. A column without numbers has no formatting to start from, so
- * its switch opens the dialog and turns on with Save.
+ * its switch opens the dialog and turns on with Save; so does one whose field the chart can't read, as after it was removed.
  */
 export function ConditionalFormattingTab({ viz, onChange, columns, chartType, tables, grouped }: ConditionalFormattingTabProps) {
   const [picked, setPicked] = useState<string>();
@@ -44,7 +45,11 @@ export function ConditionalFormattingTab({ viz, onChange, columns, chartType, ta
   const column = columns.find(choice => choice.value === picked) ?? columns[0];
   if (!column) return null;
   const base: FormattingBase = { column, grouped, tables, usedBy: chartType === ChartType.Table ? columns : undefined, totals: chartType === ChartType.PivotTable };
-  const toggle = (type: FormattingType, enabled: boolean) => (enabled && !column.numeric ? setEditing(type) : onChange(formattingToggle(viz, column, type, enabled)));
+  const canTurnOn = (type: FormattingType) => {
+    const stored = type === 'dataBar' ? undefined : formattingOf(viz, column.value, type);
+    return column.numeric && (!stored || isUsableBase(stored, base));
+  };
+  const toggle = (type: FormattingType, enabled: boolean) => (enabled && !canTurnOn(type) ? setEditing(type) : onChange(formattingToggle(viz, column, type, enabled)));
   return (
     <div className="settings-stack">
       <SelectSetting label="Select field" options={columns} value={column.value} onChange={setPicked} />

@@ -4,8 +4,10 @@ import { functionOf, isSameFieldKind } from '@/core/chart-builder/functions';
 import { formattedItemsOf, isFormattedZone, withoutUnusedFormatting } from '@/core/chart-builder/optionCleanup';
 import { applyVizChanges, vizOptionsOf } from '@/core/chart-builder/vizChanges';
 import { asRecord, asString, isRecord, type JsonObject } from '@/core/json/json';
-import { vizKey } from '@/core/query/vizOptions';
+import { toStoredKeys, vizKey } from '@/core/query/vizOptions';
+import type { TableSchema } from '@/core/schema/SchemaService';
 import { isSameField } from '@/core/schema/fieldKeys';
+import { columnOfField, isFieldOf, type TableRef } from './tableSync.utils';
 
 /**
  * Keeps the conditional formattings in line with the chart's columns. Each holds its own copy of the field it is based
@@ -72,4 +74,25 @@ export function formattingsAfterFieldChange(chartType: string, zone: string, opt
     if (owner !== key || !isSameField(config['baseOnField'], previous.field)) return config;
     return moved && { ...config, ...moved };
   });
+}
+
+export interface FormattingSyncResult {
+  readonly options: JsonObject;
+  /** The column key (`vizKey`) of each formatting switched off. */
+  readonly switchedOff: readonly string[];
+}
+
+/**
+ * After `table` changed in the schema (`schema` is its new state, `undefined` once dropped): a formatting whose field is
+ * gone is switched off, since its query would fail the whole chart. It keeps the field, for its dialog to name.
+ */
+export function formattingsAfterTableChange(options: JsonObject, table: TableRef, schema: TableSchema | undefined): FormattingSyncResult {
+  const switchedOff: string[] = [];
+  const synced = withFormattings(options, (config, key) => {
+    const field = toStoredKeys(asRecord(config['baseOnField']));
+    if (config['enabled'] !== true || !isFieldOf(field, table) || (schema && columnOfField(field, schema))) return config;
+    switchedOff.push(key);
+    return { ...config, enabled: false };
+  });
+  return { options: synced, switchedOff };
 }

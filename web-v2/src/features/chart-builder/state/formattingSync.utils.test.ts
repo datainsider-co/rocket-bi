@@ -4,7 +4,8 @@ import { newFunctionData } from '@/core/chart-builder/chartCatalogue';
 import { ChartType } from '@/core/chart-builder/chartType';
 import type { FunctionData } from '@/core/chart-builder/FunctionData';
 import type { JsonObject } from '@/core/json/json';
-import { formattingsAfterFieldChange, formattingsAfterFunctionChange } from './formattingSync.utils';
+import type { TableSchema } from '@/core/schema/SchemaService';
+import { formattingsAfterFieldChange, formattingsAfterFunctionChange, formattingsAfterTableChange } from './formattingSync.utils';
 
 const field = (name: string, type = 'double', table = 'orders'): JsonObject => ({ class_name: 'table_field', db_name: 'sample_v2', tbl_name: table, field_name: name, field_type: type });
 const zone = { key: 'columns', title: 'Columns' } as Parameters<typeof newFunctionData>[0]['zone'];
@@ -100,5 +101,36 @@ describe('formattingsAfterFieldChange', () => {
     expect(moved(options, item(1, revenue))).toBe(options);
     expect(moved(options, item(1, cost), [], { chartType: ChartType.PivotTable, zone: 'sorting' })).toBe(options);
     expect(moved(options, item(1, cost), [], { chartType: ChartType.Column, zone: 'y_axis' })).toBe(options);
+  });
+});
+
+describe('formattingsAfterTableChange', () => {
+  const table = { dbName: 'sample_v2', name: 'orders' };
+  const schema: TableSchema = { dbName: 'sample_v2', name: 'orders', columns: [{ name: 'revenue', displayName: 'Revenue', type: 'double' }] };
+  const options = optionsWith({ revenue: { background_color: basedOn(revenue), color: basedOn(cost) }, region: { icon: basedOn(cost, 'max'), data_bar: { enabled: true } } });
+
+  it('switches off the formattings whose base field is gone, keeping the field', () => {
+    const result = formattingsAfterTableChange(options, table, schema);
+    expect(result.switchedOff).toEqual(['revenue', 'region']);
+    expect(formattingAt(result.options, 'revenue')).toEqual({ background_color: basedOn(revenue), color: { ...basedOn(cost), enabled: false } });
+    expect(formattingAt(result.options, 'region')).toEqual({ icon: { ...basedOn(cost, 'max'), enabled: false }, data_bar: { enabled: true } });
+  });
+
+  it('switches off all on a dropped table', () => {
+    expect(formattingsAfterTableChange(options, table, undefined).switchedOff).toEqual(['revenue', 'revenue', 'region']);
+  });
+
+  it('gives the options back when every base field is there, is of another table, or its formatting is off', () => {
+    const present = optionsWith({ revenue: { color: basedOn(revenue) }, cost: { color: { ...basedOn(cost), enabled: false } }, region: { color: basedOn(field('gone', 'double', 'sales')) } });
+    expect(formattingsAfterTableChange(present, table, schema)).toEqual({ options: present, switchedOff: [] });
+    expect(formattingsAfterTableChange(present, table, schema).options).toBe(present);
+    const plain = { class_name: 'pie', options: {} };
+    expect(formattingsAfterTableChange(plain, table, undefined).options).toBe(plain);
+  });
+
+  it('does not change the options it is given', () => {
+    const before = structuredClone(options);
+    formattingsAfterTableChange(options, table, undefined);
+    expect(options).toEqual(before);
   });
 });

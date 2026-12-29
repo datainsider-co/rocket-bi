@@ -78,6 +78,23 @@ describe('ConditionalFormattingTab', () => {
     );
   });
 
+  it('opens the dialog, and turns nothing on, for a formatting on a field that is gone', async () => {
+    const off = { enabled: false, formatType: 'scale', baseOnField: field('gone', 'double'), summarization: 'sum' };
+    const viz = { conditionalFormatting: { totalRevenue: { color: off, icon: { ...off, formatType: 'rules', baseOnField: field('total_profit', 'double') }, dataBar: { enabled: false } } } };
+    const onChange = renderTab({ viz });
+    await select(/^Select field/, 'total_revenue');
+    await userEvent.click(toggle('Font color'));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent("The chart can't read this field. Pick another one.");
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(toggle('Font color')).not.toBeChecked();
+
+    await userEvent.click(toggle('Icons'));
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ 'conditionalFormatting.totalRevenue.icon.enabled': true }));
+    await userEvent.click(toggle('Data bars'));
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ 'conditionalFormatting.totalRevenue.dataBar.enabled': true }));
+  });
+
   it("offers a flatten table the fields of its columns' tables only, and no summarization where it lists rows", async () => {
     renderTab({ grouped: false });
     await userEvent.click(toggle('Icons'));
