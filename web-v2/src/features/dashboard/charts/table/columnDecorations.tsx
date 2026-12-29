@@ -52,7 +52,8 @@ interface DecorationInput {
 interface Condition {
   config: JsonObject;
   valueOf: (value: unknown, record: JsonObject) => unknown;
-  total: string | undefined;
+  /** `null` for an empty total, `undefined` when the server sent none. */
+  total: string | null | undefined;
   range: ColumnRange | undefined;
 }
 
@@ -86,7 +87,9 @@ export function columnDecorationsOf({ options, columnOf, minMaxValues, formatter
     const onTotal = mapValues(conditions, condition =>
       condition && !header.isGroupBy && condition.total !== undefined && formattingAppliesTo(condition.config, 'totals') ? condition : undefined
     );
-    const totalStyle = { ...fieldCellStyle(own, 'totals'), ...colorsOf(onTotal, ({ total }) => total) };
+    // An empty total is formatted as an empty cell, which its record leaves out; a rule would take null for 0.
+    const readTotal = ({ total }: Condition) => total ?? undefined;
+    const totalStyle = { ...fieldCellStyle(own, 'totals'), ...colorsOf(onTotal, readTotal) };
     const dataBar = asRecord(conditional?.['dataBar']);
     const valueStyle = fieldCellStyle(own, 'values');
     const hasCellStyle = valueStyle || background || color;
@@ -95,7 +98,7 @@ export function columnDecorationsOf({ options, columnOf, minMaxValues, formatter
       format: fieldNumberFormat(options, name),
       headerStyle: fieldCellStyle(own, 'header'),
       totalStyle: isEmpty(totalStyle) ? undefined : totalStyle,
-      totalIcon: onTotal.icon && cellIconOf(onTotal.icon, onTotal.icon.total),
+      totalIcon: onTotal.icon && cellIconOf(onTotal.icon, readTotal(onTotal.icon)),
       ...(hasCellStyle && {
         cellStyle: (value: unknown, record: JsonObject) => ({ ...valueStyle, ...colorsOf({ background, color }, condition => condition.valueOf(value, record)) })
       }),

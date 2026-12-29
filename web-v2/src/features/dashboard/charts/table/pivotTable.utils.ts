@@ -4,6 +4,7 @@ import { pivotColumnsOf } from '@/core/query/pivotQuery';
 import type { TableHeader } from '@/core/query/VisualizationResponse';
 import type { VizOptions } from '@/core/query/vizOptions';
 import { columnOfLabel } from './collapseTable.utils';
+import { totalValueOf } from './tableFormatting.utils';
 import type { HeaderColumn, HeaderColumnOf, SortableHeader, TableRow } from './table.utils';
 import type { TotalLook, TableTotals } from './TableTotalRow';
 
@@ -90,7 +91,7 @@ export function pivotTotals(
   setting: JsonObject,
   options: VizOptions,
   headers: readonly TableHeader[],
-  cellText: (header: TableHeader, value: string) => string,
+  cellText: (header: TableHeader, value: string | null) => string,
   lookOf?: (header: TableHeader) => TotalLook | undefined
 ): TableTotals | undefined {
   const leaves = leafHeaders(headers);
@@ -104,7 +105,8 @@ export function pivotTotals(
       const key = header.key || String(index);
       const look = lookOf?.(header);
       if (header.isGroupBy) return { key, text: label, isLabel: true, ...look };
-      return { key, text: header.total === undefined ? '' : cellText(header, header.total), isLabel: false, ...look };
+      const total = totalValueOf(header);
+      return { key, text: total === undefined ? '' : cellText(header, total), isLabel: false, ...look };
     })
   };
 }

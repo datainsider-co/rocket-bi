@@ -170,13 +170,32 @@ describe('columnDecorationsOf', () => {
       expect(totalOf({ color: byValue }, { hiddenTotal: '#ff0000' }).totalStyle).toEqual({ color: '#ff0000' });
     });
 
-    // The server writes a null total as the text "null".
-    it.each([undefined, 'null'])('gives a missing total (%s) no color and no icon', hiddenTotal => {
-      const blank = { rules: { colorRules: [{ firstCondition: { conditionType: 'blank' }, value: '#ff0000' }] } };
-      const scaled = { ...byProfit, scale: { ...scale, default: { formattingType: 'as_zero' } }, applyTo: 'totals_only' };
-      const icon = { ...byProfit, formatType: 'fieldValue', summarization: 'first', applyTo: 'totals_only' };
-      const { totalStyle, totalIcon } = totalOf({ backgroundColor: scaled, color: { ...scaled, formatType: 'rules', ...blank }, icon }, { hiddenTotal });
-      expect([totalStyle, totalIcon]).toEqual([undefined, undefined]);
+    describe('without a value', () => {
+      const totalsOnly = { ...byProfit, applyTo: 'totals_only' };
+      const scaled = (formattingType: string) => ({ ...totalsOnly, scale: { ...scale, default: { formattingType, specificColor: '#00ff00' } } });
+      const rule = (firstCondition: JsonObject) => ({ ...totalsOnly, formatType: 'rules', rules: { colorRules: [{ firstCondition, value: '#ff0000' }], iconRules: [{ firstCondition, value: '✅' }] } });
+      const blank = rule({ conditionType: 'blank' });
+      const iconByValue = { ...totalsOnly, formatType: 'fieldValue', summarization: 'first' };
+
+      it('gives a column the server sent no total for no color and no icon', () => {
+        const { totalStyle, totalIcon } = totalOf({ backgroundColor: scaled('as_zero'), color: blank, icon: blank }, { hiddenTotal: undefined });
+        expect([totalStyle, totalIcon]).toEqual([undefined, undefined]);
+      });
+
+      // The server writes a null total as the text "null".
+      it('formats a null total as an empty cell: by a Blank rule or as the scale says', () => {
+        const { totalStyle, totalIcon } = totalOf({ backgroundColor: scaled('as_zero'), color: blank, icon: blank }, { hiddenTotal: 'null' });
+        expect(totalStyle).toEqual({ backgroundColor: 'rgb(0, 0, 0)', color: '#ff0000' });
+        expect(totalIcon).toMatchObject({ icon: '✅' });
+        expect(totalOf({ color: scaled('specific_color') }, { hiddenTotal: 'null' }).totalStyle).toEqual({ color: '#00ff00' });
+        expect(totalOf({ color: scaled('none') }, { hiddenTotal: 'null' }).totalStyle).toBeUndefined();
+      });
+
+      it('takes a null total neither for 0 nor for a field value', () => {
+        const zero = rule({ conditionType: 'is', value: '0' });
+        const { totalStyle, totalIcon } = totalOf({ color: zero, icon: iconByValue }, { hiddenTotal: 'null' });
+        expect([totalStyle, totalIcon]).toEqual([undefined, undefined]);
+      });
     });
 
     it("puts the condition's color over the field formatting's, and keeps the rest of it", () => {

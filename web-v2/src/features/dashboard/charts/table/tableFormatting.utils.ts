@@ -75,9 +75,9 @@ export function formattingAppliesTo({ applyTo }: JsonObject, part: 'values' | 't
   return part === 'values' ? applyTo !== 'totals_only' : applyTo === 'totals_only' || applyTo === 'value_and_total';
 }
 
-/** A column's total, as text; `undefined` when it has none, which the server also writes as the text "null". */
-export function totalValueOf({ total }: Pick<TableHeader, 'total'>): string | undefined {
-  return total === 'null' ? undefined : total;
+/** A column's total, as text; `null` for an empty one, which the server writes as the text "null", `undefined` without one. */
+export function totalValueOf({ total }: Pick<TableHeader, 'total'>): string | null | undefined {
+  return total === 'null' ? null : total;
 }
 
 /**

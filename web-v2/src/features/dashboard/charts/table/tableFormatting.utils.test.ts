@@ -84,10 +84,10 @@ describe('formattingAppliesTo', () => {
 });
 
 describe('totalValueOf', () => {
-  it('reads a total, none where the server has null', () => {
+  it('reads a total, an empty one the server writes as "null", and a missing one', () => {
     expect(totalValueOf({ total: '1.2E3' })).toBe('1.2E3');
     expect(totalValueOf({ total: '0' })).toBe('0');
-    expect(totalValueOf({ total: 'null' })).toBeUndefined();
+    expect(totalValueOf({ total: 'null' })).toBeNull();
     expect(totalValueOf({})).toBeUndefined();
   });
 });

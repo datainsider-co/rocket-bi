@@ -97,7 +97,7 @@ describe('leafHeaders', () => {
 });
 
 describe('pivotTotals', () => {
-  const text = (_header: TableHeader, value: string) => `#${value}`;
+  const text = (_header: TableHeader, value: string | null) => (value === null ? '--' : `#${value}`);
   const options = {} as VizOptions;
 
   it('puts the label under the row group and each total under its column', () => {
@@ -120,6 +120,11 @@ describe('pivotTotals', () => {
   it('leaves a column without a total empty', () => {
     const cells = pivotTotals(across, options, [header('region', { isGroupBy: true }), header('a', { total: '1' }), header('b')], text)?.cells;
     expect(cells?.map(cell => cell.text)).toEqual(['Total', '#1', '']);
+  });
+
+  it('writes a null total as an empty cell', () => {
+    const cells = pivotTotals(across, options, [header('region', { isGroupBy: true }), header('a', { total: 'null' })], text)?.cells;
+    expect(cells?.map(cell => cell.text)).toEqual(['Total', '--']);
   });
 
   it("gives each cell its own column's look, the label the row group's", () => {
