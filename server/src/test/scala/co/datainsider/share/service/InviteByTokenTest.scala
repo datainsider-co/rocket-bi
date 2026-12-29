@@ -21,6 +21,7 @@ class InviteByTokenTest extends FunSuite {
     when(directories.listParentIds(orgId, 9L)).thenReturn(Future.value(Array(1L, 9L)))
     when(directories.listParentIds(orgId, 12L)).thenReturn(Future.value(Array(1L, 8L, 12L)))
     when(directories.listChildrenIds(orgId, 8L)).thenReturn(Future.value(Seq(12L)))
+    when(directories.isExistingOwner(orgId, 12L, member)).thenReturn(Future.False)
 
     val tokens: PermissionTokenService = mock(classOf[PermissionTokenService])
     when(tokens.getFullInfo("edit-8")).thenReturn(
@@ -32,6 +33,7 @@ class InviteByTokenTest extends FunSuite {
     val shares: ShareRepository = mock(classOf[ShareRepository])
     when(shares.shareWithUsers(anyLong(), anyString(), anyString(), any[Seq[String]](), anyString(), anyBoolean()))
       .thenReturn(Future.True)
+    when(shares.isShared(orgId, "directory", Seq("12"), member)).thenReturn(Future.value(Map("12" -> false)))
 
     val permissions: OrgAuthorizationClientService = mock(classOf[OrgAuthorizationClientService])
     when(permissions.isPermittedAll(anyLong(), anyString(), any[Seq[String]](): _*)).thenReturn(Future.False)
@@ -55,6 +57,11 @@ class InviteByTokenTest extends FunSuite {
     def invite(directoryId: String, username: String = member, token: String = "edit-8"): Map[String, Boolean] =
       Await.result(service.invite(orgId, "directory", directoryId, Seq(username), token))
 
+    /** The member has the actions of the token on 12, from the token or from elsewhere. */
+    def permitMember(): Unit =
+      when(permissions.isPermittedAll(orgId, member, Seq("1:directory:view:12", "1:directory:edit:12"): _*))
+        .thenReturn(Future.True)
+
     def assertTokenDirectoryIsShared(): Unit = {
       verify(shares).shareWithUsers(orgId, "directory", "8", Seq(member), creator, isRoot = true)
       verify(shares).shareWithUsers(orgId, "directory", "12", Seq(member), creator, isRoot = false)
@@ -63,7 +70,8 @@ class InviteByTokenTest extends FunSuite {
 
     def assertNothingIsShared(): Unit = {
       verifyZeroInteractions(assigner)
-      verifyZeroInteractions(shares)
+      verify(shares, never())
+        .shareWithUsers(anyLong(), anyString(), anyString(), any[Seq[String]](), anyString(), anyBoolean())
     }
   }
 
@@ -84,6 +92,9 @@ class InviteByTokenTest extends FunSuite {
     val fixture = new Fixture
     assert(fixture.invite("12") == Map(member -> true))
     fixture.assertTokenDirectoryIsShared()
+    // Only a user who has the actions needs a closer look.
+    verify(fixture.directories, never()).isExistingOwner(anyLong(), anyLong(), anyString())
+    verify(fixture.shares, never()).isShared(anyLong(), anyString(), any[Seq[String]](), anyString())
   }
 
   test("a token on another directory shares nothing") {
@@ -104,12 +115,36 @@ class InviteByTokenTest extends FunSuite {
     fixture.assertNothingIsShared()
   }
 
-  test("a user who already has the actions of the token on the requested directory is not invited again") {
+  test("a user who has the actions of the token, but whom nothing is shared with, is invited") {
     val fixture = new Fixture
-    when(
-      fixture.permissions.isPermittedAll(orgId, member, Seq("1:directory:view:12", "1:directory:edit:12"): _*)
-    ).thenReturn(Future.True)
+    fixture.permitMember()
+    assert(fixture.invite("12") == Map(member -> true))
+    fixture.assertTokenDirectoryIsShared()
+  }
+
+  test("a user who has the actions of the token and the share is not invited again") {
+    val fixture = new Fixture
+    fixture.permitMember()
+    when(fixture.shares.isShared(orgId, "directory", Seq("12"), member))
+      .thenReturn(Future.value(Map("12" -> true)))
     assert(fixture.invite("12") == Map.empty)
+    fixture.assertNothingIsShared()
+  }
+
+  test("the owner of the requested directory is not invited to it") {
+    val fixture = new Fixture
+    fixture.permitMember()
+    when(fixture.directories.isExistingOwner(orgId, 12L, member)).thenReturn(Future.True)
+    assert(fixture.invite("12") == Map.empty)
+    fixture.assertNothingIsShared()
+  }
+
+  test("a failed share lookup shares nothing") {
+    val fixture = new Fixture
+    fixture.permitMember()
+    when(fixture.shares.isShared(orgId, "directory", Seq("12"), member))
+      .thenReturn(Future.exception(new RuntimeException("database is down")))
+    intercept[RuntimeException](fixture.invite("12"))
     fixture.assertNothingIsShared()
   }
 

@@ -388,7 +388,7 @@ case class DirectoryShareServiceImpl @Inject() (
 
   /**
     * The token is on a directory above the requested one: share the directory of the token, as opening its own link
-    * does, with the users who don't have the actions of the token on the requested directory yet.
+    * does, with the users who don't have what it gives on the requested directory yet.
     */
   private def inviteFromParent(
       organizationId: Long,
@@ -399,12 +399,26 @@ case class DirectoryShareServiceImpl @Inject() (
     val actions = getActions(tokenFullInfo.permissions)
     val permissions = actions.toPermissions(organizationId, DirectoryType.Directory.toString, directoryId)
 
+    def isSharedWith(username: String): Future[Boolean] =
+      isShared(organizationId, DirectoryType.Directory.toString, Seq(directoryId), username)
+        .map(_.getOrElse(directoryId, false))
+
+    // the actions alone are not enough: a user can have them from a role, and then nothing is listed as shared
+    def isInvited(username: String): Future[Boolean] = {
+      orgAuthorizationClientService.isPermittedAll(organizationId, username, permissions: _*).flatMap {
+        case true =>
+          isSharedWith(username).flatMap {
+            case true  => Future.True
+            case false => directoryService.isExistingOwner(organizationId, directoryId.toLong, username)
+          }
+        case false => Future.False
+      }
+    }
+
     def listUsersToInvite(): Future[Seq[String]] = {
       val fn = usernames
         .filterNot(_.equals(tokenFullInfo.creator))
-        .map(username =>
-          orgAuthorizationClientService.isPermittedAll(organizationId, username, permissions: _*).map(username -> _)
-        )
+        .map(username => isInvited(username).map(username -> _))
       Future.collect(fn).map(_.filterNot(_._2).map(_._1))
     }
 

@@ -74,6 +74,9 @@ trait DirectoryService {
 
   def isOwner(orgId: Long, directoryId: DirectoryId, username: String): Future[Boolean]
 
+  /** As [[isOwner]], but false instead of a NotFoundError when the directory or the profile of its owner is gone. */
+  def isExistingOwner(orgId: Long, directoryId: DirectoryId, username: String): Future[Boolean]
+
   def listParentIds(orgId: Long, id: DirectoryId): Future[Array[DirectoryId]]
 
   /**
@@ -533,6 +536,12 @@ class DirectoryServiceImpl @Inject() (
     } yield username.equals(directory.ownerId)
   }
 
+  override def isExistingOwner(orgId: Long, directoryId: DirectoryId, username: String): Future[Boolean] = {
+    isOwner(orgId, directoryId, username).rescue {
+      case _: NotFoundError => Future.False
+    }
+  }
+
   // NOTE: [root, child1, child2]
   override def listParentIds(orgId: Long, id: DirectoryId): Future[Array[DirectoryId]] =
     getParentDirectories(orgId, id, None).map(_.map(_.id))
@@ -572,10 +581,8 @@ class DirectoryServiceImpl @Inject() (
   private def isParentOwner(request: ListDirectoriesRequest): Future[Boolean] = {
     request.parentId match {
       case Some(parentId) =>
-        // a directory whose owner no longer exists is not found, but what is shared from it is still listed
-        isOwner(getOrgId(request.currentOrganizationId), parentId, request.currentUsername).rescue {
-          case _: NotFoundError => Future.False
-        }
+        // what is shared from a directory is still listed when its owner no longer exists
+        isExistingOwner(getOrgId(request.currentOrganizationId), parentId, request.currentUsername)
       case None => Future.False
     }
   }
