@@ -68,6 +68,26 @@ async function openSettings(name: string) {
   await userEvent.click(await screen.findByRole('button', { name: `Settings of ${name}` }));
 }
 
+function movingDirectories(overrides: Partial<Parameters<typeof fakeDirectoryService>[0]> = {}) {
+  return fakeDirectoryService({
+    // Archive (5) and the new folder (100) are empty.
+    list: vi.fn<DirectoryService['list']>(async id => (id === 5 || id === 100 ? [] : [ARCHIVE, SALES])),
+    ...overrides
+  });
+}
+
+/** Opens `Move to` or `Copy` for a row and returns the dialog that picks the target folder. */
+async function openPicker(directoryName: string, verb: 'Move' | 'Copy') {
+  await openSettings(directoryName);
+  await userEvent.click(await screen.findByText(verb === 'Move' ? 'Move to' : 'Copy'));
+  return screen.findByRole('dialog', { name: `${verb} "${directoryName}" to` });
+}
+
+async function openNewFolderForm(dialog: HTMLElement) {
+  await userEvent.click(within(dialog).getByRole('button', { name: 'New folder' }));
+  return within(dialog).findByRole('textbox', { name: 'Folder name' });
+}
+
 describe('directory listing', () => {
   beforeEach(() => {
     saveSession('session-1', 60);
@@ -192,6 +212,106 @@ describe('directory listing', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Select' }));
 
     await waitFor(() => expect(service.move).toHaveBeenCalledWith(2, 5));
+  });
+
+  it('creates a folder in the move dialog, goes into it and moves there', async () => {
+    const service = movingDirectories();
+    renderAt('/mydata', service);
+    const dialog = await openPicker('Sales', 'Move');
+
+    const input = await openNewFolderForm(dialog);
+    expect(within(dialog).getByText('Create a new folder in My Data')).toBeInTheDocument();
+    expect(within(dialog).queryByText('Archive')).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Select' })).toBeDisabled();
+    await userEvent.type(input, '2026');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
+
+    expect(await within(dialog).findByText('No folders')).toBeInTheDocument();
+    expect(within(dialog).getByText('2026')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('textbox', { name: 'Folder name' })).not.toBeInTheDocument();
+    expect(service.createFolder).toHaveBeenCalledWith('2026', DefaultDirectoryId.MyData);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Select' }));
+    await waitFor(() => expect(service.move).toHaveBeenCalledWith(2, 100));
+  });
+
+  it('creates the folder inside the folder the move dialog is in', async () => {
+    const service = movingDirectories();
+    renderAt('/mydata', service);
+    const dialog = await openPicker('Sales', 'Move');
+    await userEvent.click(await within(dialog).findByText('Archive'));
+
+    const input = await openNewFolderForm(dialog);
+    expect(within(dialog).getByText('Create a new folder in Archive')).toBeInTheDocument();
+    await userEvent.type(input, '2026{Enter}');
+
+    await waitFor(() => expect(service.createFolder).toHaveBeenCalledWith('2026', 5));
+    expect(await within(dialog).findByText('2026')).toBeInTheDocument();
+  });
+
+  it('creates a folder in the copy dialog and copies into it', async () => {
+    const service = movingDirectories({ list: vi.fn<DirectoryService['list']>(async id => (id === 100 ? [] : [ARCHIVE, KPI])) });
+    const dashboards = copyingDashboards();
+    renderAt('/mydata', service, dashboards);
+    const dialog = await openPicker('KPI', 'Copy');
+
+    await userEvent.type(await openNewFolderForm(dialog), '2026');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
+    expect(await within(dialog).findByText('No folders')).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Select' }));
+
+    await waitFor(() => expect(dashboards.createFrom).toHaveBeenCalledWith(expect.objectContaining({ parent_directory_id: 100 })));
+  });
+
+  it.each([
+    ['', 'Field is required.'],
+    ['a/b', `Field can't contain any of the following characters: /\\"?*><:|`]
+  ])('rejects the folder name "%s" without calling the server', async (name, message) => {
+    const service = movingDirectories();
+    renderAt('/mydata', service);
+    const dialog = await openPicker('Sales', 'Move');
+
+    const input = await openNewFolderForm(dialog);
+    if (name) await userEvent.type(input, name);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
+
+    expect(await within(dialog).findByText(message)).toBeInTheDocument();
+    expect(service.createFolder).not.toHaveBeenCalled();
+  });
+
+  it('keeps the form open with the server error, and forgets it once the form is closed', async () => {
+    const service = movingDirectories({
+      createFolder: vi.fn<DirectoryService['createFolder']>(async () => {
+        throw new Error('Folder already exists');
+      })
+    });
+    renderAt('/mydata', service);
+    const dialog = await openPicker('Sales', 'Move');
+
+    await userEvent.type(await openNewFolderForm(dialog), '2026');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
+
+    expect(await within(dialog).findByText('Folder already exists')).toBeInTheDocument();
+    expect(within(dialog).getByRole('textbox', { name: 'Folder name' })).toHaveValue('2026');
+    expect(within(dialog).getByRole('button', { name: 'Select' })).toBeDisabled();
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Back to folders' }));
+    expect(await within(dialog).findByText('Archive')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Select' })).toBeEnabled();
+    expect(await openNewFolderForm(dialog)).toHaveValue('');
+    expect(within(dialog).queryByText('Folder already exists')).not.toBeInTheDocument();
+  });
+
+  it('sends one request when Create is pressed twice', async () => {
+    const createFolder = vi.fn<DirectoryService['createFolder']>(() => new Promise<Directory>(() => {}));
+    renderAt('/mydata', movingDirectories({ createFolder }));
+    const dialog = await openPicker('Sales', 'Move');
+
+    const input = await openNewFolderForm(dialog);
+    await userEvent.type(input, '2026{Enter}{Enter}');
+
+    await waitFor(() => expect(createFolder).toHaveBeenCalled());
+    expect(createFolder).toHaveBeenCalledTimes(1);
+    expect(within(dialog).getByRole('button', { name: 'Back to folders' })).toBeDisabled();
   });
 
   it('duplicates a dashboard into the open folder and points its tabs at the copied widgets', async () => {
