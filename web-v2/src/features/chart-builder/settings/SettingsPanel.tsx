@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { isGroupedTable } from '@/core/chart-builder/formatterColumns';
 import { asArray } from '@/core/json/json';
 import type { VisualizationResponse } from '@/core/query/VisualizationResponse';
 import { slicerKind } from '@/features/dashboard/charts/filter/slicerFilter.utils';
@@ -64,7 +65,7 @@ export function SettingsPanel({ response, themeColors, filterEntry }: SettingsPa
       case 'number':
         return <NumberSettingsView {...tab} dateFields={dateFields} />;
       case 'table':
-        return <TableSettingsView {...tab} columns={columns} collapsible={hasCollapseTab(chartType, setting)} />;
+        return <TableSettingsView {...tab} columns={columns} collapsible={hasCollapseTab(chartType, setting)} tables={tables} grouped={isGroupedTable(setting ?? {}) ?? false} />;
       case 'filter':
         return (
           filterKind && (

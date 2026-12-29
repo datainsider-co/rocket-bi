@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { ChartType } from '@/core/chart-builder/chartType';
 import type { VizOptions } from '@/core/query/vizOptions';
+import type { FieldNode, TableNode } from '../../field-tree/fieldTree.utils';
 import {
+  baseFieldChoices,
   columnChoicesOf,
   defaultColorFormatting,
   defaultIconFormatting,
+  defaultSummarization,
   fieldApplyChanges,
   fieldFormattingRevert,
   formattingOf,
@@ -12,13 +15,20 @@ import {
   formattingToggle,
   ICON_CHOICES,
   iconStyleRules,
+  initialFormatting,
   invalidBounds,
   invalidRules,
+  isUsableBase,
   newRule,
   formattingChoicesOf,
   pivotFormattingColumnsOf,
+  savedFormatting,
   shownColumnsOf,
-  withValue
+  summarizationOptions,
+  withBaseField,
+  withFormatType,
+  withValue,
+  type FormattingBase
 } from './formattingTabs.utils';
 
 const revenueField = { class_name: 'table_field', db_name: 'sample_v2', tbl_name: 'sales', field_name: 'total_revenue', field_type: 'double' };
@@ -185,5 +195,121 @@ describe('withValue', () => {
     const config = { scale: { min: { type: 'default' } } };
     expect(withValue(config, 'scale.min.type', 'custom')).toEqual({ scale: { min: { type: 'custom' } } });
     expect(config.scale.min.type).toBe('default');
+  });
+});
+
+describe('formatting by another field', () => {
+  const stored = (table: string, name: string, type: string, className = 'table_field') => ({ class_name: className, db_name: 'sample_v2', tbl_name: table, field_name: name, field_type: type });
+  const node = (table: string, name: string, type: string, role: FieldNode['role'] = 'column'): FieldNode => ({
+    kind: 'field',
+    key: `${table}:${name}`,
+    title: name,
+    type,
+    role,
+    dropped: { field: stored(table, name, type, role === 'measure' ? 'expression_field' : 'table_field'), columnName: name, tableName: table }
+  });
+  const tables: TableNode[] = [
+    { key: 'budget', title: 'Budget', items: [node('budget', 'target', 'int32')] },
+    {
+      key: 'sales',
+      title: 'Sales',
+      items: [
+        node('sales', 'country', 'string'),
+        { kind: 'nested', key: 'nested', title: 'address', fields: [node('sales', '`address.zip`', 'string')] },
+        node('sales', 'total_profit', 'double'),
+        node('sales', 'created', 'datetime'),
+        node('sales', 'margin', 'double', 'measure')
+      ]
+    }
+  ];
+  const labels = (...args: Parameters<typeof baseFieldChoices>) => baseFieldChoices(...args).map(choice => choice.label);
+  const profit = stored('sales', 'total_profit', 'double');
+  const country = stored('sales', 'country', 'string');
+
+  describe('baseFieldChoices', () => {
+    it('lists every field for rules, and for a scale of a grouped table', () => {
+      const all = ['Budget.target', 'Sales.country', 'Sales.address.`address.zip`', 'Sales.total_profit', 'Sales.created', 'Sales.margin'];
+      expect(labels(tables, 'rules', true)).toEqual(all);
+      expect(labels(tables, 'scale', true)).toEqual(all);
+    });
+
+    it('lists only numbers for a scale of a table that lists rows, which can read no measure', () => {
+      expect(labels(tables, 'scale', false)).toEqual(['Budget.target', 'Sales.total_profit']);
+      expect(labels(tables, 'rules', false)).not.toContain('Sales.margin');
+    });
+
+    it.each([true, false])('lists only texts for field value (grouped: %s)', grouped => {
+      expect(labels(tables, 'fieldValue', grouped)).toEqual(['Sales.country', 'Sales.address.`address.zip`']);
+    });
+
+    it.each([true, false])("keeps to the tables of the chart's columns when given them (grouped: %s)", grouped => {
+      expect(labels(tables, 'scale', grouped, [revenue!])).toContain('Sales.total_profit');
+      expect(labels(tables, 'scale', grouped, [revenue!])).not.toContain('Budget.target');
+      expect(labels(tables, 'scale', grouped, [])).toEqual([]);
+    });
+
+    it('gives the field as the server reads it, keyed by its table', () => {
+      expect(baseFieldChoices(tables, 'scale', false)[1]).toEqual({ label: 'Sales.total_profit', value: 'sample_v2.sales.total_profit', field: profit });
+    });
+  });
+
+  it('offers the summarizations of the field, the default first, and none where rows are listed', () => {
+    expect(summarizationOptions('scale', profit, true).map(option => option.label)).toEqual(['Sum', 'Average', 'Minimum', 'Maximum', 'Count all', 'Count distinct']);
+    expect(summarizationOptions('rules', country, true).map(option => option.value)).toEqual(['count', 'count_distinct']);
+    expect(summarizationOptions('fieldValue', country, true).map(option => option.label)).toEqual(['First', 'Last']);
+    expect(summarizationOptions('scale', profit, false)).toEqual([]);
+    expect([defaultSummarization('scale', profit, true), defaultSummarization('rules', country, true), defaultSummarization('fieldValue', country, true)]).toEqual(['sum', 'count', 'first']);
+    expect(defaultSummarization('rules', country, false)).toBe('select');
+  });
+
+  const [text] = columnChoicesOf([{ name: 'country', function: { class_name: 'group', field: country } }]);
+  const base = (grouped: boolean, column = text!): FormattingBase => ({ column, grouped, fieldsOf: formatType => baseFieldChoices(tables, formatType, grouped) });
+
+  describe('initialFormatting', () => {
+    it("starts a number column on its own values, and another column on a number of its table", () => {
+      expect(initialFormatting('color', base(true, revenue))).toEqual(defaultColorFormatting(revenue!));
+      expect(initialFormatting('color', base(true))).toMatchObject({ formatType: 'scale', baseOnField: profit, summarization: 'sum' });
+      expect(initialFormatting('icon', base(false))).toMatchObject({ formatType: 'rules', baseOnField: profit, summarization: 'select' });
+    });
+
+    it('stays on the column itself when there is no field to pick', () => {
+      expect(initialFormatting('color', { ...base(true), fieldsOf: () => [] })).toMatchObject({ baseOnField: country });
+    });
+  });
+
+  it("resets the summarization with the field, v1's way", () => {
+    expect(withBaseField({ formatType: 'rules', baseOnField: profit, summarization: 'max' }, country, true)).toEqual({ formatType: 'rules', baseOnField: country, summarization: 'count' });
+  });
+
+  describe('withFormatType', () => {
+    it('keeps a field and a summarization the format can use', () => {
+      const config = { formatType: 'scale', baseOnField: profit, summarization: 'max' };
+      expect(withFormatType(config, 'rules', base(true))).toEqual({ ...config, formatType: 'rules' });
+    });
+
+    it('moves a field value off a number, which v1 kept, to the first text', () => {
+      const config = { formatType: 'scale', baseOnField: profit, summarization: 'sum' };
+      expect(withFormatType(config, 'fieldValue', base(true))).toEqual({ formatType: 'fieldValue', baseOnField: country, summarization: 'first' });
+    });
+
+    it('has no field left when none fits', () => {
+      const changed = withFormatType({ formatType: 'scale', baseOnField: profit }, 'fieldValue', { ...base(true), fieldsOf: () => [] });
+      expect(isUsableBase(changed, true)).toBe(false);
+    });
+  });
+
+  it('tells whether the query can read the field of a formatting', () => {
+    expect(isUsableBase({ formatType: 'scale', baseOnField: profit }, false)).toBe(true);
+    expect(isUsableBase({ formatType: 'fieldValue', baseOnField: profit }, true)).toBe(false);
+    expect(isUsableBase({ formatType: 'fieldValue', baseOnField: country }, true)).toBe(true);
+    expect(isUsableBase({ formatType: 'scale' }, true)).toBe(false);
+  });
+
+  it('saves the summarization that is shown, not one the query stopped to allow', () => {
+    const stale = { formatType: 'scale', baseOnField: profit, summarization: 'select' };
+    expect(savedFormatting(stale, base(true))).toEqual({ ...stale, summarization: 'sum' });
+    expect(savedFormatting({ ...stale, summarization: 'count' }, base(false))).toEqual(stale);
+    const own = { formatType: 'fieldValue', baseOnField: country, summarization: 'group' };
+    expect(savedFormatting(own, base(true))).toEqual(own);
   });
 });

@@ -6,6 +6,8 @@ import type { SeriesOneResponse } from '@/core/query/VisualizationResponse';
 import stored from '@/core/chart-builder/builder.fixture.json';
 import sent from '@/core/chart-builder/builderRequests.fixture.json';
 import type { ControlEntry } from '@/features/dashboard/controls/controls.utils';
+import { FieldChoicesContext } from '../config-panel/FieldChoicesContext';
+import type { FieldNode } from '../field-tree/fieldTree.utils';
 import { BuilderProvider, useBuilder } from '../state/BuilderContext';
 import type { BuilderStart } from '../state/useBuilderState';
 import { SettingsPanel } from './SettingsPanel';
@@ -150,6 +152,25 @@ describe('SettingsPanel', () => {
     await userEvent.click(screen.getByText('Field formatting'));
     expect(screen.getByRole('switch', { name: 'Apply to values' })).toBeInTheDocument();
     expect(screen.queryByRole('switch', { name: 'Apply to total' })).not.toBeInTheDocument();
+  });
+
+  it('colors a text column by another field of its table, stored as the server reads it', async () => {
+    const field = { class_name: 'table_field', db_name: 'sample_v2', tbl_name: 'sales', field_name: 'units_sold', field_type: 'int32' };
+    const units: FieldNode = { kind: 'field', key: 'units', title: 'units_sold', type: 'int32', role: 'column', dropped: { field, columnName: 'units_sold', tableName: 'sales' } };
+    render(
+      <BuilderProvider start={{ widget: sent.table }} controls={[]}>
+        <FieldChoicesContext value={[{ key: 'sales', title: 'sales', items: [units] }]}>
+          <SettingsPanel response={undefined} themeColors={[]} />
+        </FieldChoicesContext>
+        <Probe />
+      </BuilderProvider>
+    );
+    await userEvent.click(screen.getByText('Conditional formatting'));
+    await userEvent.click(screen.getByRole('switch', { name: 'Background color' }));
+    expect(screen.queryByRole('combobox', { name: /^Summarization/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(options()['conditional_formatting']?.['region']).toMatchObject({ background_color: { enabled: true, format_type: 'scale', base_on_field: field, summarization: 'select' } });
+    expect(screen.getByRole('switch', { name: 'Background color' })).toBeChecked();
   });
 
   it("saves a filter's selection in the preview as its default, and resets it", async () => {

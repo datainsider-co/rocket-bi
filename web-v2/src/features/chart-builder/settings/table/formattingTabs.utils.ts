@@ -4,7 +4,11 @@ import { ChartType } from '@/core/chart-builder/chartType';
 import { asArray, asRecord, asString, isRecord, type JsonObject } from '@/core/json/json';
 import { vizKey, type VizOptions } from '@/core/query/vizOptions';
 import { pivotColumnsOf } from '@/core/query/pivotQuery';
-import { isNumberType } from '@/core/schema/fieldTypes';
+import { AggregationType } from '@/core/chart-builder/FunctionData';
+import { readsOwnCell, summarizationOf, summarizationsOf } from '@/core/chart-builder/formatterColumns';
+import { fieldKeyOf, isSameField, tableKeyOf } from '@/core/schema/fieldKeys';
+import { isNumberType, isTextType } from '@/core/schema/fieldTypes';
+import type { FieldNode, TableNode } from '../../field-tree/fieldTree.utils';
 import { TEXT_COLOR, type SettingOption } from '../settingOptions';
 
 /** A table's Field formatting and Conditional formatting tabs (v1 `FieldFormattingTab`, `ConditionalFormattingTab`). */
@@ -182,6 +186,114 @@ export function defaultIconFormatting(column: ColumnChoice): JsonObject {
 export function defaultFormatting(type: FormattingType, column: ColumnChoice): JsonObject {
   if (type === 'dataBar') return defaultDataBar();
   return type === 'icon' ? defaultIconFormatting(column) : defaultColorFormatting(column);
+}
+
+// The field a formatting is based on
+
+/** A field to base a formatting on, by its `fieldKeyOf`. */
+export interface BaseFieldChoice extends SettingOption {
+  readonly field: JsonObject;
+}
+
+/** What the "Based on field" and "Summarization" of a column's formatting are picked from. */
+export interface FormattingBase {
+  readonly column: ColumnChoice;
+  /** Whether the table's query groups; one that lists rows can't summarize. */
+  readonly grouped: boolean;
+  readonly fieldsOf: (formatType: string) => readonly BaseFieldChoice[];
+}
+
+/** Whether a formatting can read `field`: a field value needs a text, and a scale of listed rows a number. */
+function canBaseOn(formatType: string, field: unknown, grouped: boolean): boolean {
+  const type = asString(asRecord(field)['field_type'] ?? asRecord(field)['fieldType']);
+  if (fieldKeyOf(field) === '' || summarizationsOf(formatType, field, grouped).length === 0) return false;
+  if (formatType === 'fieldValue') return isTextType(type);
+  return formatType !== 'scale' || grouped || isNumberType(type);
+}
+
+/**
+ * The fields a formatting can be based on (v1 `databaseOptions`): of the tables of the `usedBy` columns only, when
+ * given, since a flatten table queries the field beside them; else of every table.
+ */
+export function baseFieldChoices(tables: readonly TableNode[], formatType: string, grouped: boolean, usedBy?: readonly ColumnChoice[]): BaseFieldChoice[] {
+  const used = usedBy && new Set(usedBy.map(column => tableKeyOf(column.field)));
+  const choiceOf = (path: string, { title, dropped: { field } }: FieldNode): BaseFieldChoice[] =>
+    canBaseOn(formatType, field, grouped) && (!used || used.has(tableKeyOf(field))) ? [{ label: `${path}.${title}`, value: fieldKeyOf(field), field }] : [];
+  return tables.flatMap(table =>
+    table.items.flatMap(item => (item.kind === 'field' ? choiceOf(table.title, item) : item.fields.flatMap(inner => choiceOf(`${table.title}.${item.title}`, inner))))
+  );
+}
+
+const SUMMARIZATION_LABELS: Readonly<Record<string, string>> = {
+  sum: AggregationType.Sum,
+  avg: AggregationType.Average,
+  min: AggregationType.Minimum,
+  max: AggregationType.Maximum,
+  count: AggregationType.CountAll,
+  count_distinct: AggregationType.CountDistinct,
+  first: AggregationType.First,
+  last: AggregationType.Last,
+  select_expression: AggregationType.Expression
+};
+
+/** The functions to read the field with, none for a table that lists rows. */
+export function summarizationOptions(formatType: string, field: unknown, grouped: boolean): SettingOption[] {
+  return grouped ? summarizationsOf(formatType, field, grouped).map(value => ({ label: SUMMARIZATION_LABELS[value] ?? value, value })) : [];
+}
+
+export function defaultSummarization(formatType: string, field: unknown, grouped: boolean): string {
+  return asString(summarizationsOf(formatType, field, grouped)[0]);
+}
+
+const functionOf = (column: ColumnChoice): JsonObject => ({ class_name: column.functionClass, field: column.field });
+
+/** The Summarization of a formatting; none where it changes nothing: listed rows, or a group by column's own field. */
+export function summarizationSetting(config: JsonObject, { column, grouped }: FormattingBase): { value: string; options: SettingOption[] } | undefined {
+  if (NOT_AGGREGATE.has(column.functionClass) && isSameField(config['baseOnField'], column.field)) return undefined;
+  const options = summarizationOptions(asString(config['formatType']), config['baseOnField'], grouped);
+  return options.length > 0 ? { value: summarizationOf(config, grouped, functionOf(column)), options } : undefined;
+}
+
+/** v1 `selectBaseField`: another field starts from its default summarization. */
+export function withBaseField(config: JsonObject, field: JsonObject | undefined, grouped: boolean): JsonObject {
+  return { ...config, baseOnField: field, summarization: defaultSummarization(asString(config['formatType']), field, grouped) };
+}
+
+/** The field to start from: the column's own when it suits the format, else a number of the same table first. */
+function startField(formatType: string, { column, fieldsOf }: FormattingBase): JsonObject | undefined {
+  const choices = fieldsOf(formatType);
+  const inTable = (choice: BaseFieldChoice) => tableKeyOf(choice.field) === tableKeyOf(column.field);
+  const ordered = [...choices.filter(inTable), ...choices.filter(choice => !inTable(choice))].map(choice => choice.field);
+  const own = ordered.find(field => isSameField(field, column.field));
+  const byValue = formatType === 'fieldValue';
+  if (own && (byValue || column.numeric)) return own;
+  return (byValue ? undefined : ordered.find(field => isNumberType(asString(field['field_type'])))) ?? ordered[0];
+}
+
+/** Another "Format by": the field and its summarization stay while the format can use them. */
+export function withFormatType(config: JsonObject, formatType: string, base: FormattingBase): JsonObject {
+  const next: JsonObject = { ...config, formatType };
+  if (!canBaseOn(formatType, config['baseOnField'], base.grouped)) return withBaseField(next, startField(formatType, base), base.grouped);
+  return { ...next, summarization: summarizationOf(next, base.grouped, functionOf(base.column)) };
+}
+
+/** The formatting a dialog opens with for a column that has none: by its own numbers, else by another field's. */
+export function initialFormatting(type: FormattingType, base: FormattingBase): JsonObject {
+  const config = defaultFormatting(type, base.column);
+  if (type === 'dataBar' || base.column.numeric) return config;
+  const field = startField(asString(config['formatType']), base);
+  return field ? withBaseField(config, field, base.grouped) : config;
+}
+
+/** Whether the query can read the field a formatting is based on. */
+export function isUsableBase(config: JsonObject, grouped: boolean): boolean {
+  return canBaseOn(asString(config['formatType']), config['baseOnField'], grouped);
+}
+
+/** What a dialog saves: the summarization it shows, where a stored one no longer suits the query. */
+export function savedFormatting(config: JsonObject, { column, grouped }: FormattingBase): JsonObject {
+  if (readsOwnCell(config, functionOf(column))) return config;
+  return { ...config, summarization: summarizationOf(config, grouped, functionOf(column)) };
 }
 
 export function formattingOf(viz: VizOptions, key: string, type: FormattingType): JsonObject | undefined {
