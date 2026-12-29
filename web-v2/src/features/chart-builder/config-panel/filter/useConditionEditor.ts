@@ -28,10 +28,14 @@ export interface ConditionEditorContext extends ColumnValuesSource {
 export function useConditionEditor(condition: ConditionData, context: ConditionEditorContext) {
   const { controls } = context;
   const family = familyOfCondition(condition);
-  const [draft, setDraft] = useState(() => draftOf(condition));
+  const valueControls = useMemo(() => valueControlsOf(controls), [controls]);
+  const [draft, setDraft] = useState(() => {
+    const stored = draftOf(condition);
+    // The view then asks for values by hand, which Apply would save as those of the control that is gone.
+    return stored.mode === 'control' && valueControls.length === 0 ? withDraftControl(stored, 'manual') : stored;
+  });
   const input = inputOf(family, draft.condition);
   const columnValues = useColumnValues(condition, draft.mode === 'manual' && input === FilterInput.MultiSelect, context);
-  const valueControls = useMemo(() => valueControlsOf(controls), [controls]);
 
   return {
     draft,
