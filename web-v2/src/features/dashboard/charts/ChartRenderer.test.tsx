@@ -80,9 +80,11 @@ describe("ChartRenderer on tables with v1's formatter columns", () => {
     const formatting = { ...background, format_type: 'rules', apply_to: 'totals_only', rules: { color_rules: [rule] } };
     const options = { conditional_formatting: { total_revenue: { background_color: formatting } } };
     renderTable(responses.pivot, undefined, undefined, undefined, { ...responses.pivot.request, options: { ...VIZ, options } });
-    expect(screen.getByText('127,922,581.89')).toHaveStyle({ backgroundColor: '#ff0000' });
-    expect(screen.getByText('122,848,776.48').style.backgroundColor).toBe('');
-    expect(screen.getByText('Total').style.backgroundColor).toBe('');
+    // The box that fills the total's cell has its color.
+    const boxOf = (text: string) => screen.getByText(text).closest('td')?.firstElementChild as HTMLElement;
+    expect(boxOf('127,922,581.89')).toHaveStyle({ backgroundColor: '#ff0000' });
+    expect(boxOf('122,848,776.48').style.backgroundColor).toBe('');
+    expect(boxOf('Total').style.backgroundColor).toBe('');
     expect(screen.getByText('17,238,363.32').closest('td')?.style.backgroundColor).toBe('');
   });
 
