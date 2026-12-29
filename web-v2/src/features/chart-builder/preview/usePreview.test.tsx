@@ -152,11 +152,12 @@ describe('usePreview', () => {
   });
 
   it('does not change the chart that is saved', async () => {
+    const before = structuredClone(table);
     const { result } = await renderPreview();
     act(() => result.current.table.onSortChange(byRevenue));
 
-    expect(result.current.chart?.setting).toEqual(table);
-    expect(result.current.chart?.json).toEqual(chartJson(table));
+    expect(result.current.chart?.setting).toEqual(before);
+    expect(result.current.chart?.json).toEqual(chartJson(before));
   });
 });
 
