@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { JsonObject } from '@/core/json/json';
-import { conditionDataFromJson, newConditionData } from './ConditionData';
+import { conditionDataFromJson, conditionDataToJson, conditionNameOf, hasConditionField, newConditionData, newControlCondition } from './ConditionData';
 import { conditionOf, filtersOf } from './conditions';
 
 const field = (type: string) => ({ class_name: 'table_field', db_name: 'db', tbl_name: 'tbl', field_name: 'col', field_type: type });
@@ -57,6 +57,45 @@ describe('conditionOf', () => {
   });
 });
 
+/** As v1 saves a condition dropped from chart control 12 before its column is picked: no `field`. */
+const unpickedJson = {
+  id: 1,
+  group_id: 10,
+  is_nested: false,
+  family_type: 'string',
+  sub_type: 'in',
+  all_values: [],
+  current_input_type: 'multi_select',
+  filter_mode_selected: 'range',
+  current_option_selected: 'in',
+  control_id: 12
+};
+
+describe('a condition without its column', () => {
+  it('is read and saved as v1 has it, without a field', () => {
+    const data = conditionDataFromJson(unpickedJson);
+    expect(hasConditionField(data)).toBe(false);
+    expect(conditionDataToJson(data)).toStrictEqual(unpickedJson);
+  });
+
+  it('starts from a chart control', () => {
+    const data = newControlCondition({ id: 1, groupId: 10, controlId: 12 });
+    expect(data).toMatchObject({ controlId: 12, field: {}, columnName: '', allValues: [], familyType: 'string', subType: 'in' });
+    expect(conditionDataToJson(data)).toStrictEqual({ ...unpickedJson, table_name: '', column_name: '', first_value: '', second_value: '' });
+  });
+
+  it('is named by what it asks for, another by its column', () => {
+    expect(conditionNameOf(conditionDataFromJson({ ...unpickedJson, column_name: 'Group by' }))).toBe('Select field');
+    expect(conditionNameOf(condition({ column_name: 'region' }))).toBe('region');
+    expect(hasConditionField(condition())).toBe(true);
+  });
+
+  it('builds nothing, with or without a control', () => {
+    expect(conditionOf(conditionDataFromJson({ ...unpickedJson, all_values: ['selected_value'] }))).toBeUndefined();
+    expect(conditionOf(condition({ field: {} }))).toBeUndefined();
+  });
+});
+
 describe('newConditionData', () => {
   const input = (type: string) => ({ id: 3, groupId: 7, field: field(type), columnName: 'col', tableName: 'tbl' });
 
@@ -89,6 +128,12 @@ describe('newConditionData', () => {
 });
 
 describe('filtersOf', () => {
+  it('leaves out a condition without field', () => {
+    const unpicked = newControlCondition({ id: 2, groupId: 10, controlId: 12 });
+    expect(filtersOf({ '10': [unpicked] })).toEqual([]);
+    expect(filtersOf({ '10': [unpicked, condition()] })).toEqual([{ class_name: 'and', conditions: [conditionOf(condition())] }]);
+  });
+
   it('ands each group and leaves out the empty ones', () => {
     const filters = filtersOf({
       '10': [condition(), condition({ id: 2, sub_type: 'is not null' })],
