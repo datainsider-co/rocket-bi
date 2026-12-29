@@ -1,7 +1,7 @@
-import { matchPath, redirect } from 'react-router';
+import { matchPath, redirect, redirectDocument } from 'react-router';
 import type { LoaderFunctionArgs } from 'react-router';
 import { getSession, getShareToken } from '@/core/session/session';
-import { DEFAULT_REDIRECT, toLoginHref } from '@/features/auth/redirect.utils';
+import { toLoginHref, toSafeRedirect } from '@/features/auth/redirect.utils';
 
 function currentPath(request: Request): string {
   const url = new URL(request.url);
@@ -31,7 +31,10 @@ export function requireSessionOrShareToken(args: LoaderFunctionArgs, hasSession?
   return getShareToken(new URL(args.request.url).search) ? null : requireSession(args, hasSession);
 }
 
-/** Login and password pages: a logged-in user goes home instead. */
-export function redirectIfLoggedIn(hasSession: () => boolean = () => !!getSession()) {
-  return hasSession() ? redirect(DEFAULT_REDIRECT) : null;
+/**
+ * Login and password pages: a logged-in user goes to `?redirect=` or home instead. With a full page load, as they may
+ * have logged in from another tab while this one shows a share link as a visitor.
+ */
+export function redirectIfLoggedIn({ request }: LoaderFunctionArgs, hasSession: () => boolean = () => !!getSession()) {
+  return hasSession() ? redirectDocument(toSafeRedirect(new URL(request.url).searchParams.get('redirect'))) : null;
 }

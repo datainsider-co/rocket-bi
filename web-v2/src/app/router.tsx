@@ -163,7 +163,7 @@ export const appRoutes: RouteObject[] = [
     hydrateFallbackElement: <PageLoading />,
     children: [
       {
-        loader: () => redirectIfLoggedIn(),
+        loader: args => redirectIfLoggedIn(args),
         element: (
           <AuthLayout>
             <Outlet />
