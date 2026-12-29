@@ -9,6 +9,8 @@ import { equalCondition } from './filterRequests';
  */
 
 export const PIVOT_TABLE_SETTING = 'pivot_table_chart_setting';
+/** v1 `FlattenPivotTableQuerySetting`: the server answers it with every row group, one line per cell. */
+export const FLATTEN_PIVOT_SETTING = 'flatten_pivot_table_chart_setting';
 
 export function isPivotTableSetting(setting: JsonObject): boolean {
   return setting['class_name'] === PIVOT_TABLE_SETTING;
@@ -27,6 +29,15 @@ export function hasLazyPivotRows(setting: JsonObject): boolean {
 /** What the chart queries (v1 `PivotTableQuerySetting.getCurrentQuery`): only the first row group when there are columns. */
 export function pivotCurrentSetting(setting: JsonObject): JsonObject {
   return hasLazyPivotRows(setting) ? { ...setting, rows: pivotColumnsOf(setting, 'rows').slice(0, 1) } : setting;
+}
+
+/**
+ * What a CSV / Excel file is made of: every row group of a pivot, flattened (v1 `toFlattenPivotIfPossible`), and none of
+ * the hidden columns that conditional formatting queries (`formatters`). The same object when there is nothing to change.
+ */
+export function exportSetting(setting: JsonObject): JsonObject {
+  const flattened = isPivotTableSetting(setting) ? { ...setting, class_name: FLATTEN_PIVOT_SETTING } : setting;
+  return asArray(flattened['formatters']).length > 0 ? { ...flattened, formatters: [] } : flattened;
 }
 
 /**
