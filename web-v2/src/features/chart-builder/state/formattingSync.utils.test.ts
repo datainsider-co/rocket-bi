@@ -56,6 +56,18 @@ describe('formattingsAfterFunctionChange', () => {
     expect(formattingAt(options, 'cost.color.summarization')).toBe('select');
   });
 
+  it('stays with another column of the same name, field and previous function, until that one changes too', () => {
+    const options = optionsWith({ revenue: { color: basedOn(revenue) } });
+    const second = item(2, revenue);
+    const secondAverage = { ...second, functionType: 'Average' };
+    expect(change(options, [sum, second], [sum, secondAverage])).toBe(options);
+    expect(formattingAt(change(options, [sum, secondAverage], [average, secondAverage]), 'revenue.color.summarization')).toBe('avg');
+    expect(formattingAt(change(options, [sum, second], [average, secondAverage]), 'revenue.color.summarization')).toBe('avg');
+    for (const other of [{ ...second, name: 'Rev' }, { ...item(2, field('revenue', 'double', 'orders_2024')) }]) {
+      expect(formattingAt(change(options, [other, sum], [other, average]), 'revenue.color.summarization')).toBe('avg');
+    }
+  });
+
   it('gives the options back when no function changed, or for a chart without formatted columns', () => {
     const options = optionsWith({ revenue: { color: basedOn(revenue) } });
     expect(change(options, [sum], [{ ...sum, sorting: 'Ascending' }])).toBe(options);
@@ -70,12 +82,12 @@ describe('formattingsAfterFunctionChange', () => {
 
 describe('formattingsAfterFieldChange', () => {
   const previous = item(1, revenue);
-  const moved = (options: JsonObject, changed: FunctionData, others: FunctionData[] = [], at = { chartType: ChartType.Table as string, zone: 'columns' }) =>
-    formattingsAfterFieldChange(at.chartType, at.zone, options, { previous, changed, configs: { [at.zone]: [changed, ...others] } });
+  const moved = (options: JsonObject, changed: FunctionData, others: FunctionData[] = [], at = { chartType: ChartType.Table as string, zone: 'columns' }, from = previous) =>
+    formattingsAfterFieldChange(at.chartType, at.zone, options, { previous: from, changed, before: { [at.zone]: [from, ...others] }, after: { [at.zone]: [changed, ...others] } });
 
   it('drops the formattings left under a name no column has', () => {
-    const options = moved(optionsWith({ revenue: { color: basedOn(revenue) }, cost: { color: basedOn(revenue) } }), item(1, cost));
-    expect(options).toEqual({ class_name: 'table_chart_setting', options: { title: { text: 'Sales' }, field_formatting: {}, conditional_formatting: { cost: { color: basedOn(revenue) } } } });
+    const options = moved(optionsWith({ revenue: { color: basedOn(revenue) }, region: { color: basedOn(revenue) } }), item(1, cost));
+    expect(options).toEqual({ class_name: 'table_chart_setting', options: { title: { text: 'Sales' }, field_formatting: {}, conditional_formatting: { region: { color: basedOn(revenue) } } } });
   });
 
   it('keeps them while another column has the name', () => {
@@ -94,6 +106,13 @@ describe('formattingsAfterFieldChange', () => {
     const next = field('revenue', 'string', 'orders_2024');
     const options = moved(optionsWith({ revenue: { background_color: basedOn(revenue), color: basedOn(cost) } }), item(1, next, { functionType: 'Count all' }));
     expect(formattingAt(options, 'revenue')).toEqual({ color: basedOn(cost) });
+  });
+
+  it.each(['double', 'string'])('stays while another column of the name is on the old field, the new one being a %s', type => {
+    const options = optionsWith({ revenue: { background_color: basedOn(revenue) } });
+    const next = item(1, field('revenue', type, 'orders_2024'));
+    expect(moved(options, next, [item(2, revenue)])).toBe(options);
+    expect(moved(options, next, [item(2, revenue, { name: 'Rev' })])).not.toBe(options);
   });
 
   it('changes nothing for the same field, another zone or another chart', () => {

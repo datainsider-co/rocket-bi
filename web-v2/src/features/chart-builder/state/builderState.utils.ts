@@ -172,7 +172,7 @@ function withFieldChange(state: BuilderState, zone: string, index: number, confi
   const previous = state.data.configs[zone]?.[index];
   const changed = configs[zone]?.[index];
   if (!previous || !changed) return state;
-  return { ...state, options: formattingsAfterFieldChange(state.data.chartType, zone, state.options, { previous, changed, configs }) };
+  return { ...state, options: formattingsAfterFieldChange(state.data.chartType, zone, state.options, { previous, changed, before: state.data.configs, after: configs }) };
 }
 
 function updateItem(state: BuilderState, zone: string, item: FunctionData): BuilderState {

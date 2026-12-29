@@ -329,6 +329,36 @@ describe("a column's conditional formatting", () => {
     expect(backgroundOf(run(state, replace(inTable(field('total_revenue', 'string'), 'sales_2024'))))).toBeUndefined();
   });
 
+  describe('shared by a second column of the same name', () => {
+    /** The formatted chart with the column dropped in again, as the same sum. */
+    const doubled = (chartType: string, rows: string, values: string) => {
+      const state = formatted(chartType, rows, values);
+      const added = run(state, insert(values, revenue, items(state, values).length));
+      const second = { ...(items(added, values).at(-1) as FunctionData), functionFamily: 'Aggregation', functionType: 'Sum' };
+      return { state: run(added, { type: 'updateItem', zone: values, item: second }), second };
+    };
+
+    it.each(TABLES)('stays with the first in a %s when the second changes function and name', (chartType, rows, values) => {
+      const { state, second } = doubled(chartType, rows, values);
+      const average = { ...second, functionType: 'Average' };
+      const renamed = run(state, { type: 'updateItem', zone: values, item: average }, { type: 'updateItem', zone: values, item: { ...average, name: 'Average revenue' } });
+      expect(backgroundOf(renamed)).toMatchObject({ enabled: true, summarization: 'sum' });
+      expect(formattersOf(renamed)).toEqual([]);
+    });
+
+    it.each(TABLES)('stays with the first in a %s when the second takes the same column of another table', (chartType, rows, values) => {
+      const { state, second } = doubled(chartType, rows, values);
+      for (const type of ['double', 'string']) {
+        const next = inTable(field('total_revenue', type), 'sales_2024');
+        const moved = run(state, { type: 'changeItemField', zone: values, id: second.id, field: next });
+        const item = items(moved, values).find(({ id }) => id === second.id) as FunctionData;
+        const renamed = run(moved, { type: 'updateItem', zone: values, item: { ...item, name: 'Revenue 2024' } });
+        expect(backgroundOf(renamed)).toMatchObject({ enabled: true, base_on_field: revenue.field, summarization: 'sum' });
+        expect(formattersOf(renamed)).toEqual([]);
+      }
+    });
+  });
+
   it('stays on another field when the column moves', () => {
     const profit = field('total_profit', 'double');
     const state = formatted(ChartType.PivotTable, 'rows', 'values', profit);
