@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TableResponse } from '@/core/query/VisualizationResponse';
-import { slicerBounds, slicerKind, slicerRangeOf, slicerToControl } from './slicerFilter.utils';
+import { DAY_MS, dayHandles, slicerBounds, slicerKind, slicerRangeOf, slicerToControl } from './slicerFilter.utils';
 
 const column = (fieldType: string, scalar?: string) => ({
   values: [{ function: { class_name: 'min', field: { field_type: fieldType }, ...(scalar && { scalar_function: { class_name: scalar } }) } }]
@@ -52,6 +52,34 @@ describe('slicerRangeOf', () => {
     expect(slicerRangeOf(undefined, bounds, 'number')).toEqual([0, 100]);
     expect(slicerRangeOf({ min_value: ['x'] }, bounds, 'number')).toEqual([0, 100]);
     expect(slicerRangeOf({ min_value: ['80'], max_value: ['20'] }, bounds, 'number')).toEqual([20, 80]);
+  });
+});
+
+describe('dayHandles', () => {
+  const at = (month: number, day: number, hours = 0, minutes = 0) => new Date(2026, month, day, hours, minutes).getTime();
+  const endOf = (month: number, day: number) => new Date(2026, month, day, 23, 59, 59).getTime();
+
+  it.each([
+    ['midnight', at(0, 1)],
+    ['the afternoon', at(0, 1, 13, 20)],
+    ['the morning', at(0, 1, 9, 5)]
+  ])('puts both ends on a step of their own day, counted from %s', (_, min) => {
+    const [from, to] = dayHandles([at(0, 5), endOf(3, 1)], [min, at(4, 10, 8)]);
+    expect([new Date(from).toDateString(), new Date(to).toDateString()]).toEqual([new Date(2026, 0, 5).toDateString(), new Date(2026, 3, 1).toDateString()]);
+    expect([(from - min) % DAY_MS, (to - min) % DAY_MS]).toEqual([0, 0]);
+  });
+
+  it('puts one picked day on one step', () => {
+    const [from, to] = dayHandles([at(0, 5), endOf(0, 5)], [at(0, 1, 13), at(4, 10)]);
+    expect(from).toBe(to);
+  });
+
+  it('stays between the bounds', () => {
+    const bounds = [at(0, 1, 13), at(4, 10, 8)] as const;
+    expect(dayHandles(bounds, bounds)).toEqual(bounds);
+    expect(dayHandles([at(0, 1), endOf(4, 10)], bounds)).toEqual(bounds);
+    expect(dayHandles([at(0, 1), endOf(0, 1)], bounds)).toEqual([bounds[0], bounds[0]]);
+    expect(dayHandles([at(4, 10), endOf(4, 10)], bounds)).toEqual([bounds[1], bounds[1]]);
   });
 });
 

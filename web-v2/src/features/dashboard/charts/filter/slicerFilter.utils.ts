@@ -63,6 +63,20 @@ export function slicerRangeOf(values: ControlValues | undefined, bounds: SlicerR
   return from <= to ? [from, to] : [to, from];
 }
 
+/** The step of a date slicer. */
+export const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Where the slider puts the picked days: on its day steps, counted from the first bound. Picked ends are the start and
+ * the end of a day; the slider would round them to the nearest step, which can be the day before or after, and report
+ * that day once the other handle moves.
+ */
+export function dayHandles([from, to]: SlicerRange, [min, max]: SlicerRange): SlicerRange {
+  const start = min + Math.ceil((from - min) / DAY_MS) * DAY_MS;
+  const end = min + Math.floor((to - min) / DAY_MS) * DAY_MS;
+  return [Math.min(Math.max(start, min), max), to >= max ? max : Math.max(end, min)];
+}
+
 /**
  * The range as a control: cleared when it covers the whole slider (v1 did so for slicers without column), dates as
  * `yyyy-MM-dd` start and end of day. v1 sent epoch millis for a date column, which a date condition can't compare.

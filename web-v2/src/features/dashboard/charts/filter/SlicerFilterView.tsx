@@ -4,9 +4,7 @@ import dayjs, { type Dayjs } from 'dayjs';
 import { GRID_NO_DRAG_CLASS } from '../../grid/DashboardGridView';
 import { FilterTitle } from './FilterTitle';
 import { groupThousands, ungroupThousands } from './numberInput.utils';
-import type { SlicerKind, SlicerRange } from './slicerFilter.utils';
-
-const DAY_MS = 24 * 60 * 60 * 1000;
+import { DAY_MS, dayHandles, type SlicerKind, type SlicerRange } from './slicerFilter.utils';
 
 /** An input's text as a number; `null` when empty or not a number. */
 function parseInput(text: string): number | null {
@@ -33,6 +31,7 @@ export function SlicerFilterView({ title, titleStyle, kind, bounds, range, step,
   const [dragging, setDragging] = useState<SlicerRange | null>(null);
   const [from, to] = dragging ?? range;
   const isDate = kind === 'date';
+  const handles = isDate ? dayHandles([from, to], bounds) : [from, to];
   // v1 `useFormat`: plain numbers are grouped by thousands; a date part (a year) is not.
   const grouping = kind === 'number' ? { formatter: (value: number | string | undefined) => groupThousands(String(value ?? '')), parser: ungroupThousands } : undefined;
 
@@ -84,7 +83,7 @@ export function SlicerFilterView({ title, titleStyle, kind, bounds, range, step,
         min={bounds[0]}
         max={bounds[1]}
         step={isDate ? DAY_MS : (step ?? 1)}
-        value={[from, to]}
+        value={[...handles]}
         tooltip={isDate ? { formatter: value => dayjs(value).format('DD/MM/YYYY') } : undefined}
         onChange={([start = from, end = to]) => setDragging([start, end])}
         onChangeComplete={([start = from, end = to]) => commit([start, end])}
