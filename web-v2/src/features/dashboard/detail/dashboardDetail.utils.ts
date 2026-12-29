@@ -4,7 +4,8 @@ import type { BorderInfo, DashboardSetting, RadiusInfo } from '@/core/dashboard/
 import { SizeUnit } from '@/core/dashboard/DashboardSetting';
 import type { Position, WidgetId } from '@/core/dashboard/Position';
 import { nestedWidgetIds, type TabItem } from '@/core/dashboard/Widget';
-import { isApiError } from '@/shared/http/ApiError';
+import { ApiErrorReason, isApiError } from '@/shared/http/ApiError';
+import { INVALID_SHARE_LINK_MESSAGE } from '@/shared/session/shareLink';
 
 /**
  * `color` at `opacity` percent. v1 rewrote hex colors to `#rrggbbaa` and gave up on anything else; `color-mix` does the
@@ -77,11 +78,19 @@ export function isNotFoundError(error: unknown): boolean {
   return isApiError(error) && (error.status === 404 || error.reason === 'not_found');
 }
 
-/** v1 `DashboardStore.handleError` messages. */
-export function dashboardErrorMessage(error: unknown): string {
-  if (isApiError(error) && (error.reason === 'not_allowed' || error.status === 403)) {
-    return "You don't have permission to view dashboard";
-  }
+function isNotAllowedError(error: unknown): boolean {
+  return isApiError(error) && (error.reason === 'not_allowed' || error.status === 403);
+}
+
+/** `not_authenticated` is the server's answer to a visitor whose token is unknown or revoked. */
+function isRefusedLinkError(error: unknown): boolean {
+  return isNotAllowedError(error) || isNotFoundError(error) || (isApiError(error) && error.reason === ApiErrorReason.notAuthenticated);
+}
+
+/** v1 `DashboardStore.handleError` messages; a visitor is told about their link instead. */
+export function dashboardErrorMessage(error: unknown, isVisitor = false): string {
+  if (isVisitor && isRefusedLinkError(error)) return INVALID_SHARE_LINK_MESSAGE;
+  if (isNotAllowedError(error)) return "You don't have permission to view dashboard";
   if (isNotFoundError(error)) return 'Dashboard not found';
   return 'Load dashboard error!';
 }

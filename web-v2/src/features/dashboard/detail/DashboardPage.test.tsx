@@ -1,22 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import { createBrowserRouter } from 'react-router';
+import { appRoutes } from '@/app/router';
 import { dashboardFromJson } from '@/core/dashboard/Dashboard';
 import fixture from '@/core/dashboard/dashboard.fixture.json';
 import filtersFixture from '@/core/dashboard/filters.fixture.json';
 import { LoginResponse } from '@/core/auth/LoginResponse';
 import { DashboardService } from '@/core/dashboard/DashboardService';
+import type { DiModule } from '@/core/di/Container';
 import { Directory } from '@/core/directory/Directory';
 import { DirectoryService } from '@/core/directory/DirectoryService';
 import { PermissionService } from '@/core/permission/PermissionService';
 import { ResourcePermissionService } from '@/core/permission/ResourcePermissionService';
 import { clearSession, saveSession } from '@/core/session/session';
-import { fakeAuthenticationService, renderAppAt } from '@/features/auth/testing';
+import { SchemaService } from '@/core/schema/SchemaService';
+import { fakeAuthenticationService, renderApp, renderAppAt } from '@/features/auth/testing';
 import { fakeDashboardService, fakeDirectoryService } from '@/features/directory/testing';
 import { QueryService } from '@/core/query/QueryService';
-import { fakeQueryService, fakeResourcePermissionService } from '@/features/dashboard/testing';
+import { fakeQueryService, fakeResourcePermissionService, fakeSchemaService } from '@/features/dashboard/testing';
 import { fakePermissionService } from '@/features/data-source/testing';
 import userEvent from '@testing-library/user-event';
 import { ApiError } from '@/shared/http/ApiError';
+import { INVALID_SHARE_LINK_MESSAGE as NOT_VALID } from '@/shared/session/shareLink';
 
 /** The page loads lazily and draws charts; under a full parallel run that can take more than the default second. */
 const SLOW = { timeout: 5000 };
@@ -625,5 +630,273 @@ describe('dashboard page', () => {
 
     expect(await screen.findByText("You don't have permission to view dashboard", {}, SLOW)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try Again' })).toBeInTheDocument();
+  });
+});
+
+/** A right click on a widget's card; the menu it opens, or nothing when nothing applies. */
+async function openCardMenu(widgetId: number) {
+  const card = document.querySelector<HTMLElement>(`[data-widget-id="${widgetId}"] .widget-container__body`)!;
+  await userEvent.pointer({ keys: '[MouseRight]', target: card });
+}
+
+/** The fixture with the card's drill down button turned on for the column chart (4). */
+function drillableFixture() {
+  const widgets = fixture.widgets.map(widget =>
+    widget.id === 4 && 'setting' in widget
+      ? { ...widget, setting: { ...widget.setting, options: { ...widget.setting?.options, options: { is_enable_drilldown: true } } } }
+      : widget
+  );
+  return dashboardFromJson({ ...fixture, widgets });
+}
+
+const PASSWORD_PROTECTED = new Directory({ id: 101, directory_type: 'dashboard', data: { config: { enabled: true, hashed_password: 'x' } } });
+
+describe('dashboard page on a share link', () => {
+  afterEach(() => {
+    clearSession();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    window.history.replaceState(null, '', '/');
+  });
+
+  interface Overrides {
+    get?: DashboardService['get'];
+    directory?: Directory;
+    ofUser?: ResourcePermissionService['permittedActions'];
+    ofToken?: ResourcePermissionService['permittedActionsOfToken'];
+  }
+
+  /** Every service a dashboard could reach, on `path` or on a given router. */
+  function renderShared(at: string | Parameters<typeof renderApp>[0], overrides: Overrides = {}) {
+    const { get = async () => dashboardFromJson(fixture), directory, ofUser, ofToken = async () => ['view'] } = overrides;
+    const auth = fakeAuthenticationService();
+    const services = {
+      auth,
+      dashboards: fakeDashboardService({ get: vi.fn<DashboardService['get']>(get) }),
+      permissions: fakeResourcePermissionService({
+        ...(ofUser && { permittedActions: vi.fn<ResourcePermissionService['permittedActions']>(ofUser) }),
+        permittedActionsOfToken: vi.fn<ResourcePermissionService['permittedActionsOfToken']>(ofToken)
+      }),
+      queries: fakeQueryService(),
+      schema: fakeSchemaService(),
+      app: fakePermissionService(['rls:view:*'])
+    };
+    const modules: DiModule[] = [
+      di => {
+        di.bindValue(DashboardService, services.dashboards);
+        di.bindValue(ResourcePermissionService, services.permissions);
+        di.bindValue(QueryService, services.queries);
+        di.bindValue(SchemaService, services.schema);
+        di.bindValue(PermissionService, services.app);
+        if (directory) di.bindValue(DirectoryService, fakeDirectoryService({ get: vi.fn<DirectoryService['get']>(async () => directory) }));
+      }
+    ];
+    const router = typeof at === 'string' ? renderAppAt(at, auth, modules) : renderApp(at, auth, modules);
+    return { ...services, router };
+  }
+
+  describe('opened by a visitor', () => {
+    beforeEach(() => clearSession());
+
+    it('shows the dashboard with what the token allows, asking nothing that needs a login', async () => {
+      const { auth, permissions, app } = renderShared('/dashboard/v2-sample-1?token=abc');
+
+      expect(await screen.findByText('Sample', {}, SLOW)).toBeInTheDocument();
+      await waitFor(() => expect(permissions.permittedActionsOfToken).toHaveBeenCalledWith('abc', 'dashboard', 1, expect.arrayContaining(['view', 'download'])), SLOW);
+      expect(permissions.permittedActions).not.toHaveBeenCalled();
+      expect(auth.checkSession).not.toHaveBeenCalled();
+      expect(app.isPermitted).not.toHaveBeenCalled();
+      expect(screen.queryByRole('link', { name: 'Dashboards' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument();
+    });
+
+    it('is for viewing only, even with an Edit link', { timeout: 15_000 }, async () => {
+      renderShared('/dashboard/v2-sample-1?token=abc', { ofToken: async () => ['*', 'view', 'edit', 'download', 'copy', 'delete', 'create'] });
+      await screen.findByText('Sample', {}, SLOW);
+
+      // The token's actions have arrived once a chart can be downloaded.
+      await waitFor(async () => {
+        await openCardMenu(7);
+        expect(screen.getByText('Download CSV')).toBeInTheDocument();
+      }, SLOW);
+      expect(screen.queryByRole('button', { name: /Edit/ })).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Options' }));
+      expect(await screen.findByText('Full screen')).toBeInTheDocument();
+      expect(screen.getByText('TV mode')).toBeInTheDocument();
+      for (const item of ['Relationship', 'Share', 'View As']) expect(screen.queryByText(item)).not.toBeInTheDocument();
+    });
+
+    it('offers no download when the link does not allow it', { timeout: 15_000 }, async () => {
+      const { permissions } = renderShared('/dashboard/v2-sample-1?token=abc');
+      await screen.findByText('Sample', {}, SLOW);
+      await waitFor(() => expect(permissions.permittedActionsOfToken).toHaveBeenCalled(), SLOW);
+
+      await waitFor(async () => {
+        await openCardMenu(4);
+        expect(screen.getByText('Use as a filter')).toBeInTheDocument();
+      }, SLOW);
+      expect(screen.queryByText('Download CSV')).not.toBeInTheDocument();
+    });
+
+    it('has no drill down nor drill through on charts', { timeout: 15_000 }, async () => {
+      const { dashboards, schema } = renderShared('/dashboard/v2-sample-1?token=abc', { get: async () => drillableFixture() });
+      await screen.findByText('Sample', {}, SLOW);
+
+      await waitFor(async () => {
+        await openCardMenu(4);
+        expect(screen.getByText('Use as a filter')).toBeInTheDocument();
+      }, SLOW);
+      expect(screen.queryByText('Drill down')).not.toBeInTheDocument();
+      expect(screen.queryByText('Drill through')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Drilldown' })).not.toBeInTheDocument();
+      expect(dashboards.listDrillThrough).not.toHaveBeenCalled();
+      expect(schema.getDatabase).not.toHaveBeenCalled();
+    });
+
+    it("shows a failing chart's error in the chart only", async () => {
+      const { queries } = renderShared('/dashboard/v2-sample-1?token=abc');
+      vi.mocked(queries.query).mockRejectedValue(new ApiError('raw query is not allowed', 401, 'not_allowed'));
+
+      expect(await screen.findByText('Sample', {}, SLOW)).toBeInTheDocument();
+      expect((await screen.findAllByText('raw query is not allowed', {}, SLOW)).length).toBeGreaterThan(0);
+      expect(screen.getByText('Sample')).toBeInTheDocument();
+      expect(screen.queryByText(NOT_VALID)).not.toBeInTheDocument();
+    });
+
+    it('asks for the password, and stays on it after Cancel when the link was opened directly', async () => {
+      const { router, queries } = renderShared('/dashboard/v2-sample-1?token=abc', { directory: PASSWORD_PROTECTED });
+
+      expect(await screen.findByLabelText('Password', {}, SLOW)).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+      expect(screen.getByLabelText('Password')).toBeInTheDocument();
+      expect(router.state.navigation.state).toBe('idle');
+      expect(router.state.location.pathname + router.state.location.search).toBe('/dashboard/v2-sample-1?token=abc');
+      expect(queries.query).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['not_allowed', new ApiError('You do not have permissions to perform this action!', 401, 'not_allowed'), 'v2-sample-1'],
+      ['not_authenticated', new ApiError('login required', 401, 'not_authenticated'), 'v2-sample-1'],
+      ['not_found', new ApiError('no dashboard found', 404, 'not_found'), 'gone-7'],
+      ['a URL without an id', new Error('not asked'), 'no-id']
+    ])('says the link does not work, in place, for %s', async (_, error, name) => {
+      const { router } = renderShared(`/dashboard/${name}?token=abc`, { get: async () => Promise.reject(error) });
+
+      expect(await screen.findByText(NOT_VALID, {}, SLOW)).toBeInTheDocument();
+      expect(router.state.location.pathname + router.state.location.search).toBe(`/dashboard/${name}?token=abc`);
+    });
+
+    describe('in a browser history', () => {
+      let router: ReturnType<typeof createBrowserRouter> | undefined;
+      afterEach(() => router?.dispose());
+
+      async function openFromSharedFolder(overrides: Overrides = {}) {
+        window.history.replaceState(null, '', '/shared/sales-8?token=a%2Bb');
+        router = createBrowserRouter(appRoutes);
+        const services = renderShared(router, overrides);
+        await waitFor(() => expect(router?.state.initialized).toBe(true), SLOW);
+        await act(async () => router?.navigate('/dashboard/v2-sample-1?token=a%2Bb'));
+        return services;
+      }
+
+      it('goes back to the shared folder the dashboard was opened from', { timeout: 15_000 }, async () => {
+        await openFromSharedFolder();
+
+        // The header is drawn anew once the dashboard is loaded.
+        await screen.findByText('Sample', {}, SLOW);
+        await userEvent.click(screen.getByRole('button', { name: 'Back' }));
+
+        await waitFor(() => expect(window.location.pathname + window.location.search).toBe('/shared/sales-8?token=a%2Bb'), SLOW);
+      });
+
+      it('goes back to it from the password too', { timeout: 15_000 }, async () => {
+        await openFromSharedFolder({ directory: PASSWORD_PROTECTED });
+
+        await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }, SLOW));
+
+        await waitFor(() => expect(window.location.pathname + window.location.search).toBe('/shared/sales-8?token=a%2Bb'), SLOW);
+      });
+
+      it('has no Back when the link was opened directly', async () => {
+        window.history.replaceState(null, '', '/dashboard/v2-sample-1?token=abc');
+        router = createBrowserRouter(appRoutes);
+        renderShared(router);
+
+        expect(await screen.findByText('Sample', {}, SLOW)).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument();
+      });
+    });
+
+    it('shows the embedded dashboard, keeping the token in its URL', async () => {
+      const { router, auth, permissions } = renderShared('/embedded/dashboard/old-name-1?token=abc');
+
+      expect(await screen.findByText('Sample', {}, SLOW)).toBeInTheDocument();
+      await waitFor(() => expect(router.state.location.pathname).toBe('/embedded/dashboard/v2-sample-1'), SLOW);
+      expect(router.state.location.search).toBe('?token=abc');
+      expect(auth.checkSession).not.toHaveBeenCalled();
+      expect(permissions.permittedActions).not.toHaveBeenCalled();
+      // Nothing but the dashboard in the iframe.
+      expect(screen.queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument();
+    });
+
+    it('says in place that an embedded link does not work', async () => {
+      const { router } = renderShared('/embedded/dashboard/gone-7?token=abc', {
+        get: async () => Promise.reject(new ApiError('not found', 404, 'not_found'))
+      });
+
+      expect(await screen.findByText(NOT_VALID, {}, SLOW)).toBeInTheDocument();
+      expect(router.state.location.pathname + router.state.location.search).toBe('/embedded/dashboard/gone-7?token=abc');
+    });
+  });
+
+  describe('opened by a logged-in user', () => {
+    beforeEach(() => saveSession('session-1', 60));
+
+    it("adds the token's actions to the user's own", { timeout: 15_000 }, async () => {
+      const { auth, permissions } = renderShared('/dashboard/v2-sample-1?token=abc', {
+        ofUser: async () => ['view', 'edit'],
+        ofToken: async () => ['view', 'download']
+      });
+      await screen.findByText('Sample', {}, SLOW);
+
+      // Edit is the user's, the download the token's.
+      expect(await screen.findByRole('button', { name: /Edit/ }, SLOW)).toBeInTheDocument();
+      await waitFor(async () => {
+        await openCardMenu(7);
+        expect(screen.getByText('Download CSV')).toBeInTheDocument();
+      }, SLOW);
+      expect(auth.checkSession).toHaveBeenCalled();
+      expect(permissions.permittedActions).toHaveBeenCalledWith('dashboard', 1, expect.anything());
+      expect(permissions.permittedActionsOfToken).toHaveBeenCalledWith('abc', 'dashboard', 1, expect.anything());
+    });
+
+    it("keeps the user's own permissions when the token is no longer valid", async () => {
+      renderShared('/dashboard/v2-sample-1?token=abc', {
+        ofUser: async () => ['view', 'edit'],
+        ofToken: async () => Promise.reject(new ApiError('token not found', 404, 'not_found'))
+      });
+
+      expect(await screen.findByRole('button', { name: /Edit/ }, SLOW)).toBeInTheDocument();
+    });
+
+    it('asks about the user only when the URL has no token', async () => {
+      const { permissions } = renderShared('/dashboard/v2-sample-1', { ofUser: async () => ['view', 'edit'] });
+
+      expect(await screen.findByRole('button', { name: /Edit/ }, SLOW)).toBeInTheDocument();
+      expect(permissions.permittedActionsOfToken).not.toHaveBeenCalled();
+    });
+
+    it('keeps drill down and drill through on charts', { timeout: 15_000 }, async () => {
+      renderShared('/dashboard/v2-sample-1?token=abc', { get: async () => drillableFixture() });
+      await screen.findByText('Sample', {}, SLOW);
+
+      await waitFor(async () => {
+        await openCardMenu(4);
+        expect(screen.getByText('Drill through')).toBeInTheDocument();
+      }, SLOW);
+      expect(screen.getByText('Drill down')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Drilldown' })).toBeInTheDocument();
+    });
   });
 });

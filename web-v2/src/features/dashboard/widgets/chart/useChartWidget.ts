@@ -13,6 +13,7 @@ import { isFilterViz } from '../../charts/filter/FilterRenderer';
 import { selectionOf, selectionToControl } from '../../charts/filter/filter.utils';
 import { buildChartQuery, isAffectedByFilter } from '../../controls/chartQuery.utils';
 import type { ControlEntry } from '../../controls/controls.utils';
+import { useShareVisitor } from '@/shared/session/ShareVisitorContext';
 import { useDashboardPermissions } from '../../access/DashboardPermissionsContext';
 import { useDashboardControls } from '../../controls/DashboardControlsContext';
 import { canDrillThrough } from '@/core/query/drillThrough';
@@ -48,6 +49,10 @@ export function useChartWidget(widget: ChartWidget, dashboardId: number) {
   const [drillPanel, setDrillPanel] = useState<PointMenu | null>(null);
   const view = useChartView(widget);
   const { canDownload } = useDashboardPermissions();
+  // Drilling down lists the table's columns and drilling through the user's dashboards: both need a login.
+  const isVisitor = useShareVisitor() !== undefined;
+  const canDrillDown = !isVisitor && view.drillColumn !== undefined;
+  const canPickDrillThrough = !isVisitor && canDrillThrough(view.viewed.setting);
 
   const filtersOn = view.view.filtersOn ?? isAffectedByFilter(widget.setting);
   const appliedRequests = filtersOn ? headerRequests : NO_REQUESTS;
@@ -60,7 +65,7 @@ export function useChartWidget(widget: ChartWidget, dashboardId: number) {
   const { pickDateRange } = view;
   const kpi = useMemo<KpiParts>(() => ({ trend, dateRange: dateRange && { value: dateRange, onChange: pickDateRange } }), [trend, dateRange, pickDateRange]);
   const download = useChartExport(widget, dashboardId, query);
-  const drillThrough = useDrillThrough(view.viewed.setting, pointMenu?.value, dashboardId);
+  const drillThrough = useDrillThrough(view.viewed.setting, pointMenu?.value, dashboardId, { enabled: !isVisitor });
   const activeFilters = useMemo(
     () => headerFilters.filter(filter => headerRequests.some(request => request.filter_id === filter.id)),
     [headerFilters, headerRequests]
@@ -101,9 +106,9 @@ export function useChartWidget(widget: ChartWidget, dashboardId: number) {
       {
         value: pointMenu?.value,
         zoomLevel,
-        canDrill: view.drillColumn !== undefined,
+        canDrill: canDrillDown,
         drillThrough: drillThrough.choices,
-        pickFor: values.length === 0 ? [] : canDrillThrough(view.viewed.setting) ? ['filter', 'drill-through'] : ['filter'],
+        pickFor: values.length === 0 ? [] : canPickDrillThrough ? ['filter', 'drill-through'] : ['filter'],
         canResetFilter: selected.length > 0,
         canResetDrill,
         canExport: canDownload && canExportSetting(widget.setting, filter)
@@ -145,7 +150,7 @@ export function useChartWidget(widget: ChartWidget, dashboardId: number) {
       panel: drillPanel,
       closePanel: () => setDrillPanel(null),
       /** v1 `enableDrilldownIcon`: the card's drilldown button, when the chart's options turn drill down on. */
-      button: options.isEnableDrilldown === true && view.drillColumn !== undefined
+      button: options.isEnableDrilldown === true && canDrillDown
     },
     /** v1 `ActionWidgetMore.canZoom`: the card's zoom button and its date functions, when the options show it. */
     zoomItems: options.enableIconZoom === true && zoomLevel ? zoomMenuItems(zoomLevel, view.zoom) : undefined,

@@ -1,4 +1,5 @@
 import { Suspense, useMemo, useState } from 'react';
+import { useShareVisitor } from '@/shared/session/ShareVisitorContext';
 import { useDashboardAccess } from '../access/useDashboardAccess';
 import { useAutoRefresh } from '../chart-data/useAutoRefresh';
 import type { ChartBuilderBridge, ChartBuilderHost, ChartBuilderRequest } from '../edit/chartBuilderBridge';
@@ -32,7 +33,9 @@ export function DashboardPageContent({ page, embedded, chartBuilder: ChartBuilde
   const viewAs = useViewAs();
   const editing = useDashboardEditing({ dashboard: page.dashboard, permissions: access.permissions, available: !mobile && !embedded, chartBuilder });
   const { dashboard } = page;
-  const share = useDashboardShare(embedded ? undefined : dashboard);
+  // Relationship and Share work on the user's own access, which neither the embedded page nor a visitor has.
+  const viewOnly = useShareVisitor() !== undefined || embedded;
+  const share = useDashboardShare(viewOnly ? undefined : dashboard);
   // Changes are allowed in edit mode only (v1).
   const relationship = useRelationshipModal(dashboard?.id ?? 0, editing.mode.editing);
   // No refresh while editing: the layout being moved would jump with each reload (v1 stopped it in ChartBuilder).
@@ -46,7 +49,7 @@ export function DashboardPageContent({ page, embedded, chartBuilder: ChartBuilde
         load={{ isLoading: page.isLoading, error: page.error, onRetry: page.retry }}
         state={{ access, display, viewAs, editing }}
         layout={{ mobile, embedded, scrolled }}
-        options={embedded ? {} : { onRelationship: relationship.open, onShare: share.open }}
+        options={viewOnly ? {} : { onRelationship: relationship.open, onShare: share.open }}
         builder={
           ChartBuilder &&
           builderRequest &&

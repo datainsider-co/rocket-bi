@@ -42,6 +42,7 @@ export function fakeSchemaService(overrides: Partial<SchemaService> = {}): Schem
 export function fakeResourcePermissionService(overrides: Partial<ResourcePermissionService> = {}): ResourcePermissionService {
   return {
     permittedActions: vi.fn<ResourcePermissionService['permittedActions']>(async () => [...ALL_RESOURCE_ACTIONS]),
+    permittedActionsOfToken: vi.fn<ResourcePermissionService['permittedActionsOfToken']>(async () => [...ALL_RESOURCE_ACTIONS]),
     ...overrides
   };
 }

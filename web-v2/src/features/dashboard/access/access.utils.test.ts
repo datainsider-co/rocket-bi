@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { needsPassword, OWNER_PERMISSIONS, passwordError, permissionsOf, VIEW_ONLY } from './access.utils';
+import { needsPassword, OWNER_PERMISSIONS, passwordError, permissionsOf, VIEW_ONLY, visitorPermissions } from './access.utils';
 
 /** sha256("abc"), as v1 stored it for the password "abc". */
 const ABC = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
@@ -27,10 +27,21 @@ describe('permissionsOf', () => {
   });
 });
 
+describe('visitorPermissions', () => {
+  it.each([[['view', 'edit', 'delete', 'download']], [['*']]])('lets a visitor only download, out of %j', actions => {
+    expect(visitorPermissions(actions)).toEqual({ ...VIEW_ONLY, canDownload: true });
+  });
+
+  it.each([[['view', 'edit']], [[]]])('grants nothing beyond viewing for %j', actions => {
+    expect(visitorPermissions(actions)).toEqual(VIEW_ONLY);
+  });
+});
+
 describe('needsPassword', () => {
   it('asks everyone but the owner once the password is on', () => {
     expect(needsPassword({ passwordEnabled: true, ownerId: 'root' }, 'ann')).toBe(true);
     expect(needsPassword({ passwordEnabled: true, ownerId: 'root' }, 'root')).toBe(false);
+    expect(needsPassword({ passwordEnabled: true, ownerId: 'root' }, '')).toBe(true);
     expect(needsPassword({ passwordEnabled: false, ownerId: 'root' }, 'ann')).toBe(false);
   });
 });

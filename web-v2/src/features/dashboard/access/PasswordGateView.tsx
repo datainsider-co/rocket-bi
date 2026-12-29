@@ -7,7 +7,8 @@ const INPUT_ID = 'dashboard-password';
 interface PasswordGateViewProps {
   /** Returns why the password is wrong, or nothing once it opens the dashboard. */
   onUnlock: (password: string) => string | undefined;
-  onCancel: () => void;
+  /** Leaves the page; without it Cancel does nothing, as there is nowhere to go. */
+  onCancel?: () => void;
 }
 
 /** v1 `PasswordModal`: asks for the dashboard's password before showing it; Cancel leaves the page. */

@@ -32,6 +32,14 @@ export const OWNER_PERMISSIONS = permissionsOf(ALL_RESOURCE_ACTIONS);
 /** Until the server answers, nothing beyond viewing. */
 export const VIEW_ONLY = permissionsOf([ResourceAction.View]);
 
+/**
+ * What a share link's token lets a visitor do: view, and download when the link allows it. Changing anything needs a
+ * login, even with an Edit link.
+ */
+export function visitorPermissions(actions: readonly string[]): DashboardPermissions {
+  return { ...VIEW_ONLY, canDownload: permissionsOf(actions).canDownload };
+}
+
 /** v1 `PasswordModal.requirePassword`: a password is asked of everyone but the owner, once it is on. */
 export function needsPassword(directory: { passwordEnabled: boolean; ownerId: string }, username: string): boolean {
   return directory.passwordEnabled && directory.ownerId !== username;

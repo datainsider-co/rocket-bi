@@ -2,6 +2,7 @@ import { vi } from 'vitest';
 import { render } from '@testing-library/react';
 import { QueryClient } from '@tanstack/react-query';
 import { RouterProvider, createMemoryRouter } from 'react-router';
+import type { DataRouter } from 'react-router';
 import { AppProviders } from '@/app/AppProviders';
 import { appRoutes } from '@/app/router';
 import { AuthenticationService } from '@/core/auth/AuthenticationService';
@@ -53,12 +54,17 @@ export function fakeAuthenticationService(overrides: Partial<Service> = {}, user
   };
 }
 
+/** Test-only: renders the real routes at `path`; see `renderApp`. */
+export function renderAppAt(path: string, service: Service, modules: readonly DiModule[] = []) {
+  return renderApp(createMemoryRouter(appRoutes, { initialEntries: [path] }), service, modules);
+}
+
 /**
- * Test-only: renders the real routes at `path`, with `service` bound in place of the HTTP one. Other services are
+ * Test-only: renders the app on `router`, with `service` bound in place of the HTTP one. Other services are
  * quiet fakes (no permissions, so no data source setup; an empty directory tree; chart queries answered from
  * fixtures); `modules` can replace them.
  */
-export function renderAppAt(path: string, service: Service, modules: readonly DiModule[] = []) {
+export function renderApp(router: DataRouter, service: Service, modules: readonly DiModule[] = []) {
   const container = createContainer([
     di => {
       di.bindValue(AuthenticationService, service);
@@ -86,7 +92,6 @@ export function renderAppAt(path: string, service: Service, modules: readonly Di
     ...modules
   ]);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const router = createMemoryRouter(appRoutes, { initialEntries: [path] });
   render(
     <AppProviders queryClient={queryClient} container={container}>
       <RouterProvider router={router} />
