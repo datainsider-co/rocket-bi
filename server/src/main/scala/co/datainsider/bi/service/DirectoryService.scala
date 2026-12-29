@@ -42,6 +42,7 @@ trait DirectoryService {
   /** Dashboards the user owns or that are shared with them, whose name contains the keyword. */
   def searchDashboards(request: SearchDashboardsRequest): Future[PaginationResponse[Directory]]
 
+  /** What is in the parent directory: everything for its owner, only what is shared with them for another user. */
   def listSharedDirectories(request: ListDirectoriesRequest): Future[Array[Directory]]
 
   def listSharedRoot(request: ListDirectoriesRequest): Future[Array[Directory]]
@@ -560,9 +561,28 @@ class DirectoryServiceImpl @Inject() (
   }
 
   override def listSharedDirectories(request: ListDirectoriesRequest): Future[Array[Directory]] = {
-    val orgId: Long = getOrgId(request.currentOrganizationId)
     for {
       directories <- list(request)
+      isParentOwner <- isParentOwner(request)
+      sharedDirectories <-
+        if (isParentOwner) Future.value(directories) else filterShared(request, directories)
+    } yield sharedDirectories
+  }
+
+  private def isParentOwner(request: ListDirectoriesRequest): Future[Boolean] = {
+    request.parentId match {
+      case Some(parentId) =>
+        // a directory whose owner no longer exists is not found, but what is shared from it is still listed
+        isOwner(getOrgId(request.currentOrganizationId), parentId, request.currentUsername).rescue {
+          case _: NotFoundError => Future.False
+        }
+      case None => Future.False
+    }
+  }
+
+  private def filterShared(request: ListDirectoriesRequest, directories: Array[Directory]): Future[Array[Directory]] = {
+    val orgId: Long = getOrgId(request.currentOrganizationId)
+    for {
       sharedDirectoryIds <-
         shareService
           .isShared(
