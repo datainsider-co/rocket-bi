@@ -17,11 +17,11 @@ const minMaxValues = [
 ];
 
 /** The decoration of total_revenue; the server returned the formatters of `returned` in the column `hidden`. */
-function decorationOf(formatting: JsonObject, returned: readonly string[] = ['background', 'color', 'icon']) {
+function decorationOf(formatting: JsonObject, returned: readonly string[] = ['background', 'color', 'icon'], queried: JsonObject = column) {
   const keys = returned.map(part => `totalRevenue_${part}`);
   return columnDecorationsOf({
     options: { conditionalFormatting: { totalRevenue: formatting } } as VizOptions,
-    columnOf: () => ({ name: 'total_revenue', column }),
+    columnOf: () => ({ name: 'total_revenue', column: queried }),
     minMaxValues,
     formatters: keys.map(key => ({ name: 'hiddenName', formatter_key: key })),
     formatterOf: (_header, key) => (keys.includes(key) ? header('hidden', key) : undefined)
@@ -40,9 +40,30 @@ describe('columnDecorationsOf', () => {
     expect(decorationOf({ backgroundColor: own }).cellStyle?.('100', { hidden: '0' })).toEqual({ backgroundColor: 'rgb(255, 255, 255)' });
   });
 
-  it('reads the formatter for another function of the own field', () => {
-    const count = { ...byProfit, baseOnField: baseOn('total_revenue'), summarization: 'count' };
-    expect(decorationOf({ backgroundColor: count }).cellStyle?.('100', { hidden: '0' })).toEqual({ backgroundColor: 'rgb(0, 0, 0)' });
+  describe('on the own field by another function than the column (avg, formatted by sum)', () => {
+    const rules = (key: string, value: string) => ({ formatType: 'rules', rules: { [key]: [{ firstCondition: { conditionType: 'is', value: '100' }, value }] } });
+    const bySum = { ...byProfit, baseOnField: baseOn('total_revenue') };
+    const formatting = { backgroundColor: bySum, color: { ...bySum, ...rules('colorRules', '#ff0000') }, icon: { ...bySum, ...rules('iconRules', '✅') } };
+    const avg = { ...column, function: { ...column.function, class_name: 'avg' } };
+
+    it("colors by the column's own value when the server returned no formatter", () => {
+      const { cellStyle, render: renderCell } = decorationOf(formatting, [], avg);
+      expect(cellStyle?.('100', {})).toEqual({ backgroundColor: 'rgb(255, 255, 255)', color: '#ff0000' });
+      render(<div>{renderCell?.('100', 'one', {})}</div>);
+      expect(screen.getByText('✅')).toBeInTheDocument();
+    });
+
+    it("colors by the formatter's value when the server returned it", () => {
+      const { cellStyle, render: renderCell } = decorationOf(formatting, undefined, avg);
+      expect(cellStyle?.('100', { hidden: '0' })).toEqual({ backgroundColor: 'rgb(0, 0, 0)' });
+      render(<div>{renderCell?.('100', 'one', { hidden: '0' })}</div>);
+      expect(screen.queryByText('✅')).not.toBeInTheDocument();
+    });
+
+    it('stays uncolored by field value or on totals only without a formatter', () => {
+      const none = decorationOf({ backgroundColor: { ...bySum, formatType: 'fieldValue' }, color: { ...bySum, applyTo: 'totals_only' } }, [], avg);
+      expect(none.cellStyle).toBeUndefined();
+    });
   });
 
   it('takes a field value as the color', () => {

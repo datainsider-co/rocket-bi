@@ -65,21 +65,18 @@ describe('valueFormattingOf', () => {
 });
 
 describe('ownCellFormatting', () => {
-  const sum = { class_name: 'sum', field: storedField };
-  const backgroundColor = { enabled: true, formatType: 'scale', applyTo: 'values_only', summarization: 'sum', baseOnField: field };
+  const backgroundColor = { enabled: true, formatType: 'scale', applyTo: 'values_only', baseOnField: field };
   const formatting = conditionalFormattingOf(viz({ conditionalFormatting: { totalRevenue: { backgroundColor, color: { enabled: false } } } }), 'total_revenue');
 
-  it("takes a formatting on the column's own field and function", () => {
-    expect(ownCellFormatting(formatting, 'backgroundColor', sum)).toMatchObject({ formatType: 'scale' });
+  it("takes a formatting on the column's own field", () => {
+    expect(ownCellFormatting(formatting, 'backgroundColor', storedField)).toMatchObject({ formatType: 'scale' });
   });
 
-  it('skips what is off, on another field or function, by field value or on totals only', () => {
-    expect(ownCellFormatting(formatting, 'color', sum)).toBeUndefined();
-    expect(ownCellFormatting(formatting, 'backgroundColor', { ...sum, field: { ...storedField, field_name: 'units_sold' } })).toBeUndefined();
-    expect(ownCellFormatting(formatting, 'backgroundColor', { ...sum, class_name: 'avg' })).toBeUndefined();
-    expect(ownCellFormatting(formatting, 'backgroundColor', {})).toBeUndefined();
-    expect(ownCellFormatting({ icon: { ...backgroundColor, formatType: 'fieldValue' } }, 'icon', sum)).toBeUndefined();
-    expect(ownCellFormatting({ icon: { ...backgroundColor, applyTo: 'totals_only' } }, 'icon', sum)).toBeUndefined();
+  it('skips what is off, on another field, by field value or on totals only', () => {
+    expect(ownCellFormatting(formatting, 'color', storedField)).toBeUndefined();
+    expect(ownCellFormatting(formatting, 'backgroundColor', { ...storedField, field_name: 'units_sold' })).toBeUndefined();
+    expect(ownCellFormatting({ icon: { ...backgroundColor, formatType: 'fieldValue' } }, 'icon', storedField)).toBeUndefined();
+    expect(ownCellFormatting({ icon: { ...backgroundColor, applyTo: 'totals_only' } }, 'icon', storedField)).toBeUndefined();
   });
 });
 

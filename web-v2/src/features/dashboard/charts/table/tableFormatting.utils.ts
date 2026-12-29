@@ -77,13 +77,13 @@ export function valueFormattingOf(formatting: JsonObject | undefined, type: Cell
 }
 
 /**
- * A formatting v2 computes from the cell itself: by a scale or rules, on the column's own field and function. The others
- * read a hidden column of the query (`formatterHeaders.utils.ts`).
+ * A formatting v2 can compute from the cell itself: by a scale or rules, on the column's own field. The others need a
+ * hidden column of the query (`formatterHeaders.utils.ts`).
  */
-export function ownCellFormatting(formatting: JsonObject | undefined, type: CellFormattingType, columnFunction: JsonObject): JsonObject | undefined {
+export function ownCellFormatting(formatting: JsonObject | undefined, type: CellFormattingType, columnField: unknown): JsonObject | undefined {
   const config = valueFormattingOf(formatting, type);
-  if (!config || config['formatType'] === 'fieldValue' || config['summarization'] !== columnFunction['class_name']) return undefined;
-  return sameField(config['baseOnField'], columnFunction['field']) ? config : undefined;
+  if (!config || config['formatType'] === 'fieldValue') return undefined;
+  return sameField(config['baseOnField'], columnField) ? config : undefined;
 }
 
 /** v1 `lodash.toNumber`: empty and null count as 0, text as NaN. */

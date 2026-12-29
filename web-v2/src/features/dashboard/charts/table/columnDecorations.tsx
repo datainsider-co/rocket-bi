@@ -55,17 +55,20 @@ interface CellCondition {
 export function columnDecorationsOf({ options, columnOf, minMaxValues, formatters = [], formatterOf }: DecorationInput): DecorateColumn {
   return header => {
     const { name, column } = columnOf(header);
+    const queried = asRecord(column['function']);
     const range = columnRangeOf(minMaxValues, name);
     const own = fieldFormattingOf(options, name);
     const conditional = conditionalFormattingOf(options, name);
 
+    // The formatter column wins unless the cell already is its value; a formatting on the own field can do without one.
     const conditionOf = (type: CellFormattingType): CellCondition | undefined => {
-      const ownConfig = ownCellFormatting(conditional, type, asRecord(column['function']));
-      if (ownConfig) return { config: ownConfig, valueOf: value => value, range };
       const config = valueFormattingOf(conditional, type);
+      const ownConfig = ownCellFormatting(conditional, type, queried['field']);
+      const ownCondition = ownConfig && { config: ownConfig, valueOf: (value: unknown) => value, range };
+      if (ownConfig && ownConfig['summarization'] === queried['class_name']) return ownCondition;
       const key = `${vizKey(name)}_${FORMATTER_SUFFIXES[type]}`;
       const formatter = config && formatterOf?.(header, key);
-      if (!formatter) return undefined;
+      if (!formatter) return ownCondition;
       const formatterName = asString(formatters.map(asRecord).find(item => item['formatter_key'] === key)?.['name']);
       return { config, valueOf: (_value, record) => record[formatter.key], range: columnRangeOf(minMaxValues, formatterName) };
     };
