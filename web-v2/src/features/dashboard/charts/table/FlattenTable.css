@@ -256,6 +256,14 @@
   min-width: 0 !important;
 }
 
+/*
+  antd measures the columns in a hidden row and renders every cell again when one changes. Out of the page during a drag,
+  the row is not measured; back in it afterwards, it gives antd the new widths (for the offsets of fixed columns).
+*/
+.flatten-table--resizing .ant-table-measure-row {
+  display: none;
+}
+
 /* v1 `Table.scss` `.custom-scroll-bar`: a 5px bar. The page hides scrollbars (`DashboardPage.css`), so it is asked for. */
 .flatten-table__body .ant-table {
   scrollbar-color: var(--scrollbar-background) transparent;

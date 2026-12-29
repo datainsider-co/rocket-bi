@@ -7,19 +7,21 @@ interface TooltipCellProps extends HTMLAttributes<HTMLTableCellElement> {
   tag: 'th' | 'td';
   /** The cell's full text (`onCell` / `onHeaderCell`). */
   'data-title'?: string;
+  /** Keeps the tooltip closed for now; the cell stays the same element. */
+  silent?: boolean;
 }
 
 /**
  * A table cell showing its full text after a second on it (v1 `TableTooltipUtils`, `.custom-table-tooltip`; every
  * cell with text). The tooltip opens inside the dashboard page, so the theme's colors apply.
  */
-export function TooltipCell({ tag: Tag, 'data-title': title, ...props }: TooltipCellProps) {
+export function TooltipCell({ tag: Tag, 'data-title': title, silent = false, ...props }: TooltipCellProps) {
   const look = use(TableTooltipContext);
   const cell = <Tag {...props} />;
   if (!title || !look) return cell;
   return (
     <Tooltip
-      title={title}
+      title={silent ? '' : title}
       mouseEnterDelay={1}
       placement="bottomLeft"
       color={look.background}

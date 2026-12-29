@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Paging } from '@/core/query/QueryRequest';
 import type { TableSort } from '@/core/query/tableSort';
@@ -59,9 +59,13 @@ function drag(name: string, from: number, to: number) {
   release(name);
 }
 
-/** The columns' widths as the table gives them to the browser. */
-const columnWidths = () => [...document.querySelectorAll<HTMLElement>('colgroup > col')].map(col => col.style.width);
-const tableWidth = () => screen.getByRole('table').style.width;
+/** A width as the browser reads it, through the variable it names. */
+function resolved(element: HTMLElement): string {
+  const variable = /^var\((.+)\)$/.exec(element.style.width)?.[1];
+  return variable ? (element.closest<HTMLElement>('.flatten-table')?.style.getPropertyValue(variable) ?? '') : element.style.width;
+}
+const columnWidths = () => [...document.querySelectorAll<HTMLElement>('colgroup > col')].map(resolved);
+const tableWidth = () => resolved(screen.getByRole('table'));
 
 beforeEach(() => {
   vi.spyOn(HTMLTableCellElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
@@ -104,10 +108,49 @@ describe('FlattenTableView column widths', () => {
     expect(columnWidths()).toEqual(['380px', '441px', '70px']);
   });
 
-  it('leaves the columns alone on a press without a move', () => {
-    renderTable();
-    drag('item', 300, 300);
+  it.each([300, 302, 298])('takes a press that moves from 300 to %d for a jitter, not a drag', to => {
+    const { onSortChange } = renderTable();
+    drag('item', 300, to);
+    fireEvent.click(headerOf('item'));
     expect(columnWidths()).toEqual([]);
+    expect(onSortChange).not.toHaveBeenCalled();
+  });
+
+  it('follows every move once the drag has started, however small', () => {
+    renderTable();
+    press('region', 300);
+    move('region', 303);
+    move('region', 301);
+    expect(columnWidths()[0]).toBe('151px');
+  });
+
+  it('draws no cell again while the pointer moves, nor when it is released', () => {
+    const numberFormat = vi.fn<(value: number) => string>(String);
+    const numbers = { ...responseOf([leaf('a', 'region'), { ...leaf('b', 'country'), isTextLeft: false }]), records: [{ a: 'Asia', b: 1 }] };
+    renderTable({ response: numbers, numberFormat });
+    press('region', 300);
+    move('region', 310);
+    numberFormat.mockClear();
+    move('region', 320);
+    move('region', 340);
+    expect(columnWidths()[0]).toBe('190px');
+    release('region');
+    expect(columnWidths()[0]).toBe('190px');
+    expect(numberFormat).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['released', fireEvent.pointerUp],
+    ['cancelled', fireEvent.pointerCancel],
+    ['taken away', fireEvent.lostPointerCapture]
+  ])('keeps the last width when the pointer is %s, and stops there', (_how, end) => {
+    renderTable();
+    press('region', 300);
+    move('region', 340);
+    end(handleOf('region'), { pointerId: 1 });
+    move('region', 400);
+    expect(columnWidths()).toEqual(['190px', '220.5px', '35px']);
+    expect(tableWidth()).toBe('445.5px');
   });
 
   it('does not follow the pointer after the drag, a cancelled drag, another pointer or a right press', () => {
@@ -163,6 +206,32 @@ describe('FlattenTableView resizing and sorting', () => {
     expect(onSortChange).not.toHaveBeenCalled();
     fireEvent.keyDown(headerOf('region'), { key: 'Enter', keyCode: 13 });
     expect(onSortChange).toHaveBeenCalledOnce();
+  });
+
+  describe('the header tooltip', () => {
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    const hoverFor = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+
+    it('opens on a header the pointer rests on', () => {
+      renderTable();
+      fireEvent.mouseEnter(headerOf('region'));
+      hoverFor(1500);
+      expect(screen.getByRole('tooltip')).toHaveTextContent('region');
+    });
+
+    it('stays closed through a drag, and after it until the pointer comes back', () => {
+      renderTable();
+      fireEvent.mouseEnter(headerOf('region'));
+      press('region', 300);
+      move('region', 340);
+      hoverFor(1500);
+      expect(screen.queryByRole('tooltip')).toBeNull();
+      release('region');
+      hoverFor(1500);
+      expect(screen.queryByRole('tooltip')).toBeNull();
+    });
   });
 
   it('starts no drag of what the table is in', () => {

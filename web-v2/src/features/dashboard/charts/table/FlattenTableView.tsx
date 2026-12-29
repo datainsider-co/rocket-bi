@@ -13,7 +13,7 @@ import { TABLE_COMPONENTS } from './tableComponents';
 import type { TableLook } from './tableStyle.utils';
 import { TableTooltipContext } from './TableTooltipContext';
 import { TableTotalRow, type TableTotals } from './TableTotalRow';
-import { hasPages, isPageListed, lastPageStart, tableWidth, toColumns, toRows, toTableSort, type CellColumnOf, type CellNumberFormat, type OnCellMenu, type SortableHeader, type TableRow } from './table.utils';
+import { columnWidthVars, hasPages, isPageListed, lastPageStart, tableScroll, toColumns, toRows, toTableSort, type CellColumnOf, type CellNumberFormat, type OnCellMenu, type SortableHeader, type TableRow } from './table.utils';
 import { useColumnWidths } from './useColumnWidths';
 import './FlattenTable.css';
 
@@ -54,8 +54,6 @@ export interface FlattenTableViewProps {
   /** Columns as wide as their content, scrolling across (a pivot table's many columns), instead of fitting the card. */
   wide?: boolean;
 }
-
-const WIDE = { x: 'max-content' } as const;
 
 /** v1 `PaginationComponent.PER_PAGE_LIST_ITEMS`. */
 const PAGE_SIZES = [10, 20, 30, 50, 100].map(value => ({ value, label: String(value) }));
@@ -138,13 +136,13 @@ function paginationOf(paging: Paging, total: number, onPageChange: (paging: Pagi
  */
 export function FlattenTableView(props: FlattenTableViewProps) {
   const { title, subtitle, response, paging, loading, onPageChange, sort, onSortChange, numberFormat, look, decorate, collapse, sortable, cellColumnOf, onCellMenu, totals, paged = true, wide = false } = props;
-  const { widths, onResize, onMeasure } = useColumnWidths(response.headers);
+  const { widths, resizing, onStart, onResize, onEnd } = useColumnWidths(response.headers);
   const resized = widths.size > 0;
   const columns = useMemo(
-    () => toColumns({ headers: response.headers, sort, format: numberFormat, decorate, sortable, cellColumnOf, onCellMenu, widths, resize: { onResize, onMeasure } }),
-    [response.headers, sort, numberFormat, decorate, sortable, cellColumnOf, onCellMenu, widths, onResize, onMeasure]
+    () => toColumns({ headers: response.headers, sort, format: numberFormat, decorate, sortable, cellColumnOf, onCellMenu, resized, resize: { onStart, onResize, onEnd } }),
+    [response.headers, sort, numberFormat, decorate, sortable, cellColumnOf, onCellMenu, resized, onStart, onResize, onEnd]
   );
-  const scroll = useMemo(() => (wide && !resized ? WIDE : { x: tableWidth(response.headers, widths) }), [wide, resized, response.headers, widths]);
+  const scroll = useMemo(() => tableScroll(response.headers, wide, resized), [response.headers, wide, resized]);
   const flatRows = useMemo(() => toRows(response.records, paging.from), [response.records, paging.from]);
   const rows = collapse?.rows ?? flatRows;
   const expandedKeys = collapse?.expandedKeys;
@@ -154,9 +152,31 @@ export function FlattenTableView(props: FlattenTableViewProps) {
     const shown = shownRowIndexes(rows, expandedKeys);
     return (row: TableRow) => collapseRowClassName(row.key, shown, expandedKeys);
   }, [rows, expandedKeys]);
+  const style = useMemo(() => ({ ...look.vars, ...columnWidthVars(response.headers, widths) }), [look.vars, response.headers, widths]);
+  // Kept as it is while a column is dragged: only the root's variables change, and no cell renders again.
+  const table = useMemo(
+    () => (
+      <Table<TableRow>
+        size="small"
+        components={TABLE_COMPONENTS}
+        rowClassName={rowClassName}
+        columns={columns}
+        dataSource={rows}
+        loading={loading}
+        expandable={collapse && expandableOf(collapse)}
+        scroll={scroll}
+        showSorterTooltip={false}
+        summary={totals ? renderTotals : undefined}
+        pagination={paged && hasPages(response) && paginationOf(paging, response.total, onPageChange)}
+        onChange={(_pagination, _filters, sorter, { action }) => action === 'sort' && onSortChange(toTableSort(sorter))}
+      />
+    ),
+    [rowClassName, columns, rows, loading, collapse, scroll, totals, renderTotals, paged, response, paging, onPageChange, onSortChange]
+  );
+  const classNames = ['flatten-table flex h-full flex-col', totals && 'flatten-table--totals', resized && 'flatten-table--resized', resizing && 'flatten-table--resizing'];
 
   return (
-    <div className={`flatten-table flex h-full flex-col ${totals ? 'flatten-table--totals' : ''} ${resized ? 'flatten-table--resized' : ''}`} style={look.vars}>
+    <div className={classNames.filter(Boolean).join(' ')} style={style}>
       {(title || subtitle) && (
         <div className="flatten-table__header">
           {title && (
@@ -172,22 +192,7 @@ export function FlattenTableView(props: FlattenTableViewProps) {
         </div>
       )}
       <div className={`flatten-table__body ${GRID_NO_DRAG_CLASS}`}>
-        <TableTooltipContext value={look.tooltip}>
-          <Table<TableRow>
-            size="small"
-            components={TABLE_COMPONENTS}
-            rowClassName={rowClassName}
-            columns={columns}
-            dataSource={rows}
-            loading={loading}
-            expandable={collapse && expandableOf(collapse)}
-            scroll={scroll}
-            showSorterTooltip={false}
-            summary={totals ? renderTotals : undefined}
-            pagination={paged && hasPages(response) && paginationOf(paging, response.total, onPageChange)}
-            onChange={(_pagination, _filters, sorter, { action }) => action === 'sort' && onSortChange(toTableSort(sorter))}
-          />
-        </TableTooltipContext>
+        <TableTooltipContext value={look.tooltip}>{table}</TableTooltipContext>
       </div>
     </div>
   );

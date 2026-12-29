@@ -82,6 +82,10 @@ function cellMenuHandler(targetOf: () => TableCellTarget, onCellMenu: OnCellMenu
   };
 }
 
+/** The variable with a leaf column's width. Header keys are indexes or hashes, which a variable's name can hold. */
+const columnVar = (key: string) => `--ft-column-${key}`;
+const TABLE_WIDTH_VAR = '--ft-table-width';
+
 export interface ColumnsInput {
   readonly headers: readonly TableHeader[];
   readonly sort?: TableSort;
@@ -92,8 +96,8 @@ export interface ColumnsInput {
   readonly cellColumnOf?: CellColumnOf;
   /** A right click on a cell with a value; without it, and on a cell without one, the event goes on to the card. */
   readonly onCellMenu?: OnCellMenu;
-  /** The widths of the leaf columns that have one of their own. */
-  readonly widths?: ColumnWidths;
+  /** The leaf columns have widths of their own, which they read from `columnWidthVars`. */
+  readonly resized?: boolean;
   /** Puts a handle on each leaf header that drags its width; without it the columns can't be resized. */
   readonly resize?: ColumnResize;
   /** What the keys of groups without one start with. */
@@ -107,7 +111,7 @@ export interface ColumnsInput {
  * keyed by their place.
  */
 export function toColumns(input: ColumnsInput): TableColumnsType<TableRow> {
-  const { headers, sort, format = String, decorate, sortable = ALL_SORTABLE, cellColumnOf: columnOf, onCellMenu, widths, resize, groupKey = 'group' } = input;
+  const { headers, sort, format = String, decorate, sortable = ALL_SORTABLE, cellColumnOf: columnOf, onCellMenu, resized, resize, groupKey = 'group' } = input;
   return headers.map((header, index) => {
     if (header.children.length > 0) {
       const key = header.key || `${groupKey}-${index}`;
@@ -122,7 +126,7 @@ export function toColumns(input: ColumnsInput): TableColumnsType<TableRow> {
       dataIndex: ['record', header.key],
       align: header.isTextLeft ? 'left' : 'right',
       ellipsis: { showTitle: false },
-      width: widths?.get(header.key),
+      width: resized ? `var(${columnVar(header.key)})` : undefined,
       onHeaderCell: () => ({ ...titled(header.label), style: decoration?.headerStyle, ...(resize && { resizer: { ...resize, columnKey: header.key } }) }),
       onCell: (row: TableRow) => {
         const value = row.record[header.key];
@@ -146,9 +150,21 @@ export function toColumns(input: ColumnsInput): TableColumnsType<TableRow> {
 /** v1 `CustomTable.DEFAULT_COLUMN_WIDTH`: columns share the card, but none gets narrower; past that the table scrolls. */
 const MIN_COLUMN_WIDTH = 150;
 
-/** How wide the table is: its columns' own widths, or the least a column takes without one. */
-export function tableWidth(headers: readonly TableHeader[], widths: ColumnWidths): number {
-  return leafHeaders(headers).reduce((total, header) => total + (widths.get(header.key) ?? MIN_COLUMN_WIDTH), 0);
+/**
+ * The widths of a resized table's columns and of the table, as variables for its root: a width can then change without
+ * antd's table rendering its cells again.
+ */
+export function columnWidthVars(headers: readonly TableHeader[], widths: ColumnWidths): Record<string, string> {
+  if (widths.size === 0) return {};
+  const columns = leafHeaders(headers).map(({ key }) => ({ key, width: widths.get(key) ?? MIN_COLUMN_WIDTH }));
+  const total = columns.reduce((sum, { width }) => sum + width, 0);
+  return { ...Object.fromEntries(columns.map(({ key, width }) => [columnVar(key), `${width}px`])), [TABLE_WIDTH_VAR]: `${total}px` };
+}
+
+/** antd's `scroll`: as wide as the resized columns, else as a wide table's content, else with room for every column. */
+export function tableScroll(headers: readonly TableHeader[], wide: boolean, resized: boolean): { x: number | string } {
+  if (resized) return { x: `var(${TABLE_WIDTH_VAR})` };
+  return { x: wide ? 'max-content' : leafHeaders(headers).length * MIN_COLUMN_WIDTH };
 }
 
 /** antd's sorter → the sort to query with; none when the column went back to unsorted. */

@@ -2,14 +2,19 @@ import { useRef, type MouseEvent, type PointerEvent } from 'react';
 import type { ColumnWidths } from './useColumnWidths';
 
 export interface ColumnResize {
+  /** A drag starts; with every column's width before it. */
+  onStart: (widths: ColumnWidths) => void;
   onResize: (key: string, width: number) => void;
-  /** Every column's width before the drag, sent before the first `onResize` of a drag. */
-  onMeasure: (widths: ColumnWidths) => void;
+  /** The drag is over, however it ended; the column keeps its last width. */
+  onEnd: () => void;
 }
 
 export interface ColumnResizerProps extends ColumnResize {
   columnKey: string;
 }
+
+/** How far the pointer goes before a press is a drag. */
+const DRAG_THRESHOLD = 3;
 
 interface Drag {
   readonly pointerId: number;
@@ -39,7 +44,7 @@ function dropNextClick() {
 }
 
 /** The handle on a header's right edge that drags its column's width (v1 `.resizer`), without sorting the column. */
-export function ColumnResizer({ columnKey, onResize, onMeasure }: ColumnResizerProps) {
+export function ColumnResizer({ columnKey, onStart, onResize, onEnd }: ColumnResizerProps) {
   const drag = useRef<Drag>(null);
 
   const start = (event: PointerEvent<HTMLElement>) => {
@@ -52,13 +57,18 @@ export function ColumnResizer({ columnKey, onResize, onMeasure }: ColumnResizerP
   const move = (event: PointerEvent<HTMLElement>) => {
     const current = drag.current;
     if (!current || current.pointerId !== event.pointerId) return;
-    if (!current.moved && event.clientX === current.startX) return;
-    if (!current.moved) onMeasure(current.widths);
-    current.moved = true;
-    onResize(columnKey, (current.widths.get(columnKey) ?? 0) + (event.clientX - current.startX) / current.scale);
+    const distance = event.clientX - current.startX;
+    if (!current.moved) {
+      if (Math.abs(distance) < DRAG_THRESHOLD) return;
+      current.moved = true;
+      onStart(current.widths);
+    }
+    onResize(columnKey, (current.widths.get(columnKey) ?? 0) + distance / current.scale);
   };
   const stop = () => {
+    const moved = drag.current?.moved;
     drag.current = null;
+    if (moved) onEnd();
   };
   const release = () => {
     if (drag.current) dropNextClick();

@@ -47,11 +47,24 @@ describe('useColumnWidths', () => {
     expect(result.current.widths.get('a')).toBe(kept);
   });
 
-  it('takes the measured widths as they are, and only while it has none', () => {
+  it('starts a drag from the measured widths as they are, and only while it has none', () => {
     const { result } = render([leaf('a'), leaf('b')]);
-    act(() => result.current.onMeasure(new Map([['a', 150], ['b', 35.5]])));
+    act(() => result.current.onStart(new Map([['a', 150], ['b', 35.5]])));
     act(() => result.current.onResize('a', 200));
-    act(() => result.current.onMeasure(new Map([['a', 1], ['b', 1]])));
+    act(() => result.current.onEnd());
+    act(() => result.current.onStart(new Map([['a', 1], ['b', 1]])));
     expect([...result.current.widths]).toEqual([['a', 200], ['b', 35.5]]);
+  });
+
+  it('is resizing between the start and the end of a drag, or until the columns change', () => {
+    const { result, rerender } = render([leaf('a')]);
+    expect(result.current.resizing).toBe(false);
+    act(() => result.current.onStart(new Map([['a', 150]])));
+    expect(result.current.resizing).toBe(true);
+    act(() => result.current.onEnd());
+    expect(result.current.resizing).toBe(false);
+    act(() => result.current.onStart(new Map([['a', 150]])));
+    rerender([leaf('b')]);
+    expect(result.current.resizing).toBe(false);
   });
 });

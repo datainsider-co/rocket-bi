@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import responses from '@/core/query/queryResponses.fixture.json';
 import { visualizationResponseFromJson, type JsonTableResponse, type TableHeader } from '@/core/query/VisualizationResponse';
 import type { VizOptions } from '@/core/query/vizOptions';
-import { cellColumnOf, hasPages, headerColumnOf, tableCellText, tableNumberFormat, toColumns, toRows, toTableSort, lastPageStart, isPageListed, tableWidth, type CellColumnOf, type OnCellMenu, type TableRow } from './table.utils';
+import { cellColumnOf, hasPages, headerColumnOf, tableCellText, tableNumberFormat, toColumns, toRows, toTableSort, lastPageStart, isPageListed, columnWidthVars, tableScroll, type CellColumnOf, type OnCellMenu, type TableRow } from './table.utils';
 
 const response = visualizationResponseFromJson(responses.table_chart_setting) as JsonTableResponse;
 
@@ -44,20 +44,35 @@ describe('column widths', () => {
   const leaf = (key: string): TableHeader => ({ key, label: key, isGroupBy: false, isTextLeft: false, formatterKey: '', children: [] });
   const headers = [leaf('a'), { ...leaf(''), label: 'Online', children: [leaf('b'), leaf('c')] }];
 
-  it('gives the leaf columns their widths and, when they can be resized, a handle', () => {
-    const resize = { onResize: vi.fn<(key: string, width: number) => void>(), onMeasure: vi.fn<() => void>() };
-    const [region, online] = toColumns({ headers, widths: new Map([['a', 60], ['c', 90]]), resize });
-    expect(region).toMatchObject({ width: 60 });
+  it('has the leaf columns read their widths from the variables once resized, and gives them a handle', () => {
+    const resize = { onStart: vi.fn<() => void>(), onResize: vi.fn<(key: string, width: number) => void>(), onEnd: vi.fn<() => void>() };
+    const [region, online] = toColumns({ headers, resized: true, resize });
+    expect(region).toMatchObject({ width: 'var(--ft-column-a)' });
     expect(region?.onHeaderCell?.({})).toMatchObject({ resizer: { ...resize, columnKey: 'a' } });
-    expect(online).toMatchObject({ children: [{ width: undefined }, { width: 90 }] });
+    expect(online).toMatchObject({ children: [{ width: 'var(--ft-column-b)' }, { width: 'var(--ft-column-c)' }] });
     expect(online).not.toHaveProperty('width');
     expect(online?.onHeaderCell?.({})).not.toHaveProperty('resizer');
   });
 
-  it("adds up the leaf columns' widths, 150 for a column without one", () => {
-    expect(tableWidth([], new Map())).toBe(0);
-    expect(tableWidth(headers, new Map())).toBe(450);
-    expect(tableWidth(headers, new Map([['a', 60], ['c', 90.5], ['gone', 500]]))).toBe(300.5);
+  it('gives no widths until a column is resized', () => {
+    expect(toColumns({ headers })[0]).toMatchObject({ width: undefined });
+    expect(columnWidthVars(headers, new Map())).toEqual({});
+  });
+
+  it('sets the variables to the widths and to their sum, with 150 for a column without one', () => {
+    expect(columnWidthVars(headers, new Map([['a', 60], ['c', 90.5], ['gone', 500]]))).toEqual({
+      '--ft-column-a': '60px',
+      '--ft-column-b': '150px',
+      '--ft-column-c': '90.5px',
+      '--ft-table-width': '300.5px'
+    });
+  });
+
+  it('shares the card between the columns, or makes a wide table as wide as its content, until one is resized', () => {
+    expect(tableScroll(headers, false, false)).toEqual({ x: 450 });
+    expect(tableScroll([], false, false)).toEqual({ x: 0 });
+    expect(tableScroll(headers, true, false)).toEqual({ x: 'max-content' });
+    expect(tableScroll(headers, true, true)).toEqual({ x: 'var(--ft-table-width)' });
   });
 });
 
