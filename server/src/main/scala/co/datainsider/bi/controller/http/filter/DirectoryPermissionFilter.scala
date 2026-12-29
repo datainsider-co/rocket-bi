@@ -6,7 +6,7 @@ import co.datainsider.bi.domain.Ids.DirectoryId
 import co.datainsider.bi.service.{DeletedDirectoryService, DirectoryService}
 import co.datainsider.caas.user_profile.client.CaasClientService
 import co.datainsider.caas.user_profile.controller.http.filter.parser.UserContext.UserContextSyntax
-import co.datainsider.share.service.PermissionTokenService
+import co.datainsider.share.service.DirectoryPermissionService
 import com.twitter.finagle.http.Request
 import com.twitter.util.Future
 import com.twitter.util.logging.Logging
@@ -26,7 +26,7 @@ class DirectoryPermissionFilter @Inject() (
     directoryService: DirectoryService,
     deletedDirectoryService: DeletedDirectoryService,
     @Named("token_header_key") tokenKey: String,
-    permissionTokenService: PermissionTokenService
+    directoryPermissionService: DirectoryPermissionService
 ) extends Logging {
   def requireDirectoryOwner(directoryParamName: String, isDeleted: Boolean = false): PermissionValidator = {
     new PermissionValidator {
@@ -85,16 +85,11 @@ class DirectoryPermissionFilter @Inject() (
         if (token == null) {
           Future.value(UnPermitted("Token is required"))
         } else {
-          for {
-            permission <- buildPermission(orgId, directoryId, action)
-            isPermitted <- permissionTokenService.isPermitted(token, permission)
-          } yield {
-            if (isPermitted) {
-              Permitted()
-            } else {
-              logger.warn(s"Token not authorized for $permission")
+          directoryPermissionService.isPermitted(token, orgId, directoryId, action).map {
+            case true => Permitted()
+            case false =>
+              logger.warn(s"Token not authorized for $action on directory $directoryId")
               UnPermitted(s"You do not have permissions to perform this action!")
-            }
           }
         }
       }

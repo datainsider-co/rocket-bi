@@ -4,7 +4,7 @@ import co.datainsider.bi.domain.DirectoryType
 import co.datainsider.bi.domain.Ids.DashboardId
 import co.datainsider.bi.service.DashboardService
 import co.datainsider.caas.user_profile.client.CaasClientService
-import co.datainsider.share.service.PermissionTokenService
+import co.datainsider.share.service.DirectoryPermissionService
 import com.twitter.finagle.http.Request
 import com.twitter.util.Future
 import com.twitter.util.logging.Logging
@@ -24,7 +24,7 @@ class DashboardPermissionFilter @Inject() (
     caasClientService: CaasClientService,
     dashboardService: DashboardService,
     @Named("token_header_key") tokenKey: String,
-    permissionTokenService: PermissionTokenService
+    directoryPermissionService: DirectoryPermissionService
 ) extends Logging {
   def requireDirectoryOwner(dashboardParamName: String): PermissionValidator = {
     new PermissionValidator {
@@ -77,13 +77,13 @@ class DashboardPermissionFilter @Inject() (
           Future.value(UnPermitted("Token is required"))
         } else {
           for {
-            permission <- buildPermission(orgId, dashboardId, action)
-            isPermitted <- permissionTokenService.isPermitted(token, permission)
+            directoryId <- dashboardService.getDirectoryId(orgId, dashboardId)
+            isPermitted <- directoryPermissionService.isPermitted(token, orgId, directoryId, action)
           } yield {
             if (isPermitted) {
               Permitted()
             } else {
-              logger.warn(s"Token not authorized for $permission")
+              logger.warn(s"Token not authorized for $action on directory $directoryId")
               UnPermitted(s"You do not have permissions to perform this action!")
             }
           }
