@@ -309,6 +309,20 @@ describe('ConfigPanel', () => {
     expect(screen.queryByRole('radio', { name: 'Chart Control' })).not.toBeInTheDocument();
   });
 
+  it('keeps the control when the first field picked is corrected, without opening the editor again', async () => {
+    const user = userEvent.setup();
+    renderPanel(filteredWidget(unpickedFilter));
+    await user.click(screen.getByRole('button', { name: 'Select field' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'city' }));
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('radio', { name: 'Chart Control' })).not.toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: 'Change field of filter city' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'order_date' }));
+    expect(dataOf().filters['7']).toMatchObject([{ controlId: 31, columnName: 'order_date', familyType: 'Date histogram' }]);
+    expect(screen.queryByRole('radio', { name: 'Chart Control' })).not.toBeInTheDocument();
+    expect(screen.getByText('Revenue by country', { selector: '.condition-chip' })).toBeInTheDocument();
+  });
+
   it('removes a condition with its group', async () => {
     const user = userEvent.setup();
     renderPanel(31);

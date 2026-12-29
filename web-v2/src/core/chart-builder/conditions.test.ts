@@ -72,16 +72,19 @@ const unpickedJson = {
 };
 
 describe('a condition without its column', () => {
-  it('is read and saved as v1 has it, without a field', () => {
-    const data = conditionDataFromJson(unpickedJson);
+  it.each([
+    ['no field key, as v1 saves it', unpickedJson],
+    ['an empty field', { ...unpickedJson, field: {} }]
+  ])('is read from %s, and saved with an empty field', (_, json) => {
+    const data = conditionDataFromJson(json);
     expect(hasConditionField(data)).toBe(false);
-    expect(conditionDataToJson(data)).toStrictEqual(unpickedJson);
+    expect(conditionDataToJson(data)).toStrictEqual({ ...unpickedJson, field: {} });
   });
 
   it('starts from a chart control', () => {
     const data = newControlCondition({ id: 1, groupId: 10, controlId: 12 });
     expect(data).toMatchObject({ controlId: 12, field: {}, columnName: '', allValues: [], familyType: 'string', subType: 'in' });
-    expect(conditionDataToJson(data)).toStrictEqual({ ...unpickedJson, table_name: '', column_name: '', first_value: '', second_value: '' });
+    expect(conditionDataToJson(data)).toStrictEqual({ ...unpickedJson, field: {}, table_name: '', column_name: '', first_value: '', second_value: '' });
   });
 
   it('is named by what it asks for, another by its column', () => {

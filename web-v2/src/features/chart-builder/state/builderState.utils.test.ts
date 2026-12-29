@@ -320,12 +320,12 @@ describe('conditions', () => {
     expect(state.data.filters['1']).toMatchObject([{ id: 3, groupId: 1, controlId: 12, field: {} }, { id: 1 }]);
   });
 
-  it('gives the setting no filter and saves no field until one is picked', () => {
+  it('gives the setting no filter and saves an empty field until one is picked', () => {
     const state = run(column(), { type: 'addCondition', field: control });
     expect(builderSettingOf(state)).toStrictEqual(builderSettingOf(column()));
     const [saved] = Object.values(asRecord(builderExtraDataOf(state)['filters'])).flat();
-    expect(saved).toMatchObject({ control_id: 12 });
-    expect(saved).not.toHaveProperty('field');
+    expect(asRecord(saved)['control_id']).toBe(12);
+    expect(asRecord(saved)['field']).toStrictEqual({});
     expect(builderStateOf({ setting: {}, extra_data: builderExtraDataOf(state) }).data).toEqual(state.data);
   });
 
@@ -337,6 +337,22 @@ describe('conditions', () => {
     const picked = field('picked', type);
     const state = run(column(), { type: 'addCondition', field: control }, { type: 'changeConditionField', groupId: 1, id: 1, field: picked });
     expect(state.data.filters['1']).toMatchObject([{ id: 1, controlId: 12, field: picked.field, columnName: 'picked', familyType, subType, currentInputType, allValues: [] }]);
+  });
+
+  it('keeps the control on another kind of column, without the values picked of it', () => {
+    const picked = run(column(), { type: 'addCondition', field: control }, { type: 'changeConditionField', groupId: 1, id: 1, field: region });
+    const condition = picked.data.filters['1']?.[0];
+    if (!condition) throw new Error('no condition');
+    const valued = run(picked, { type: 'updateCondition', condition: { ...condition, allValues: ['selected_value'], firstValue: 'selected_value' } });
+    const changed = run(valued, { type: 'changeConditionField', groupId: 1, id: 1, field: field('order_date', 'datetime') });
+    expect(changed.data.filters['1']).toMatchObject([
+      { id: 1, controlId: 12, columnName: 'order_date', familyType: 'Date histogram', subType: 'between', currentInputType: 'date_range', allValues: [], firstValue: '', secondValue: '' }
+    ]);
+  });
+
+  it('gives a condition without a control none on another kind of column', () => {
+    const changed = run(withRegion(), { type: 'changeConditionField', groupId: 1, id: 1, field: revenue });
+    expect(changed.data.filters['1']?.[0]).not.toHaveProperty('controlId');
   });
 
   it('ignores an unknown condition', () => {

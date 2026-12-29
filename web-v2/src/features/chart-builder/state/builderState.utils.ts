@@ -251,15 +251,15 @@ function updateCondition(state: BuilderState, condition: ConditionData): Builder
 
 /**
  * The condition on another column: it keeps its condition and values while the column is the same kind, else it
- * starts over as a field just dropped (v1 `ChartUtils.setDefaultValue`). One without a column yet starts as a field
- * just dropped, on its chart control.
+ * starts over as a field just dropped (v1 `ChartUtils.setDefaultValue`), still on its chart control if it has one.
  */
 function conditionOnField(condition: ConditionData, dropped: DroppedField): ConditionData {
+  // `isSameFieldKind` takes a missing field for a number.
+  if (hasConditionField(condition) && isSameFieldKind(condition.field, dropped.field)) {
+    return { ...condition, field: dropped.field, columnName: dropped.columnName, tableName: dropped.tableName, isNested: dropped.isNested ?? false };
+  }
   const { id, groupId, controlId } = condition;
-  // First: `isSameFieldKind` takes a missing field for a number.
-  if (!hasConditionField(condition)) return { ...newConditionData({ ...dropped, id, groupId }), ...(controlId !== undefined && { controlId }) };
-  if (!isSameFieldKind(condition.field, dropped.field)) return newConditionData({ ...dropped, id, groupId });
-  return { ...condition, field: dropped.field, columnName: dropped.columnName, tableName: dropped.tableName, isNested: dropped.isNested ?? false };
+  return { ...newConditionData({ ...dropped, id, groupId }), ...(controlId !== undefined && { controlId }) };
 }
 
 function changeConditionField(state: BuilderState, groupId: number, id: number, dropped: DroppedField): BuilderState {

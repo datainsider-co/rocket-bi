@@ -72,12 +72,12 @@ export function conditionDataFromJson(value: unknown): ConditionData {
   });
 }
 
-/** Without its column a condition has no `field` key, as v1 saves it. */
+/** Without its column a condition is saved with an empty `field`: v1 leaves the key out, and then can't open the chart. */
 export function conditionDataToJson(data: ConditionData): JsonObject {
   return withoutUndefined<JsonObject>({
     id: data.id,
     group_id: data.groupId,
-    field: hasConditionField(data) ? data.field : undefined,
+    field: data.field,
     table_name: data.tableName,
     column_name: data.columnName,
     is_nested: data.isNested,
