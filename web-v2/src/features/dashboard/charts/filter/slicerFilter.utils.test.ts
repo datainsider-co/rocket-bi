@@ -31,6 +31,12 @@ describe('slicerBounds', () => {
     expect(slicerBounds(table([]), {}, 'number')).toEqual([0, 0]);
     expect(slicerBounds(table([]), { from: { value: 5 } }, 'number')).toEqual([5, 5]);
   });
+
+  it('reads the dates of a slicer without column, stored as millis', () => {
+    const from = new Date(2026, 0, 1).getTime();
+    const to = new Date(2026, 4, 10, 23, 59, 59, 999).getTime();
+    expect(slicerBounds(table([]), { from: { value: from }, to: { value: to } }, 'date')).toEqual([from, to]);
+  });
 });
 
 describe('slicerRangeOf', () => {

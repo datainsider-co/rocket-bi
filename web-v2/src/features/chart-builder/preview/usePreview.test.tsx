@@ -86,6 +86,20 @@ describe('usePreview', () => {
     await waitFor(() => expect(requests.at(-1)).toMatchObject({ from: 20, query_setting: { sorts: [{ order: 'DESC' }] } }));
   });
 
+  it("drops a slicer's picked range once its numbers become dates", async () => {
+    const { wrapper } = setup(responses.group_table.response);
+    const slicer = (isNumber: boolean) =>
+      chartJson({ class_name: 'input_control_chart_setting', values: [], options: { class_name: 'slice_filter_setting', options: { dynamic_settings: { is_number: isNumber } } } });
+    const { result, rerender } = renderHook(({ json }) => usePreview(json, 1), { wrapper, initialProps: { json: slicer(true) } });
+    const range = { min_value: ['10'], max_value: ['20'] };
+    act(() => result.current.filter.onChange(range));
+    rerender({ json: slicer(true) });
+    expect(result.current.filter.entry).toEqual(range);
+
+    rerender({ json: slicer(false) });
+    expect(result.current.filter.entry).toBeUndefined();
+  });
+
   it("goes back to the chart's own sorts when the sort is taken off", async () => {
     const { result } = await renderPreview();
     act(() => result.current.table.onSortChange(byRevenue));

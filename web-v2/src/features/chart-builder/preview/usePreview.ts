@@ -8,6 +8,7 @@ import { vizFromSetting } from '@/core/query/vizOptions';
 import { useKpiTrend } from '@/features/dashboard/chart-data/useKpiTrend';
 import { useSubRowQuery } from '@/features/dashboard/chart-data/useSubRowQuery';
 import type { KpiParts } from '@/features/dashboard/charts/ChartRenderer';
+import { slicerKind, type SlicerKind } from '@/features/dashboard/charts/filter/slicerFilter.utils';
 import { kpiDateRangeOf } from '@/features/dashboard/charts/kpi/kpiDateRange.utils';
 import { useWidgetData } from '@/features/dashboard/chart-data/useWidgetData';
 import { buildChartQuery, isAffectedByFilter } from '@/features/dashboard/controls/chartQuery.utils';
@@ -22,6 +23,12 @@ interface TableView {
   readonly setting: JsonObject;
   readonly paging: Paging;
   readonly sort?: TableSort;
+}
+
+/** A filter's picked values, and what it held then: numbers mean nothing to a slicer that turned to dates. */
+interface FilterPick {
+  readonly kind: SlicerKind;
+  readonly entry: ControlEntry;
 }
 
 /** Stands in while the zones are not filled; never queried. */
@@ -59,7 +66,8 @@ export function usePreview(json: JsonObject | undefined, dashboardId: number) {
   const dateRange = useMemo(() => kpiDateRangeOf(widget.setting), [widget.setting]);
   const kpi = useMemo<KpiParts>(() => ({ trend, dateRange: dateRange && { value: dateRange } }), [trend, dateRange]);
   const viz = useMemo(() => vizFromSetting(widget.setting), [widget.setting]);
-  const [entry, setEntry] = useState<ControlEntry>();
+  const kind = slicerKind(widget.setting);
+  const [pick, setPick] = useState<FilterPick>();
   const [now] = useState(() => new Date());
   const defaultEntry = useMemo(() => chart && defaultControlValues(chart, now), [chart, now]);
 
@@ -77,7 +85,7 @@ export function usePreview(json: JsonObject | undefined, dashboardId: number) {
       onSortChange: (next: TableSort | undefined) => setTableView({ setting: shown, paging: FIRST_PAGE, sort: next }),
       subRows
     },
-    filter: { entry: entry ?? defaultEntry, onChange: setEntry },
+    filter: { entry: pick?.kind === kind ? pick.entry : defaultEntry, onChange: (entry: ControlEntry) => setPick({ kind, entry }) },
     /** v1 kept Add disabled while the preview failed. */
     failed: data.isError
   };

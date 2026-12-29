@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { asArray } from '@/core/json/json';
 import type { VisualizationResponse } from '@/core/query/VisualizationResponse';
 import { slicerKind } from '@/features/dashboard/charts/filter/slicerFilter.utils';
 import type { ControlEntry } from '@/features/dashboard/controls/controls.utils';
@@ -65,7 +66,17 @@ export function SettingsPanel({ response, themeColors, filterEntry }: SettingsPa
       case 'table':
         return <TableSettingsView {...tab} columns={columns} collapsible={hasCollapseTab(chartType, setting)} />;
       case 'filter':
-        return filterKind && <FilterSettingsView {...tab} kind={filterKind} hasStep={setting !== undefined && slicerKind(setting) !== 'date'} defaultValue={defaultValue} />;
+        return (
+          filterKind && (
+            <FilterSettingsView
+              {...tab}
+              kind={filterKind}
+              hasStep={setting !== undefined && slicerKind(setting) !== 'date'}
+              dynamic={filterKind === 'slicer' && asArray(setting?.['values']).length === 0}
+              defaultValue={defaultValue}
+            />
+          )
+        );
       default:
         return <p className="chart-settings__none">The chart&apos;s settings are not available yet.</p>;
     }

@@ -1,7 +1,9 @@
 import { ChartType } from '@/core/chart-builder/chartType';
 import type { VizChanges } from '@/core/chart-builder/vizChanges';
+import type { StoredRange } from '@/core/query/comparison';
 import type { VizOptions } from '@/core/query/vizOptions';
 import { SECONDARY_FONT, TEXT_COLOR, type SettingOption } from '../settingOptions';
+import { numberAt } from '../vizValue.utils';
 
 /** The tabs of filter widgets (v1 `TabFilterSetting`, `SlicerFilterSetting`, `DateFilterSetting`, ...). */
 
@@ -86,4 +88,44 @@ export function tabControlRevert(): VizChanges {
 /** v1 `TreeFilterControlTab.handleRevert`: the tree's default colors (v1 `TreeFilterOption`). */
 export function treeControlRevert(): VizChanges {
   return { activeColor: 'var(--tab-filter-background-active)', deActiveColor: '#9799AC' };
+}
+
+/** The ends of a slicer without a column (v1 `DynamicSettingTab`): numbers, or dates as epoch millis. */
+const SLICER_NUMBERS = { min: 0, max: 1_000_000 } as const;
+
+export function slicerMinOf(viz: VizOptions): number {
+  return numberAt(viz, 'from.value', SLICER_NUMBERS.min);
+}
+
+export function slicerMaxOf(viz: VizOptions): number {
+  return numberAt(viz, 'to.value', SLICER_NUMBERS.max);
+}
+
+/** v1 `handleStepChanged`: a slider can't move by 0 or less. */
+export function slicerStepChanges(step: number): VizChanges {
+  return { step: step > 0 ? step : 1 };
+}
+
+/** A new min; a lower max follows it. */
+export function slicerMinChanges(viz: VizOptions, value: number): VizChanges {
+  return { 'from.value': value, ...(value > slicerMaxOf(viz) && { 'to.value': value }) };
+}
+
+/** A new max; a higher min follows it. */
+export function slicerMaxChanges(viz: VizOptions, value: number): VizChanges {
+  return { 'to.value': value, ...(value < slicerMinOf(viz) && { 'from.value': value }) };
+}
+
+/** Two picked days, in local time: the last one until its end, or the slicer would leave it out. */
+export function slicerDateRangeChanges([start, end]: StoredRange): VizChanges {
+  return { 'from.value': start.getTime(), 'to.value': new Date(end).setHours(23, 59, 59, 999) };
+}
+
+/**
+ * v1 `handleDateEnabled`: dates start as this year until now, numbers as 0 to a million. v1 kept the saved default
+ * value, which is of the other kind; v2 drops it.
+ */
+export function slicerDateToggle(useDate: boolean, now: Date): VizChanges {
+  const [from, to] = useDate ? [new Date(now.getFullYear(), 0, 1).getTime(), now.getTime()] : [SLICER_NUMBERS.min, SLICER_NUMBERS.max];
+  return { 'dynamicSettings.isNumber': !useDate, 'from.value': from, 'to.value': to, 'default.setting': null };
 }

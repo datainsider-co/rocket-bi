@@ -168,4 +168,87 @@ describe('SettingsPanel', () => {
     expect(screen.getByText('Tab controls')).toBeInTheDocument();
     expect(screen.queryByText('Search box')).not.toBeInTheDocument();
   });
+
+  describe('a slicer without a column', () => {
+    it('has its own ends and no comparisons', () => {
+      renderPanel(ChartType.SlicerFilter);
+      expect(screen.getByRole('switch', { name: 'Use with date' })).not.toBeChecked();
+      expect(screen.getByRole('spinbutton', { name: /^Min/ })).toHaveValue('0');
+      expect(screen.getByRole('spinbutton', { name: /^Max/ })).toHaveValue('1000000');
+      expect(screen.getByRole('spinbutton', { name: /^Step/ })).toHaveValue('1');
+      expect(screen.getByText('Default comparison')).toBeInTheDocument();
+      expect(screen.queryByText('From')).not.toBeInTheDocument();
+      expect(screen.queryByText('To')).not.toBeInTheDocument();
+    });
+
+    it("keeps v1's comparisons once it has a column", () => {
+      renderPanel({ widget: sent.slicer });
+      expect(screen.getByText('From')).toBeInTheDocument();
+      expect(screen.getByText('To')).toBeInTheDocument();
+      expect(screen.queryByText('Use with date')).not.toBeInTheDocument();
+      expect(screen.queryByText('Min')).not.toBeInTheDocument();
+      expect(screen.queryByText('Max')).not.toBeInTheDocument();
+    });
+
+    it('pulls the max along with a higher min', async () => {
+      renderPanel(ChartType.SlicerFilter);
+      const min = screen.getByRole('spinbutton', { name: /^Min/ });
+      await userEvent.clear(min);
+      await userEvent.type(min, '2000000{Enter}');
+      expect(options()).toMatchObject({ from: { value: 2000000 }, to: { value: 2000000 } });
+      expect(screen.getByRole('spinbutton', { name: /^Max/ })).toHaveValue('2000000');
+    });
+
+    it.each(['0', '-5'])('turns a step of %s into 1, and shows it', async step => {
+      renderPanel(ChartType.SlicerFilter);
+      const type = async (text: string) => {
+        const field = screen.getByRole('spinbutton', { name: /^Step/ });
+        await userEvent.clear(field);
+        await userEvent.type(field, `${text}{Enter}`);
+      };
+      await type('5');
+      expect(options()['step']).toBe(5);
+      await type(step);
+      expect(options()['step']).toBe(1);
+      await type(step);
+      expect(options()['step']).toBe(1);
+      expect(screen.getByRole('spinbutton', { name: /^Step/ })).toHaveValue('1');
+    });
+
+    it('swaps the numbers for dates, and drops the default saved for the numbers', async () => {
+      renderPanel(ChartType.SlicerFilter, { min_value: ['10'], max_value: ['20'] });
+      await userEvent.click(screen.getByRole('button', { name: "Use the preview's selection" }));
+      expect(options()['default']).toMatchObject({ setting: { value: ['10', '20'] } });
+
+      await userEvent.click(screen.getByRole('switch', { name: 'Use with date' }));
+
+      const year = new Date().getFullYear();
+      expect(options()).toMatchObject({ dynamic_settings: { is_number: false }, from: { value: new Date(year, 0, 1).getTime() }, default: { setting: null } });
+      for (const absent of ['Step', 'Min', 'Max']) expect(screen.queryByText(absent)).not.toBeInTheDocument();
+      const [start, end] = screen.getAllByPlaceholderText(/date/i);
+      expect(start).toHaveValue(`${year}-01-01`);
+      expect(end).not.toHaveValue('');
+
+      await userEvent.click(screen.getByRole('switch', { name: 'Use with date' }));
+      expect(options()).toMatchObject({ dynamic_settings: { is_number: true }, from: { value: 0 }, to: { value: 1000000 } });
+    });
+
+    it('stores picked dates as whole days and shows the same days', async () => {
+      renderPanel(ChartType.SlicerFilter);
+      await userEvent.click(screen.getByRole('switch', { name: 'Use with date' }));
+      const [start, end] = screen.getAllByPlaceholderText(/date/i);
+      if (!start || !end) throw new Error('no dates');
+      await userEvent.click(start);
+      await userEvent.clear(start);
+      await userEvent.type(start, '2025-02-03{Enter}');
+      await userEvent.clear(end);
+      await userEvent.type(end, '2025-02-28{Enter}');
+      expect(options()).toMatchObject({
+        from: { value: new Date(2025, 1, 3).getTime() },
+        to: { value: new Date(2025, 1, 28, 23, 59, 59, 999).getTime() }
+      });
+      expect(start).toHaveValue('2025-02-03');
+      expect(end).toHaveValue('2025-02-28');
+    });
+  });
 });
