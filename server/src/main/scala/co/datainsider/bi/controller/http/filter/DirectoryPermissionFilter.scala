@@ -34,7 +34,12 @@ class DirectoryPermissionFilter @Inject() (
 
         val directoryId: DirectoryId = request.getQueryOrBodyParam(directoryParamName).toLong
         (directoryId) match {
-          case MyData | Shared => Future.value(Permitted())
+          case MyData | Shared =>
+            if (ShareTokenParser.isAnonymous(request.currentUsername)) {
+              Future.value(UnPermitted("You do not have permissions to perform this action!"))
+            } else {
+              Future.value(Permitted())
+            }
           case _ => {
             if (isDeleted) {
               isOwnerDeletedDirectory(request.getOrganizationId(), directoryId, request.currentUsername)
