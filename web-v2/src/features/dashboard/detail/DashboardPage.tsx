@@ -1,3 +1,4 @@
+import { ShareVisitorProvider } from '@/shared/session/ShareVisitorContext';
 import type { ChartBuilderHost } from '../edit/chartBuilderBridge';
 import { DashboardThemeProvider } from '../theme/DashboardThemeProvider';
 import { getDashboardTheme } from '../theme/dashboardThemes';
@@ -21,7 +22,11 @@ export function DashboardPage({ embedded = false, chartBuilder }: DashboardPageP
   );
 }
 
-/** `/embedded/dashboard/:name` (v1 `EmbeddedDashboard.vue`): the dashboard without the app around it. */
+/** `/embedded/dashboard/:name` (v1 `EmbeddedDashboard.vue`): the dashboard without the app around it, so without its `ShareVisitorProvider`. */
 export function EmbeddedDashboardPage() {
-  return <DashboardPage embedded />;
+  return (
+    <ShareVisitorProvider>
+      <DashboardPage embedded />
+    </ShareVisitorProvider>
+  );
 }

@@ -61,6 +61,10 @@ export const ORGANIZATION_SETTINGS_PATH = '/settings/organization';
 export const CONNECTED_APPS_PATH = '/settings/connected-apps';
 export const SETTINGS_PATHS: readonly string[] = ['/settings'];
 
+/** The bar itself, the same for a user and for a visitor. */
+export const HEADER_BAR_CLASS =
+  'sticky top-0 z-[999] flex h-[68px] shrink-0 items-center justify-between gap-2 bg-header-bar px-8 max-sm:px-4';
+
 /** Shown when the organization has no name yet. */
 export const DEFAULT_BRAND_NAME = 'RocketBI';
 export const DEFAULT_LOGO_URL = '/app/logo.svg';
