@@ -42,6 +42,8 @@ describe('app layout for a visitor', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
     expect(router.state.location.search).toBe(`?redirect=${encodeURIComponent(SHARE_LINK)}`);
+    // One history entry for the link, before and after signing in.
+    expect(router.state.historyAction).toBe('REPLACE');
   });
 
   it('keeps the full header for a logged-in user on a share link', async () => {

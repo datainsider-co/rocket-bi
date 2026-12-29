@@ -14,6 +14,8 @@ export function VisitorHeader() {
       <CompanyBrand brand={BRAND} linked={false} />
       <Link
         to={toLoginHref(`${pathname}${search}`)}
+        // The login page replaces itself with the link, so Back leaves the link instead of showing it again.
+        replace
         className="shrink-0 rounded-lg px-3 py-2 text-sm tracking-[0.2px] text-white no-underline transition-colors hover:bg-header-active hover:text-header-active-text"
       >
         Sign in
