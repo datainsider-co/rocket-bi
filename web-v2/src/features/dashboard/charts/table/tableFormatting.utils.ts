@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 import { asArray, asRecord, asString, isRecord, type JsonObject } from '@/core/json/json';
 import { readsOwnCell, type FormatterType } from '@/core/chart-builder/formatterColumns';
-import type { MinMaxValue } from '@/core/query/VisualizationResponse';
+import type { MinMaxValue, TableHeader } from '@/core/query/VisualizationResponse';
 import { vizKey, type VizOptions } from '@/core/query/vizOptions';
 import { isSameField } from '@/core/schema/fieldKeys';
 import { createNumberFormat, DisplayUnit } from '../numberFormat';
@@ -64,10 +64,20 @@ export function conditionalFormattingOf(options: VizOptions, label: string): Jso
   return isRecord(formatting) ? formatting : undefined;
 }
 
-/** A formatting that is on and applies to the values, not to the totals only. */
-export function valueFormattingOf(formatting: JsonObject | undefined, type: FormatterType): JsonObject | undefined {
+/** A formatting that is on. */
+export function enabledFormattingOf(formatting: JsonObject | undefined, type: FormatterType): JsonObject | undefined {
   const config = formatting?.[type];
-  return isRecord(config) && config['enabled'] === true && config['applyTo'] !== 'totals_only' ? config : undefined;
+  return isRecord(config) && config['enabled'] === true ? config : undefined;
+}
+
+/** Whether a formatting applies to the values or to the totals, by its "Apply to". */
+export function formattingAppliesTo({ applyTo }: JsonObject, part: 'values' | 'totals'): boolean {
+  return part === 'values' ? applyTo !== 'totals_only' : applyTo === 'totals_only' || applyTo === 'value_and_total';
+}
+
+/** A column's total, as text; `undefined` when it has none, which the server also writes as the text "null". */
+export function totalValueOf({ total }: Pick<TableHeader, 'total'>): string | undefined {
+  return total === 'null' ? undefined : total;
 }
 
 /**
@@ -76,7 +86,7 @@ export function valueFormattingOf(formatting: JsonObject | undefined, type: Form
  * (`formatterHeaders.utils.ts`).
  */
 export function ownCellFormatting(formatting: JsonObject | undefined, type: FormatterType, columnFunction: JsonObject): JsonObject | undefined {
-  const config = valueFormattingOf(formatting, type);
+  const config = enabledFormattingOf(formatting, type);
   if (!config) return undefined;
   if (config['formatType'] === 'fieldValue') return readsOwnCell(config, columnFunction) ? config : undefined;
   return isSameField(config['baseOnField'], columnFunction['field']) ? config : undefined;
@@ -192,7 +202,7 @@ export function cellColor(value: unknown, config: JsonObject, range: ColumnRange
   return config['formatType'] === 'rules' ? matchRule(value, rulesOf(config, 'color'), range) : scaleColor(value, asRecord(config['scale']), range);
 }
 
-/** The color or icon a formatting gives a cell from its formatter column's value: by its scale or rules, or the value itself. */
+/** The color or icon a formatting gives a cell or a total from the value it reads: by its scale or rules, or the value itself. */
 export function formatterCell(config: JsonObject, type: 'color' | 'icon', value: unknown, range: ColumnRange | undefined): string | undefined {
   if (config['formatType'] === 'fieldValue') return value === null || value === undefined || value === '' ? undefined : String(value);
   return type === 'icon' ? matchRule(value, rulesOf(config, 'icon'), range) : cellColor(value, config, range);

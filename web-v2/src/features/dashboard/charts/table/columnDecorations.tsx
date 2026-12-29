@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
+import { isEmpty, mapValues } from 'lodash-es';
 import { asRecord, asString, type JsonObject } from '@/core/json/json';
 import { formatterKeyOf, type FormatterType } from '@/core/chart-builder/formatterColumns';
 import type { MinMaxValue, TableHeader } from '@/core/query/VisualizationResponse';
@@ -10,12 +11,14 @@ import {
   columnRangeOf,
   conditionalFormattingOf,
   dataBarOf,
+  enabledFormattingOf,
   fieldCellStyle,
   fieldFormattingOf,
   fieldNumberFormat,
+  formattingAppliesTo,
   formatterCell,
   ownCellFormatting,
-  valueFormattingOf,
+  totalValueOf,
   type ColumnRange
 } from './tableFormatting.utils';
 
@@ -25,6 +28,8 @@ export interface ColumnDecoration {
   headerStyle?: CSSProperties;
   /** The column's cell in a pivot table's total row. */
   totalStyle?: CSSProperties;
+  /** The icon beside that total. */
+  totalIcon?: CellIcon;
   /** `record` holds the row's other cells, the hidden formatter columns' included. */
   cellStyle?: (value: unknown, record: JsonObject) => CSSProperties | undefined;
   render?: (value: unknown, text: string, record: JsonObject) => ReactNode;
@@ -43,10 +48,11 @@ interface DecorationInput {
   formatterOf?: FormatterOf;
 }
 
-/** A formatting with the value it reads for a cell, and that value's range. */
-interface CellCondition {
+/** A formatting with the value it reads for a cell and for the column's total, and that value's range. */
+interface Condition {
   config: JsonObject;
   valueOf: (value: unknown, record: JsonObject) => unknown;
+  total: string | undefined;
   range: ColumnRange | undefined;
 }
 
@@ -60,21 +66,25 @@ export function columnDecorationsOf({ options, columnOf, minMaxValues, formatter
     const conditional = conditionalFormattingOf(options, name);
 
     // The formatter column wins unless the cell already is its value; a formatting on the own field can do without one.
-    const conditionOf = (type: FormatterType): CellCondition | undefined => {
-      const config = valueFormattingOf(conditional, type);
+    const conditionOf = (type: FormatterType): Condition | undefined => {
+      const config = enabledFormattingOf(conditional, type);
       const ownConfig = ownCellFormatting(conditional, type, queried);
-      const ownCondition = ownConfig && { config: ownConfig, valueOf: (value: unknown) => value, range };
+      const ownCondition = ownConfig && { config: ownConfig, valueOf: (value: unknown) => value, total: totalValueOf(header), range };
       if (ownConfig && ownConfig['summarization'] === queried['class_name']) return ownCondition;
       const key = formatterKeyOf(name, type);
       const formatter = config && formatterOf?.(header, key);
       if (!formatter) return ownCondition;
       const formatterName = asString(formatters.map(asRecord).find(item => item['formatter_key'] === key)?.['name']);
-      return { config, valueOf: (_value, record) => record[formatter.key], range: columnRangeOf(minMaxValues, formatterName) };
+      return { config, valueOf: (_value, record) => record[formatter.key], total: totalValueOf(formatter), range: columnRangeOf(minMaxValues, formatterName) };
     };
 
-    const background = conditionOf('backgroundColor');
-    const color = conditionOf('color');
-    const icon = conditionOf('icon');
+    const conditions = { background: conditionOf('backgroundColor'), color: conditionOf('color'), icon: conditionOf('icon') };
+    const { background, color, icon } = mapValues(conditions, condition => (condition && formattingAppliesTo(condition.config, 'values') ? condition : undefined));
+    // The row group's total cell holds the row's label, which v1 never formatted.
+    const onTotal = mapValues(conditions, condition =>
+      condition && !header.isGroupBy && condition.total !== undefined && formattingAppliesTo(condition.config, 'totals') ? condition : undefined
+    );
+    const totalStyle = { ...fieldCellStyle(own, 'totals'), ...colorsOf(onTotal, ({ total }) => total) };
     const dataBar = asRecord(conditional?.['dataBar']);
     const valueStyle = fieldCellStyle(own, 'values');
     const hasCellStyle = valueStyle || background || color;
@@ -82,26 +92,30 @@ export function columnDecorationsOf({ options, columnOf, minMaxValues, formatter
     return {
       format: fieldNumberFormat(options, name),
       headerStyle: fieldCellStyle(own, 'header'),
-      totalStyle: fieldCellStyle(own, 'totals'),
+      totalStyle: isEmpty(totalStyle) ? undefined : totalStyle,
+      totalIcon: onTotal.icon && cellIconOf(onTotal.icon, onTotal.icon.total),
       ...(hasCellStyle && {
-        cellStyle: (value: unknown, record: JsonObject) => {
-          const backgroundColor = background && formatterCell(background.config, 'color', background.valueOf(value, record), background.range);
-          const textColor = color && formatterCell(color.config, 'color', color.valueOf(value, record), color.range);
-          return { ...valueStyle, ...(backgroundColor && { backgroundColor }), ...(textColor && { color: textColor }) };
-        }
+        cellStyle: (value: unknown, record: JsonObject) => ({ ...valueStyle, ...colorsOf({ background, color }, condition => condition.valueOf(value, record)) })
       }),
       ...(hasContent && {
         render: (value: unknown, text: string, record: JsonObject) => (
-          <TableCellContent text={text} bar={dataBarOf(value, dataBar, range)} icon={icon && cellIconOf(icon, value, record)} />
+          <TableCellContent text={text} bar={dataBarOf(value, dataBar, range)} icon={icon && cellIconOf(icon, icon.valueOf(value, record))} />
         )
       })
     };
   };
 }
 
-/** The cell's icon with its place beside the text: a rule's, or the image a field value names (v1 `IconFieldValueFormatter`). */
-function cellIconOf({ config, valueOf, range }: CellCondition, value: unknown, record: JsonObject): CellIcon | undefined {
-  const icon = formatterCell(config, 'icon', valueOf(value, record), range);
+/** The colors of a cell or a total, by the value `read` finds for each formatting; they go over the field formatting's. */
+function colorsOf({ background, color }: { background?: Condition; color?: Condition }, read: (condition: Condition) => unknown): CSSProperties {
+  const backgroundColor = background && formatterCell(background.config, 'color', read(background), background.range);
+  const textColor = color && formatterCell(color.config, 'color', read(color), color.range);
+  return { ...(backgroundColor && { backgroundColor }), ...(textColor && { color: textColor }) };
+}
+
+/** The icon of a cell or a total with its place beside the text: a rule's, or the image a field value names (v1 `IconFieldValueFormatter`). */
+function cellIconOf({ config, range }: Condition, value: unknown): CellIcon | undefined {
+  const icon = formatterCell(config, 'icon', value, range);
   if (!icon) return undefined;
   return {
     icon: config['formatType'] === 'fieldValue' ? <img className="size-[1em]" src={icon} alt="" /> : icon,

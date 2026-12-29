@@ -83,6 +83,14 @@ describe('PivotTable', () => {
     expect(screen.getByText('127,922,581.89')).not.toHaveStyle({ color: 'rgb(2, 2, 2)' });
   });
 
+  it('shows the icon of a total beside it, or instead of it', () => {
+    const layouts: Record<string, string> = { total_revenue: 'left', units_sold: 'only_icon' };
+    renderTable(undefined, ({ label }) => ({ format: tableNumberFormat({}), totalIcon: layouts[label] ? { icon: '✅', layout: layouts[label], align: 'center' } : undefined }));
+    expect(screen.getByText('127,922,581.89').closest('td')).toHaveTextContent('✅127,922,581.89');
+    expect(screen.queryByText('587,060.00')).not.toBeInTheDocument();
+    expect(screen.getByText('Total').closest('td')).toHaveTextContent(/^Total$/);
+  });
+
   it('loads the rows under an expanded row', async () => {
     const subRows = vi.fn<SubRowQuery>(path => ({ queryKey: ['rows', ...path], queryFn: async () => asiaRows }));
     renderTable(subRows);

@@ -16,16 +16,24 @@ const minMaxValues = [
   { valueName: 'hiddenName', min: 0, max: 10 }
 ];
 
+interface TotalCase {
+  /** The column's header, with its total. */
+  shown?: TableHeader;
+  /** The total of the formatter column. */
+  hiddenTotal?: string;
+  fieldFormatting?: JsonObject;
+}
+
 /** The decoration of total_revenue; the server returned the formatters of `returned` in the column `hidden`. */
-function decorationOf(formatting: JsonObject, returned: readonly string[] = ['background', 'color', 'icon'], queried: JsonObject = column) {
+function decorationOf(formatting: JsonObject, returned: readonly string[] = ['background', 'color', 'icon'], queried: JsonObject = column, { shown = header('own'), hiddenTotal, fieldFormatting = {} }: TotalCase = {}) {
   const keys = returned.map(part => `totalRevenue_${part}`);
   return columnDecorationsOf({
-    options: { conditionalFormatting: { totalRevenue: formatting } } as VizOptions,
+    options: { conditionalFormatting: { totalRevenue: formatting }, fieldFormatting: { totalRevenue: fieldFormatting } } as VizOptions,
     columnOf: () => ({ name: 'total_revenue', column: queried }),
     minMaxValues,
     formatters: keys.map(key => ({ name: 'hiddenName', formatter_key: key })),
-    formatterOf: (_header, key) => (keys.includes(key) ? header('hidden', key) : undefined)
-  })(header('own'));
+    formatterOf: (_header, key) => (keys.includes(key) ? { ...header('hidden', key), total: hiddenTotal } : undefined)
+  })(shown);
 }
 
 const byProfit = { enabled: true, formatType: 'scale', applyTo: 'values_only', summarization: 'sum', baseOnField: baseOn('total_profit'), scale };
@@ -120,6 +128,68 @@ describe('columnDecorationsOf', () => {
     const totals = { ...byProfit, applyTo: 'totals_only' };
     const totalsOnly = decorationOf({ backgroundColor: totals, color: { ...totals, baseOnField: baseOn('total_revenue') }, icon: totals });
     expect([totalsOnly.cellStyle, totalsOnly.render]).toEqual([undefined, undefined]);
+  });
+
+  describe('on the total', () => {
+    const shown = { ...header('own'), total: '1.0E2' };
+    const totalOf = (formatting: JsonObject, total: TotalCase = {}, returned?: readonly string[]) => decorationOf(formatting, returned, column, { shown, hiddenTotal: '5', ...total });
+    const byRule = (key: string, value: string) => ({ ...byProfit, formatType: 'rules', rules: { [key]: [{ firstCondition: { conditionType: 'is', value: '5' }, value }] } });
+
+    it('colors the total and leaves the values alone for totals only', () => {
+      const { totalStyle, cellStyle } = totalOf({ backgroundColor: { ...byProfit, applyTo: 'totals_only' } });
+      expect(totalStyle).toEqual({ backgroundColor: 'rgb(128, 128, 128)' });
+      expect(cellStyle).toBeUndefined();
+    });
+
+    it('colors both for values and totals, and the values alone for values only', () => {
+      const both = totalOf({ color: { ...byProfit, applyTo: 'value_and_total' } });
+      expect(both.totalStyle).toEqual({ color: 'rgb(128, 128, 128)' });
+      expect(both.cellStyle?.('1', { hidden: '10' })).toEqual({ color: 'rgb(255, 255, 255)' });
+      const values = totalOf({ color: byProfit, icon: byRule('iconRules', '✅') });
+      expect([values.totalStyle, values.totalIcon]).toEqual([undefined, undefined]);
+    });
+
+    it("reads the column's own total when the formatting needs no formatter column", () => {
+      const own = { ...byProfit, baseOnField: baseOn('total_revenue'), applyTo: 'totals_only' };
+      expect(totalOf({ backgroundColor: own }, { hiddenTotal: '0' }).totalStyle).toEqual({ backgroundColor: 'rgb(255, 255, 255)' });
+      expect(totalOf({ backgroundColor: own }, {}, []).totalStyle).toEqual({ backgroundColor: 'rgb(255, 255, 255)' });
+    });
+
+    it('takes a field value as the color of the total', () => {
+      const byValue = { ...byProfit, formatType: 'fieldValue', summarization: 'first', applyTo: 'totals_only' };
+      expect(totalOf({ color: byValue }, { hiddenTotal: '#ff0000' }).totalStyle).toEqual({ color: '#ff0000' });
+    });
+
+    // The server writes a null total as the text "null".
+    it.each([undefined, 'null'])('gives a missing total (%s) no color and no icon', hiddenTotal => {
+      const blank = { rules: { colorRules: [{ firstCondition: { conditionType: 'blank' }, value: '#ff0000' }] } };
+      const scaled = { ...byProfit, scale: { ...scale, default: { formattingType: 'as_zero' } }, applyTo: 'totals_only' };
+      const icon = { ...byProfit, formatType: 'fieldValue', summarization: 'first', applyTo: 'totals_only' };
+      const { totalStyle, totalIcon } = totalOf({ backgroundColor: scaled, color: { ...scaled, formatType: 'rules', ...blank }, icon }, { hiddenTotal });
+      expect([totalStyle, totalIcon]).toEqual([undefined, undefined]);
+    });
+
+    it("puts the condition's color over the field formatting's, and keeps the rest of it", () => {
+      const fieldFormatting = { applyTotals: true, backgroundColor: '#fff', style: { color: '#111' }, align: 'right' };
+      const { totalStyle } = totalOf({ backgroundColor: { ...byRule('colorRules', '#ff0000'), applyTo: 'totals_only' } }, { fieldFormatting });
+      expect(totalStyle).toEqual({ backgroundColor: '#ff0000', color: '#111', textAlign: 'right' });
+    });
+
+    it('never changes the label under the row group', () => {
+      const formatting = { backgroundColor: { ...byProfit, applyTo: 'value_and_total' }, icon: { ...byRule('iconRules', '✅'), applyTo: 'value_and_total' } };
+      const { totalStyle, totalIcon, cellStyle } = totalOf(formatting, { shown: { ...shown, isGroupBy: true } });
+      expect([totalStyle, totalIcon]).toEqual([undefined, undefined]);
+      expect(cellStyle?.('1', { hidden: '10' })).toEqual({ backgroundColor: 'rgb(255, 255, 255)' });
+    });
+
+    it('shows an icon where the formatting puts it, and no data bar', () => {
+      const icon = { ...byRule('iconRules', '✅'), layout: 'right', align: 'top', applyTo: 'totals_only' };
+      const decoration = totalOf({ icon, dataBar: { enabled: true } });
+      expect(decoration.totalIcon).toEqual({ icon: '✅', layout: 'right', align: 'top' });
+      const { container } = render(<div>{decoration.render?.('1', 'one', { hidden: '5' })}</div>);
+      expect(container).toHaveTextContent('one');
+      expect(container).not.toHaveTextContent('✅');
+    });
   });
 
   it("draws data bars from the column's own value", () => {

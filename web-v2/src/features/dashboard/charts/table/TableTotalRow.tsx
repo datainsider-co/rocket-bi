@@ -1,13 +1,20 @@
 import type { CSSProperties } from 'react';
 import { Table } from 'antd';
+import { TableCellContent, type CellIcon } from './TableCellContent';
+
+/** How a column's total looks beyond the total row's style. */
+export interface TotalLook {
+  /** The column's own colors and alignment, over the total row's. */
+  style?: CSSProperties;
+  /** The icon of its conditional formatting. */
+  icon?: CellIcon;
+}
 
 /** One cell of the total row: the label under the row header, the total under each value column. */
-export interface TotalCell {
+export interface TotalCell extends TotalLook {
   key: string;
   text: string;
   isLabel: boolean;
-  /** The column's own colors and alignment, over the total row's. */
-  style?: CSSProperties;
 }
 
 /** A pivot table's total row, a cell per leaf column. */
@@ -17,6 +24,16 @@ export interface TableTotals {
 
 const classNameOf = ({ isLabel, style }: TotalCell) =>
   `${isLabel ? 'flatten-table__total-label' : 'flatten-table__total-value'}${style ? ' flatten-table__total-styled' : ''}`;
+
+/** The text and its icon are one item, so that the cell's alignment moves them together. */
+const contentOf = ({ text, icon }: TotalCell) =>
+  icon ? (
+    <span>
+      <TableCellContent text={text} icon={icon} />
+    </span>
+  ) : (
+    text
+  );
 
 /**
  * v1 pivot table's `tfoot`: the totals at the bottom of the table, kept in view while the rows scroll. antd's summary
@@ -30,10 +47,10 @@ export function TableTotalRow({ totals }: { totals: TableTotals }) {
           <Table.Summary.Cell key={cell.key} index={index} className={classNameOf(cell)}>
             {cell.style ? (
               <div className="flatten-table__total-fill" style={cell.style}>
-                {cell.text}
+                {contentOf(cell)}
               </div>
             ) : (
-              cell.text
+              contentOf(cell)
             )}
           </Table.Summary.Cell>
         ))}

@@ -34,7 +34,10 @@ export function PivotTable({ setting, options, subRows, sort, onSortChange, ...t
         options,
         response.headers,
         (header, value) => tableCellText(value, header, decorate?.(header).format ?? numberFormat),
-        header => decorate?.(header).totalStyle
+        header => {
+          const { totalStyle: style, totalIcon: icon } = decorate?.(header) ?? {};
+          return { style, icon };
+        }
       ),
     [setting, options, response.headers, decorate, numberFormat]
   );

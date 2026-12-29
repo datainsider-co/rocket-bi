@@ -1,4 +1,3 @@
-import type { CSSProperties } from 'react';
 import { get } from 'lodash-es';
 import { asString, type JsonObject } from '@/core/json/json';
 import { pivotColumnsOf } from '@/core/query/pivotQuery';
@@ -6,7 +5,7 @@ import type { TableHeader } from '@/core/query/VisualizationResponse';
 import type { VizOptions } from '@/core/query/vizOptions';
 import { columnOfLabel } from './collapseTable.utils';
 import type { HeaderColumn, HeaderColumnOf, SortableHeader, TableRow } from './table.utils';
-import type { TableTotals } from './TableTotalRow';
+import type { TotalLook, TableTotals } from './TableTotalRow';
 
 /**
  * Pivot tables as the server answers them (`json_table_response`): the first row group's header (`is_group_by`), then,
@@ -85,14 +84,14 @@ export function leafHeaders(headers: readonly TableHeader[]): TableHeader[] {
 
 /**
  * A pivot table's total row (v1 `PivotTable.isShowFooter`, `total.*`): with row groups, unless turned off, and only
- * when some column has a total. The label sits under the row group's header, in that column's style.
+ * when some column has a total. The label sits under the row group's header, in that column's look.
  */
 export function pivotTotals(
   setting: JsonObject,
   options: VizOptions,
   headers: readonly TableHeader[],
   cellText: (header: TableHeader, value: string) => string,
-  styleOf?: (header: TableHeader) => CSSProperties | undefined
+  lookOf?: (header: TableHeader) => TotalLook | undefined
 ): TableTotals | undefined {
   const leaves = leafHeaders(headers);
   const enabled = get(options, 'total.enabled') !== false;
@@ -103,9 +102,9 @@ export function pivotTotals(
   return {
     cells: leaves.map((header, index) => {
       const key = header.key || String(index);
-      const style = styleOf?.(header);
-      if (header.isGroupBy) return { key, text: label, isLabel: true, style };
-      return { key, text: header.total === undefined ? '' : cellText(header, header.total), isLabel: false, style };
+      const look = lookOf?.(header);
+      if (header.isGroupBy) return { key, text: label, isLabel: true, ...look };
+      return { key, text: header.total === undefined ? '' : cellText(header, header.total), isLabel: false, ...look };
     })
   };
 }

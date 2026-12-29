@@ -73,6 +73,19 @@ describe("ChartRenderer on tables with v1's formatter columns", () => {
     expect(screen.getByText('127,922,581.89')).toBeInTheDocument();
   });
 
+  it("colors a pivot table's totals by the formatter's total of their column value, and only them", () => {
+    const { background_color: background } = VIZ.options.conditional_formatting.total_revenue;
+    // total_profit's totals: 39,034,614 offline, 34,747,066 online.
+    const rule = { first_condition: { condition_type: 'greater_than', value: '36000000' }, second_condition: { condition_type: 'less_than', value: '40000000' }, value: '#ff0000' };
+    const formatting = { ...background, format_type: 'rules', apply_to: 'totals_only', rules: { color_rules: [rule] } };
+    const options = { conditional_formatting: { total_revenue: { background_color: formatting } } };
+    renderTable(responses.pivot, undefined, undefined, undefined, { ...responses.pivot.request, options: { ...VIZ, options } });
+    expect(screen.getByText('127,922,581.89')).toHaveStyle({ backgroundColor: '#ff0000' });
+    expect(screen.getByText('122,848,776.48').style.backgroundColor).toBe('');
+    expect(screen.getByText('Total').style.backgroundColor).toBe('');
+    expect(screen.getByText('17,238,363.32').closest('td')?.style.backgroundColor).toBe('');
+  });
+
   it('colors the rows loaded under a pivot row', async () => {
     const [region] = responses.pivot.request.rows;
     const loaded = visualizationResponseFromJson(responses.pivot.response) as JsonTableResponse;

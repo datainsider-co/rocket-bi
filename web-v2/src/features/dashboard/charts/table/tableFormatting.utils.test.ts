@@ -6,15 +6,17 @@ import {
   columnRangeOf,
   conditionalFormattingOf,
   dataBarOf,
+  enabledFormattingOf,
   fieldCellStyle,
   fieldFormattingOf,
   fieldNumberFormat,
+  formattingAppliesTo,
   formatterCell,
   matchRule,
   mixColor,
   ownCellFormatting,
   scaleColor,
-  valueFormattingOf
+  totalValueOf
 } from './tableFormatting.utils';
 
 const viz = (options: object) => options as VizOptions;
@@ -60,14 +62,33 @@ describe('columnRangeOf', () => {
   });
 });
 
-describe('valueFormattingOf', () => {
-  it('takes what is on and applies to the values', () => {
-    const color = { enabled: true, applyTo: 'value_and_total' };
-    expect(valueFormattingOf({ color }, 'color')).toBe(color);
-    expect(valueFormattingOf({ color: { ...color, applyTo: 'totals_only' } }, 'color')).toBeUndefined();
-    expect(valueFormattingOf({ color: { ...color, enabled: false } }, 'color')).toBeUndefined();
-    expect(valueFormattingOf({ color }, 'icon')).toBeUndefined();
-    expect(valueFormattingOf(undefined, 'color')).toBeUndefined();
+describe('enabledFormattingOf', () => {
+  it('takes what is on', () => {
+    const color = { enabled: true };
+    expect(enabledFormattingOf({ color }, 'color')).toBe(color);
+    expect(enabledFormattingOf({ color: { enabled: false } }, 'color')).toBeUndefined();
+    expect(enabledFormattingOf({ color }, 'icon')).toBeUndefined();
+    expect(enabledFormattingOf(undefined, 'color')).toBeUndefined();
+  });
+});
+
+describe('formattingAppliesTo', () => {
+  it.each([
+    ['values_only', true, false],
+    ['value_and_total', true, true],
+    ['totals_only', false, true],
+    [undefined, true, false]
+  ])('%s: values %s, totals %s', (applyTo, values, totals) => {
+    expect([formattingAppliesTo({ applyTo }, 'values'), formattingAppliesTo({ applyTo }, 'totals')]).toEqual([values, totals]);
+  });
+});
+
+describe('totalValueOf', () => {
+  it('reads a total, none where the server has null', () => {
+    expect(totalValueOf({ total: '1.2E3' })).toBe('1.2E3');
+    expect(totalValueOf({ total: '0' })).toBe('0');
+    expect(totalValueOf({ total: 'null' })).toBeUndefined();
+    expect(totalValueOf({})).toBeUndefined();
   });
 });
 
@@ -81,10 +102,9 @@ describe('ownCellFormatting', () => {
     expect(ownCellFormatting(formatting, 'backgroundColor', queried('sum'))).toMatchObject({ formatType: 'scale' });
   });
 
-  it('skips what is off, on another field or on totals only', () => {
+  it('skips what is off or on another field', () => {
     expect(ownCellFormatting(formatting, 'color', queried('sum'))).toBeUndefined();
     expect(ownCellFormatting(formatting, 'backgroundColor', queried('sum', { ...storedField, field_name: 'units_sold' }))).toBeUndefined();
-    expect(ownCellFormatting({ icon: { ...backgroundColor, applyTo: 'totals_only' } }, 'icon', queried('sum'))).toBeUndefined();
   });
 
   it('takes a field value from a cell that shows the field, not from a number made of it', () => {

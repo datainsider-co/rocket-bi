@@ -122,10 +122,12 @@ describe('pivotTotals', () => {
     expect(cells?.map(cell => cell.text)).toEqual(['Total', '#1', '']);
   });
 
-  it("gives each cell its own column's style, the label the row group's", () => {
+  it("gives each cell its own column's look, the label the row group's", () => {
     const headers = [header('region', { isGroupBy: true }), header('a', { total: '1' }), header('b', { total: '2' })];
-    const styleOf = ({ key }: TableHeader) => ({ region: { color: '#111' }, b: { color: '#222' } })[key];
-    const cells = pivotTotals(across, options, headers, text, styleOf)?.cells;
+    const icon = { icon: '✅', layout: 'left', align: 'center' };
+    const lookOf = ({ key }: TableHeader) => ({ region: { style: { color: '#111' } }, b: { style: { color: '#222' }, icon } })[key];
+    const cells = pivotTotals(across, options, headers, text, lookOf)?.cells;
+    expect(cells?.map(cell => cell.icon)).toEqual([undefined, undefined, icon]);
     expect(cells?.map(cell => cell.style)).toEqual([{ color: '#111' }, undefined, { color: '#222' }]);
   });
 
