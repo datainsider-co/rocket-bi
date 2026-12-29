@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SchemaColumn } from '@/core/schema/SchemaService';
-import { columnNameOf, escapeIdentifier, FormulaError, toExpression, toFormula } from './formula.utils';
+import { columnNameOf, FormulaError, toExpression, toFormula } from './formula.utils';
 
 const columns: SchemaColumn[] = [
   { name: 'total_profit', displayName: 'Total Profit', type: 'double' },
@@ -74,12 +74,5 @@ describe('columnNameOf', () => {
     ['Lợi nhuận 利润 2024', 'loi_nhuan_2024']
   ])('turns %j into %j', (displayName, expected) => {
     expect(columnNameOf(displayName)).toBe(expected);
-  });
-});
-
-describe('escapeIdentifier', () => {
-  it('quotes names that are not plain words', () => {
-    expect(escapeIdentifier('total_profit')).toBe('total_profit');
-    expect(escapeIdentifier('Total Profit')).toBe('`Total Profit`');
   });
 });

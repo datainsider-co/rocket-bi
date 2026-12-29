@@ -1,7 +1,7 @@
 import { EtlOperatorClassName, type EtlOperator, type SqlQueryOperator, type TableConfiguration } from '@/core/data-cook/EtlOperator';
 import type { TableSchema } from '@/core/schema/SchemaService';
 import { functionCompletions } from '@/features/chart-builder/field-actions/completions.utils';
-import { escapeIdentifier } from '@/features/chart-builder/field-actions/formula.utils';
+import { escapeIdentifier } from '@/shared/schema/sqlReference.utils';
 import type { FunctionInfo } from '@/features/chart-builder/field-actions/functionCatalog.utils';
 import type { CompletionSpec, EditorLanguage } from '@/shared/code-editor/codeEditor.utils';
 import { newOperatorBase } from './operators.utils';

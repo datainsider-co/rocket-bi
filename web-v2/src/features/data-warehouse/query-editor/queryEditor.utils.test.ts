@@ -2,13 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { toRun } from '@/shared/query-result/queryResult.utils';
 import {
   analysisPath,
-  columnReference,
   EditorMode,
   editorSourceOf,
   exportRequest,
   selectAllQuery,
-  sqlToRun,
-  tableReference
+  sqlToRun
 } from './queryEditor.utils';
 
 describe('editorSourceOf', () => {
@@ -31,11 +29,8 @@ describe('analysisPath', () => {
   });
 });
 
-describe('references', () => {
-  it('names a table and a column, with backticks where needed', () => {
-    expect(tableReference('dw0_probe', 'products')).toBe('dw0_probe.products');
-    expect(tableReference('dw0_probe', 'big qty')).toBe('dw0_probe.`big qty`');
-    expect(columnReference('products', 'unit price')).toBe('products.`unit price`');
+describe('selectAllQuery', () => {
+  it('selects everything from the table', () => {
     expect(selectAllQuery('dw0_probe', 'products')).toBe('select * from dw0_probe.products');
   });
 });

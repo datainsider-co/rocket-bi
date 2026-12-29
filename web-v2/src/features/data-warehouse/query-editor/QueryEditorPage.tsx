@@ -4,10 +4,10 @@ import type { CodeEditorHandle } from '@/shared/code-editor/CodeEditor';
 import { PageHeader } from '@/shared/layout/PageHeader';
 import { DatabaseTree } from '@/shared/database-tree/DatabaseTree';
 import type { TreeHandlers } from '@/shared/database-tree/databaseTree.utils';
+import { columnReference, tableReference } from '@/shared/schema/sqlReference.utils';
 import { WarehouseSplitLayout } from '../layout/WarehouseSplitLayout';
 import { getWarehouseSection, WarehouseSection } from '../warehouse.utils';
 import { AnalysisTrailView } from './analysis/AnalysisTrailView';
-import { columnReference, tableReference } from './queryEditor.utils';
 import { QueryEditorContent } from './QueryEditorContent';
 import { useEditorSource } from './useEditorSource';
 

@@ -1,6 +1,6 @@
 import type { DatabaseInfo, DatabaseSchema, SchemaColumn, TableSchema } from '@/core/schema/SchemaService';
 import { functionCompletions } from '@/features/chart-builder/field-actions/completions.utils';
-import { escapeIdentifier } from '@/features/chart-builder/field-actions/formula.utils';
+import { escapeIdentifier } from '@/shared/schema/sqlReference.utils';
 import type { FunctionInfo } from '@/features/chart-builder/field-actions/functionCatalog.utils';
 import type { CompletionSpec } from '@/shared/code-editor/codeEditor.utils';
 

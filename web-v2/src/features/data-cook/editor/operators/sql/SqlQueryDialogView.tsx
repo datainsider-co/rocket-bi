@@ -1,7 +1,7 @@
 import { CaretRightOutlined } from '@ant-design/icons';
 import { Alert, Button, Typography } from 'antd';
 import type { TableSchema } from '@/core/schema/SchemaService';
-import { escapeIdentifier } from '@/features/chart-builder/field-actions/formula.utils';
+import { escapeIdentifier } from '@/shared/schema/sqlReference.utils';
 import { LazyCodeEditor } from '@/shared/code-editor/LazyCodeEditor';
 import { QueryResultView } from '@/shared/query-result/QueryResultView';
 import { HeaderDialog } from '@/shared/dialogs/HeaderDialog';
