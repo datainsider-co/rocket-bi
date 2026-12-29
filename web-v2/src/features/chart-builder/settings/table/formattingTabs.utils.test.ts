@@ -4,6 +4,7 @@ import type { VizOptions } from '@/core/query/vizOptions';
 import type { FieldNode, TableNode } from '../../field-tree/fieldTree.utils';
 import {
   baseFieldChoices,
+  baseFieldGroups,
   columnChoicesOf,
   defaultColorFormatting,
   defaultIconFormatting,
@@ -249,7 +250,7 @@ describe('formatting by another field', () => {
     });
 
     it('gives the field as the server reads it, keyed by its table', () => {
-      expect(baseFieldChoices(tables, 'scale', false)[1]).toEqual({ label: 'Sales.total_profit', value: 'sample_v2.sales.total_profit', field: profit });
+      expect(baseFieldChoices(tables, 'scale', false)[1]).toEqual({ label: 'Sales.total_profit', value: 'sample_v2.sales.total_profit', table: 'Sales', field: profit });
     });
   });
 
@@ -263,7 +264,7 @@ describe('formatting by another field', () => {
   });
 
   const [text] = columnChoicesOf([{ name: 'country', function: { class_name: 'group', field: country } }]);
-  const base = (grouped: boolean, column = text!): FormattingBase => ({ column, grouped, fieldsOf: formatType => baseFieldChoices(tables, formatType, grouped) });
+  const base = (grouped: boolean, column = text!): FormattingBase => ({ column, grouped, loaded: true, fieldsOf: formatType => baseFieldChoices(tables, formatType, grouped) });
 
   describe('initialFormatting', () => {
     it("starts a number column on its own values, and another column on a number of its table", () => {
@@ -294,15 +295,41 @@ describe('formatting by another field', () => {
 
     it('has no field left when none fits', () => {
       const changed = withFormatType({ formatType: 'scale', baseOnField: profit }, 'fieldValue', { ...base(true), fieldsOf: () => [] });
-      expect(isUsableBase(changed, true)).toBe(false);
+      expect(isUsableBase(changed, base(true))).toBe(false);
     });
   });
 
   it('tells whether the query can read the field of a formatting', () => {
-    expect(isUsableBase({ formatType: 'scale', baseOnField: profit }, false)).toBe(true);
-    expect(isUsableBase({ formatType: 'fieldValue', baseOnField: profit }, true)).toBe(false);
-    expect(isUsableBase({ formatType: 'fieldValue', baseOnField: country }, true)).toBe(true);
-    expect(isUsableBase({ formatType: 'scale' }, true)).toBe(false);
+    expect(isUsableBase({ formatType: 'scale', baseOnField: profit }, base(false))).toBe(true);
+    expect(isUsableBase({ formatType: 'fieldValue', baseOnField: profit }, base(true))).toBe(false);
+    expect(isUsableBase({ formatType: 'fieldValue', baseOnField: country }, base(true))).toBe(true);
+    expect(isUsableBase({ formatType: 'scale' }, base(true))).toBe(false);
+  });
+
+  describe('on a field of a table the chart does not use, as v1 let one pick', () => {
+    const flat: FormattingBase = { ...base(true), fieldsOf: formatType => baseFieldChoices(tables, formatType, true, [text!]) };
+    const byBudget = { formatType: 'scale', baseOnField: stored('budget', 'target', 'int32'), summarization: 'max' };
+
+    it('is not usable, once the tables are known', () => {
+      expect(isUsableBase(byBudget, flat)).toBe(false);
+      expect(isUsableBase(byBudget, { ...flat, loaded: false, fieldsOf: () => [] })).toBe(true);
+    });
+
+    it('moves to a field of the chart with another format', () => {
+      expect(withFormatType(byBudget, 'rules', flat)).toEqual({ formatType: 'rules', baseOnField: profit, summarization: 'sum' });
+    });
+  });
+
+  it("takes the column's own field though no table lists it", () => {
+    const ownScale = { formatType: 'scale', baseOnField: revenueField };
+    expect(isUsableBase(ownScale, { ...base(true, revenue), fieldsOf: () => [] })).toBe(true);
+  });
+
+  it('groups the fields by table to pick from', () => {
+    expect(baseFieldGroups(baseFieldChoices(tables, 'scale', false)).map(group => [group.label, group.options.map(option => option.label)])).toEqual([
+      ['Budget', ['Budget.target']],
+      ['Sales', ['Sales.total_profit']]
+    ]);
   });
 
   it('saves the summarization that is shown, not one the query stopped to allow', () => {

@@ -45,7 +45,7 @@ export function ConditionalFormattingTab({ viz, onChange, columns, chartType, ta
   const column = columns.find(choice => choice.value === picked) ?? columns[0];
   if (!column) return null;
   const usedBy = chartType === ChartType.Table ? columns : undefined;
-  const base: FormattingBase = { column, grouped, fieldsOf: formatType => baseFieldChoices(tables, formatType, grouped, usedBy) };
+  const base: FormattingBase = { column, grouped, loaded: tables.length > 0, fieldsOf: formatType => baseFieldChoices(tables, formatType, grouped, usedBy) };
   const toggle = (type: FormattingType, enabled: boolean) => (enabled && !column.numeric ? setEditing(type) : onChange(formattingToggle(viz, column, type, enabled)));
   return (
     <div className="settings-stack">

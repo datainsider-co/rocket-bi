@@ -1,4 +1,4 @@
-import { cloneDeep, get, set } from 'lodash-es';
+import { cloneDeep, get, groupBy, set } from 'lodash-es';
 import type { VizChanges } from '@/core/chart-builder/vizChanges';
 import { ChartType } from '@/core/chart-builder/chartType';
 import { asArray, asRecord, asString, isRecord, type JsonObject } from '@/core/json/json';
@@ -9,6 +9,7 @@ import { readsOwnCell, summarizationOf, summarizationsOf } from '@/core/chart-bu
 import { fieldKeyOf, isSameField, tableKeyOf } from '@/core/schema/fieldKeys';
 import { isNumberType, isTextType } from '@/core/schema/fieldTypes';
 import type { FieldNode, TableNode } from '../../field-tree/fieldTree.utils';
+import type { SettingOptionGroup } from '@/shared/settings/settingOption';
 import { TEXT_COLOR, type SettingOption } from '../settingOptions';
 
 /** A table's Field formatting and Conditional formatting tabs (v1 `FieldFormattingTab`, `ConditionalFormattingTab`). */
@@ -192,6 +193,8 @@ export function defaultFormatting(type: FormattingType, column: ColumnChoice): J
 
 /** A field to base a formatting on, by its `fieldKeyOf`. */
 export interface BaseFieldChoice extends SettingOption {
+  /** The title of its table. */
+  readonly table: string;
   readonly field: JsonObject;
 }
 
@@ -200,6 +203,8 @@ export interface FormattingBase {
   readonly column: ColumnChoice;
   /** Whether the table's query groups; one that lists rows can't summarize. */
   readonly grouped: boolean;
+  /** Whether the builder's tables are known; until then a stored field can't be checked against them. */
+  readonly loaded: boolean;
   readonly fieldsOf: (formatType: string) => readonly BaseFieldChoice[];
 }
 
@@ -217,11 +222,16 @@ function canBaseOn(formatType: string, field: unknown, grouped: boolean): boolea
  */
 export function baseFieldChoices(tables: readonly TableNode[], formatType: string, grouped: boolean, usedBy?: readonly ColumnChoice[]): BaseFieldChoice[] {
   const used = usedBy && new Set(usedBy.map(column => tableKeyOf(column.field)));
-  const choiceOf = (path: string, { title, dropped: { field } }: FieldNode): BaseFieldChoice[] =>
-    canBaseOn(formatType, field, grouped) && (!used || used.has(tableKeyOf(field))) ? [{ label: `${path}.${title}`, value: fieldKeyOf(field), field }] : [];
+  const choiceOf = (table: string, path: string, { title, dropped: { field } }: FieldNode): BaseFieldChoice[] =>
+    canBaseOn(formatType, field, grouped) && (!used || used.has(tableKeyOf(field))) ? [{ label: `${path}.${title}`, value: fieldKeyOf(field), table, field }] : [];
   return tables.flatMap(table =>
-    table.items.flatMap(item => (item.kind === 'field' ? choiceOf(table.title, item) : item.fields.flatMap(inner => choiceOf(`${table.title}.${item.title}`, inner))))
+    table.items.flatMap(item => (item.kind === 'field' ? choiceOf(table.title, table.title, item) : item.fields.flatMap(inner => choiceOf(table.title, `${table.title}.${item.title}`, inner))))
   );
+}
+
+/** The choices under their tables, as v1's dropdown listed them. */
+export function baseFieldGroups(choices: readonly BaseFieldChoice[]): SettingOptionGroup[] {
+  return Object.entries(groupBy(choices, choice => choice.table)).map(([label, fields]) => ({ label, options: fields.map(({ label: name, value }) => ({ label: name, value })) }));
 }
 
 const SUMMARIZATION_LABELS: Readonly<Record<string, string>> = {
@@ -270,10 +280,21 @@ function startField(formatType: string, { column, fieldsOf }: FormattingBase): J
   return (byValue ? undefined : ordered.find(field => isNumberType(asString(field['field_type'])))) ?? ordered[0];
 }
 
+/**
+ * Whether the query can read the field a formatting is based on: the column's own, or one that is offered. v1 let a
+ * flatten table take any table's field, which its query leaves out.
+ */
+export function isUsableBase(config: JsonObject, { column, grouped, loaded, fieldsOf }: FormattingBase): boolean {
+  const formatType = asString(config['formatType']);
+  const field = config['baseOnField'];
+  if (!canBaseOn(formatType, field, grouped)) return false;
+  return !loaded || isSameField(field, column.field) || fieldsOf(formatType).some(choice => isSameField(field, choice.field));
+}
+
 /** Another "Format by": the field and its summarization stay while the format can use them. */
 export function withFormatType(config: JsonObject, formatType: string, base: FormattingBase): JsonObject {
   const next: JsonObject = { ...config, formatType };
-  if (!canBaseOn(formatType, config['baseOnField'], base.grouped)) return withBaseField(next, startField(formatType, base), base.grouped);
+  if (!isUsableBase(next, base)) return withBaseField(next, startField(formatType, base), base.grouped);
   return { ...next, summarization: summarizationOf(next, base.grouped, functionOf(base.column)) };
 }
 
@@ -283,11 +304,6 @@ export function initialFormatting(type: FormattingType, base: FormattingBase): J
   if (type === 'dataBar' || base.column.numeric) return config;
   const field = startField(asString(config['formatType']), base);
   return field ? withBaseField(config, field, base.grouped) : config;
-}
-
-/** Whether the query can read the field a formatting is based on. */
-export function isUsableBase(config: JsonObject, grouped: boolean): boolean {
-  return canBaseOn(asString(config['formatType']), config['baseOnField'], grouped);
 }
 
 /** What a dialog saves: the summarization it shows, where a stored one no longer suits the query. */

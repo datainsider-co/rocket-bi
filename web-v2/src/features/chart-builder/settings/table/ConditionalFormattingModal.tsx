@@ -15,9 +15,9 @@ interface ConditionalFormattingModalProps {
   onCancel: () => void;
 }
 
-function isValid(type: FormattingType, config: JsonObject, grouped: boolean): boolean {
+function isValid(type: FormattingType, config: JsonObject, base: FormattingBase): boolean {
   if (type === 'dataBar') return invalidBounds(config, ['min', 'max']).length === 0;
-  if (!isUsableBase(config, grouped)) return false;
+  if (!isUsableBase(config, base)) return false;
   if (config['formatType'] === 'fieldValue') return true;
   if (type === 'icon') return invalidRules(asArray(asRecord(config['rules'])['iconRules'])).length === 0;
   if (config['formatType'] === 'rules') return invalidRules(asArray(asRecord(config['rules'])['colorRules'])).length === 0;
@@ -27,7 +27,7 @@ function isValid(type: FormattingType, config: JsonObject, grouped: boolean): bo
 /** v1 `ConditionalFormattingModal`: a formatting's draft, saved whole on OK when its field and numbers are valid. */
 export function ConditionalFormattingModal({ type, title, initial, base, onSave, onCancel }: ConditionalFormattingModalProps) {
   const [draft, setDraft] = useState(initial);
-  const valid = isValid(type, draft, base.grouped);
+  const valid = isValid(type, draft, base);
   const save = () => onSave(type === 'dataBar' ? draft : savedFormatting(draft, base));
   return (
     <Modal open title={title} width={type === 'dataBar' ? 420 : 720} okText="Save" okButtonProps={{ disabled: !valid }} maskClosable={false} onOk={save} onCancel={onCancel}>

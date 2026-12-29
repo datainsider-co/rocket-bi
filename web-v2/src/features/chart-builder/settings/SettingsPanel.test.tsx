@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ChartType } from '@/core/chart-builder/chartType';
 import type { SeriesOneResponse } from '@/core/query/VisualizationResponse';
@@ -170,7 +170,8 @@ describe('SettingsPanel', () => {
     expect(screen.queryByRole('combobox', { name: /^Summarization/ })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(options()['conditional_formatting']?.['region']).toMatchObject({ background_color: { enabled: true, format_type: 'scale', base_on_field: field, summarization: 'select' } });
-    expect(screen.getByRole('switch', { name: 'Background color' })).toBeChecked();
+    // antd keeps a panel's last content while it is still opening.
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Background color' })).toBeChecked());
   });
 
   it("saves a filter's selection in the preview as its default, and resets it", async () => {

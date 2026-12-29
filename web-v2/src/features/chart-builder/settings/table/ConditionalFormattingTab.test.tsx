@@ -87,6 +87,26 @@ describe('ConditionalFormattingTab', () => {
     expect(screen.queryByTitle('budget.target')).not.toBeInTheDocument();
   });
 
+  it('finds a field by typing, under its table', async () => {
+    renderTab({ chartType: ChartType.PivotTable });
+    await userEvent.click(toggle('Icons'));
+    await userEvent.type(screen.getByRole('combobox', { name: /^Based on field/ }), 'REVENUE');
+    expect(await screen.findByTitle('sales.total_revenue')).toBeInTheDocument();
+    expect(screen.getByTitle('sales')).toBeInTheDocument();
+    expect(screen.queryByTitle('budget.target')).not.toBeInTheDocument();
+  });
+
+  it('says why a formatting on a table the chart does not use shows nothing, and saves it on another field only', async () => {
+    const byBudget = { enabled: true, formatType: 'scale', baseOnField: field('target', 'double', 'budget'), summarization: 'sum' };
+    renderTab({ viz: { conditionalFormatting: { region: { color: byBudget } } } });
+    await userEvent.click(screen.getByRole('button', { name: 'Advanced controls' }));
+    expect(screen.getByRole('alert')).toHaveTextContent("The chart can't read this field. Pick another one.");
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    await select(/^Based on field/, 'sales.total_profit');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+  });
+
   it('offers a pivot table every table', async () => {
     renderTab({ chartType: ChartType.PivotTable });
     await userEvent.click(toggle('Icons'));
