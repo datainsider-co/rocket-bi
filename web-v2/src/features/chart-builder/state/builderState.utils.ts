@@ -5,6 +5,7 @@ import { hasConditionField, newConditionData, newControlCondition, type Conditio
 import { suggestConfigs } from '@/core/chart-builder/configSuggestion';
 import { defaultVizOptions, vizOptionsForType } from '@/core/chart-builder/defaultVizOptions';
 import { convertFunctions } from '@/core/chart-builder/functionConvertor';
+import { withOptions } from '@/core/chart-builder/formatterColumns';
 import { SortType, type FunctionData } from '@/core/chart-builder/FunctionData';
 import { isSameFieldKind } from '@/core/chart-builder/functions';
 import { optionsAfterConvert, optionsAfterRemove } from '@/core/chart-builder/optionCleanup';
@@ -323,10 +324,11 @@ function visibleData(data: BuilderData): BuilderData {
 
 /**
  * The chart's setting: the stored one until the user changes the zones, the filters or the type, else the one the
- * zones build (`undefined` while they are not filled). The viz options are always the builder's.
+ * zones build (`undefined` while they are not filled). The viz options are always the builder's, and so are the
+ * formatters a table queries for its conditional formatting.
  */
 export function builderSettingOf(state: BuilderState, sqlQueryOf?: (viewName: string) => string | undefined): JsonObject | undefined {
-  if (!state.touched && state.storedSetting) return { ...state.storedSetting, options: state.options };
+  if (!state.touched && state.storedSetting) return withOptions(state.storedSetting, state.options);
   return buildSetting(visibleData(state.data), { options: state.options, sqlQueryOf });
 }
 

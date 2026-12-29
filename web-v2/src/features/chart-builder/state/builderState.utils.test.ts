@@ -4,6 +4,7 @@ import { ChartType } from '@/core/chart-builder/chartType';
 import { defaultVizOptions, vizTitleOf } from '@/core/chart-builder/defaultVizOptions';
 import type { FunctionData } from '@/core/chart-builder/FunctionData';
 import { applyVizChanges } from '@/core/chart-builder/vizChanges';
+import { toQueryRequestJson } from '@/core/query/QueryRequest';
 import stored from '@/core/chart-builder/builder.fixture.json';
 import storedDashboard from '@/core/dashboard/dashboard.fixture.json';
 import {
@@ -77,6 +78,48 @@ describe('builderStateOf', () => {
     expect(state.touched).toBe(false);
     expect(builderSettingOf(state)).toStrictEqual({ ...setting, options: applyVizChanges(asRecord(setting['options']), { 'title.text': 'Profit' }) });
     expect(vizTitleOf(state.options)).toBe('Profit');
+  });
+
+  describe("with a stored table's conditional formatting", () => {
+    const profit = field('total_profit', 'double').field;
+    const v1Formatter = { name: 'totalRevenueBackground', function: { class_name: 'sum', field: profit }, formatter_key: 'totalRevenue_background' };
+    const scale = { enabled: true, format_type: 'scale', base_on_field: profit, summarization: 'sum', scale: { min: { color: '#fff' } } };
+    const setting: JsonObject = {
+      class_name: 'table_chart_setting',
+      columns: [
+        { name: 'region', function: { class_name: 'group', field: region.field } },
+        { name: 'total_revenue', function: { class_name: 'sum', field: revenue.field } }
+      ],
+      formatters: [v1Formatter],
+      sorts: [],
+      filters: [],
+      options: { class_name: 'table_chart_setting', options: { conditional_formatting: { total_revenue: { label: 'total_revenue', background_color: scale } } } }
+    };
+    const opened = builderStateOf({ setting });
+    const change = (state: BuilderState, path: string, value: unknown) =>
+      run(state, { type: 'vizChanges', changes: { [`conditionalFormatting.totalRevenue.backgroundColor.${path}`]: value } });
+
+    it('builds the formatters again when only the formatting changes, and touches nothing else', () => {
+      const state = change(opened, 'summarization', 'max');
+      const { formatters, options: _options, ...rest } = asRecord(builderSettingOf(state));
+      expect(formatters).toMatchObject([{ name: '__formatter_0__', function: { class_name: 'max', field: profit }, formatter_key: 'totalRevenue_background' }]);
+      expect(rest).toEqual({ class_name: setting['class_name'], columns: setting['columns'], sorts: [], filters: [] });
+      expect(state.touched).toBe(false);
+    });
+
+    it("keeps v1's while anything else changes", () => {
+      expect(builderSettingOf(opened)).toStrictEqual(setting);
+      const titled = run(opened, { type: 'vizChanges', changes: { 'title.text': 'Profit' } });
+      expect(builderSettingOf(titled)?.['formatters']).toEqual([v1Formatter]);
+    });
+
+    it('asks for the same data when only a color changes', () => {
+      const requestOf = (state: BuilderState) => toQueryRequestJson({ setting: asRecord(builderSettingOf(state)) });
+      const red = change(opened, 'scale.min.color', '#f00');
+      const blue = change(red, 'scale.min.color', '#00f');
+      expect(builderSettingOf(blue)).not.toEqual(builderSettingOf(red));
+      expect(requestOf(blue)).toEqual(requestOf(red));
+    });
   });
 });
 

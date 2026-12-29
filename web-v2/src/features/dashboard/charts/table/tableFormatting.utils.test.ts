@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { JsonObject } from '@/core/json/json';
 import type { VizOptions } from '@/core/query/vizOptions';
 import {
   cellColor,
@@ -74,15 +75,23 @@ describe('ownCellFormatting', () => {
   const backgroundColor = { enabled: true, formatType: 'scale', applyTo: 'values_only', baseOnField: field };
   const formatting = conditionalFormattingOf(viz({ conditionalFormatting: { totalRevenue: { backgroundColor, color: { enabled: false } } } }), 'total_revenue');
 
+  const queried = (className: string, queriedField: JsonObject = storedField) => ({ class_name: className, field: queriedField });
+
   it("takes a formatting on the column's own field", () => {
-    expect(ownCellFormatting(formatting, 'backgroundColor', storedField)).toMatchObject({ formatType: 'scale' });
+    expect(ownCellFormatting(formatting, 'backgroundColor', queried('sum'))).toMatchObject({ formatType: 'scale' });
   });
 
-  it('skips what is off, on another field, by field value or on totals only', () => {
-    expect(ownCellFormatting(formatting, 'color', storedField)).toBeUndefined();
-    expect(ownCellFormatting(formatting, 'backgroundColor', { ...storedField, field_name: 'units_sold' })).toBeUndefined();
-    expect(ownCellFormatting({ icon: { ...backgroundColor, formatType: 'fieldValue' } }, 'icon', storedField)).toBeUndefined();
-    expect(ownCellFormatting({ icon: { ...backgroundColor, applyTo: 'totals_only' } }, 'icon', storedField)).toBeUndefined();
+  it('skips what is off, on another field or on totals only', () => {
+    expect(ownCellFormatting(formatting, 'color', queried('sum'))).toBeUndefined();
+    expect(ownCellFormatting(formatting, 'backgroundColor', queried('sum', { ...storedField, field_name: 'units_sold' }))).toBeUndefined();
+    expect(ownCellFormatting({ icon: { ...backgroundColor, applyTo: 'totals_only' } }, 'icon', queried('sum'))).toBeUndefined();
+  });
+
+  it('takes a field value from a cell that shows the field, not from a number made of it', () => {
+    const byValue = { icon: { ...backgroundColor, formatType: 'fieldValue', summarization: 'first' } };
+    expect(ownCellFormatting(byValue, 'icon', queried('group'))).toBe(byValue.icon);
+    expect(ownCellFormatting(byValue, 'icon', queried('select'))).toBe(byValue.icon);
+    expect(ownCellFormatting(byValue, 'icon', queried('count'))).toBeUndefined();
   });
 });
 

@@ -1,5 +1,6 @@
 import { asArray, asString, getPath, type JsonObject } from '@/core/json/json';
 import { pivotCurrentSetting } from './pivotQuery';
+import { withFormatterColumns } from './tableColumns';
 
 /** v1 `AbstractTableQuerySetting` and friends: settings the server pages (`from` / `size`). */
 const PAGED_SETTINGS = new Set([
@@ -83,12 +84,13 @@ export function canQuerySetting(setting: JsonObject): boolean {
 
 /**
  * Body of `POST chart/query` (backend `ChartRequest`). Like v1, the viz options are left out (`options: {}`): the
- * server doesn't need them to query. A pivot table with columns asks for its first row group only.
+ * server doesn't need them to query. A pivot table with columns asks for its first row group only, a flatten table for
+ * its formatters too (`withFormatterColumns`).
  */
 export function toQueryRequestJson({ setting, filterRequests = [], paging, dashboardId, chartId, parameters = {}, compareRequest }: QueryRequestInput): JsonObject {
   const page = paging ?? (isPagedSetting(setting) ? { from: 0, size: DEFAULT_PAGE_SIZE } : { from: -1, size: -1 });
   return {
-    query_setting: { ...pivotCurrentSetting(setting), options: {} },
+    query_setting: { ...withFormatterColumns(pivotCurrentSetting(setting)), options: {} },
     filter_requests: filterRequests,
     ...(compareRequest && { compare_request: compareRequest }),
     from: page.from,

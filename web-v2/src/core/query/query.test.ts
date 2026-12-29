@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { asRecord } from '@/core/json/json';
+import { asRecord, type JsonObject } from '@/core/json/json';
 import fixture from '@/core/dashboard/dashboard.fixture.json';
 import { HttpClientBuilder } from '@/shared/http/HttpClientBuilder';
 import { HttpQueryService } from './QueryService';
+import { exportSetting } from './pivotQuery';
 import { pagingOf, toQueryRequestJson } from './QueryRequest';
 import { responseHasData, visualizationResponseFromJson } from './VisualizationResponse';
 // `POST chart/query` replies from the local backend for the sample dashboard (records cut to 3).
@@ -36,6 +37,31 @@ describe('toQueryRequestJson', () => {
     const group = (name: string) => ({ name, function: { class_name: 'group' } });
     const setting = { class_name: 'pivot_table_chart_setting', columns: [group('channel')], rows: [group('region'), group('country')], values: [] };
     expect(asRecord(toQueryRequestJson({ setting })['query_setting'])['rows']).toEqual([group('region')]);
+  });
+
+  describe('for a table with formatters', () => {
+    const column = (name: string, className: string) => ({ name, function: { class_name: className, field: { db_name: 'sample_v2', tbl_name: 'sales', field_name: name } } });
+    const formatter = (name: string, className: string) => ({ ...column(name, className), formatter_key: 'totalRevenue_background' });
+    const settingWith = (className: string, columns: JsonObject[], formatters: JsonObject[]) => ({ class_name: className, columns, formatters });
+    const columnsOf = (setting: JsonObject) => asRecord(toQueryRequestJson({ setting })['query_setting'])['columns'];
+    const grouped = [column('region', 'group'), column('total_revenue', 'sum')];
+
+    it("asks for them as a flatten table's last columns, those its query can take", () => {
+      const setting = settingWith('table_chart_setting', grouped, [formatter('total_profit', 'select'), formatter('units_sold', 'sum')]);
+      const saved = structuredClone(setting);
+      expect(columnsOf(setting)).toEqual([...grouped, formatter('units_sold', 'sum')]);
+      expect(setting).toEqual(saved);
+
+      const listed = [column('region', 'select'), column('total_revenue', 'select')];
+      expect(columnsOf(settingWith('table_chart_setting', listed, [formatter('total_profit', 'count')]))).toEqual(listed);
+      expect(columnsOf(settingWith('table_chart_setting', listed, [formatter('total_profit', 'select')]))).toEqual([...listed, formatter('total_profit', 'select')]);
+    });
+
+    it('leaves those of a collapse table to the server, and an export without any', () => {
+      const setting = settingWith('group_table_chart_setting', grouped, [formatter('total_profit', 'sum')]);
+      expect(toQueryRequestJson({ setting })['query_setting']).toMatchObject(setting);
+      expect(columnsOf(exportSetting({ ...setting, class_name: 'table_chart_setting' }))).toEqual(grouped);
+    });
   });
 });
 

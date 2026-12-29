@@ -1,7 +1,9 @@
 import type { CSSProperties } from 'react';
 import { asArray, asRecord, asString, isRecord, type JsonObject } from '@/core/json/json';
+import { readsOwnCell, type FormatterType } from '@/core/chart-builder/formatterColumns';
 import type { MinMaxValue } from '@/core/query/VisualizationResponse';
 import { vizKey, type VizOptions } from '@/core/query/vizOptions';
+import { isSameField } from '@/core/schema/fieldKeys';
 import { createNumberFormat, DisplayUnit } from '../numberFormat';
 import type { CellNumberFormat } from './table.utils';
 
@@ -62,31 +64,22 @@ export function conditionalFormattingOf(options: VizOptions, label: string): Jso
   return isRecord(formatting) ? formatting : undefined;
 }
 
-function sameField(first: unknown, second: unknown): boolean {
-  const key = (field: unknown) => {
-    const record = asRecord(field);
-    return ['db', 'tbl', 'field'].map(part => asString(record[`${part}Name`] ?? record[`${part}_name`])).join('.');
-  };
-  return isRecord(first) && isRecord(second) && key(first) === key(second);
-}
-
-/** The formattings that can take another column's values; data bars always draw the column's own. */
-export type CellFormattingType = 'backgroundColor' | 'color' | 'icon';
-
 /** A formatting that is on and applies to the values, not to the totals only. */
-export function valueFormattingOf(formatting: JsonObject | undefined, type: CellFormattingType): JsonObject | undefined {
+export function valueFormattingOf(formatting: JsonObject | undefined, type: FormatterType): JsonObject | undefined {
   const config = formatting?.[type];
   return isRecord(config) && config['enabled'] === true && config['applyTo'] !== 'totals_only' ? config : undefined;
 }
 
 /**
- * A formatting v2 can compute from the cell itself: by a scale or rules, on the column's own field. The others need a
- * hidden column of the query (`formatterHeaders.utils.ts`).
+ * A formatting v2 can compute from the cell itself, on the column's own field: by a scale or rules, or by field value
+ * when the cell shows the field and not a count of it. The others need a hidden column of the query
+ * (`formatterHeaders.utils.ts`).
  */
-export function ownCellFormatting(formatting: JsonObject | undefined, type: CellFormattingType, columnField: unknown): JsonObject | undefined {
+export function ownCellFormatting(formatting: JsonObject | undefined, type: FormatterType, columnFunction: JsonObject): JsonObject | undefined {
   const config = valueFormattingOf(formatting, type);
-  if (!config || config['formatType'] === 'fieldValue') return undefined;
-  return sameField(config['baseOnField'], columnField) ? config : undefined;
+  if (!config) return undefined;
+  if (config['formatType'] === 'fieldValue') return readsOwnCell(config, columnFunction) ? config : undefined;
+  return isSameField(config['baseOnField'], columnFunction['field']) ? config : undefined;
 }
 
 /** v1 `lodash.toNumber`: empty and null count as 0; text and a missing cell (`undefined`) as NaN. */

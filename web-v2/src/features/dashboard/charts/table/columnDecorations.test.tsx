@@ -90,6 +90,13 @@ describe('columnDecorationsOf', () => {
     expect(cellStyle?.('1', { hidden: null })).toEqual({});
   });
 
+  it('takes the cell itself as the color when it shows the field', () => {
+    const byOwnValue = { ...byProfit, baseOnField: baseOn('total_revenue'), formatType: 'fieldValue', summarization: 'first' };
+    const grouped = { ...column, function: { ...column.function, class_name: 'group' } };
+    const { cellStyle } = decorationOf({ backgroundColor: byOwnValue }, [], grouped);
+    expect(cellStyle?.('#ff0000', {})).toEqual({ backgroundColor: '#ff0000' });
+  });
+
   it("shows the icon of the formatter's rule", () => {
     const rules = { iconRules: [{ firstCondition: { conditionType: 'is', value: '5' }, value: '✅' }] };
     const { render: renderCell } = decorationOf({ icon: { ...byProfit, formatType: 'rules', rules } });

@@ -1,7 +1,8 @@
 import type { CSSProperties, HTMLAttributes, MouseEvent } from 'react';
 import type { TableColumnsType } from 'antd';
 import type { SorterResult } from 'antd/es/table/interface';
-import { asArray, asRecord, asString, getPath, isRecord, type JsonObject } from '@/core/json/json';
+import { asArray, asRecord, asString, isRecord, type JsonObject } from '@/core/json/json';
+import { isGroupColumn, returnedColumnsOf } from '@/core/query/tableColumns';
 import type { TableSort } from '@/core/query/tableSort';
 import type { JsonTableResponse, TableHeader } from '@/core/query/VisualizationResponse';
 import type { VizOptions } from '@/core/query/vizOptions';
@@ -199,21 +200,6 @@ export interface HeaderColumn {
 }
 
 export type HeaderColumnOf = (header: TableHeader) => HeaderColumn;
-
-const functionClassOf = (column: unknown) => asString(getPath(column, ['function', 'class_name']));
-const isGroupColumn = (column: unknown) => functionClassOf(column) === 'group';
-
-/** The server's aggregate functions (`Function.isAggregateFunc`). */
-const AGGREGATES = new Set(['min', 'max', 'sum', 'count', 'count_distinct', 'avg', 'first', 'last', 'count_all', 'select_expr', 'select_expression', 'metric']);
-
-/**
- * A flatten table's columns in the order the server returns them, which its header keys count by. With a group by it
- * puts the group by columns first, then the aggregates, and leaves out the others (`select`).
- */
-function returnedColumnsOf(columns: readonly unknown[]): readonly unknown[] {
-  if (!columns.some(isGroupColumn)) return columns;
-  return [...columns.filter(isGroupColumn), ...columns.filter(column => AGGREGATES.has(functionClassOf(column)))];
-}
 
 /**
  * The query column of each header: by position in a flatten table, whose header keys are indexes into the columns the

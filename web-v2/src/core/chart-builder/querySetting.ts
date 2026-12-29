@@ -1,9 +1,12 @@
 import { asRecord, asString, withoutUndefined, type JsonObject } from '@/core/json/json';
+import { PIVOT_TABLE_SETTING } from '@/core/query/pivotQuery';
+import { TABLE_SETTING } from '@/core/query/tableColumns';
 import { SqlView } from '@/core/relationship/QueryView';
 import { isDateType, isNumberType } from '@/core/schema/fieldTypes';
 import type { BuilderData } from './BuilderData';
 import { ChartType } from './chartType';
 import { filtersOf } from './conditions';
+import { tableFormattersOf } from './formatterColumns';
 import type { FunctionData } from './FunctionData';
 import { sortsOf, tableColumnsOf } from './functions';
 
@@ -13,7 +16,8 @@ type Configs = Readonly<Record<string, readonly FunctionData[]>>;
 interface SettingBuilder {
   readonly className: string;
   canBuild(configs: Configs): boolean;
-  build(configs: Configs): JsonObject;
+  /** `options` are the chart's viz options, as stored. */
+  build(configs: Configs, options: JsonObject): JsonObject;
 }
 
 const filled = (configs: Configs, key: string) => (configs[key]?.length ?? 0) > 0;
@@ -33,7 +37,7 @@ const series: SettingBuilder = {
 const stacked: SettingBuilder = {
   className: series.className,
   canBuild: series.canBuild,
-  build: configs => ({ ...series.build(configs), breakdown: firstColumn(configs, 'breakdown_optional') })
+  build: (configs, options) => ({ ...series.build(configs, options), breakdown: firstColumn(configs, 'breakdown_optional') })
 };
 
 /** A legend and a value (v1 `PieQuerySettingHandler`, and Funnel's, Pyramid's and Parliament's under their own class). */
@@ -86,7 +90,7 @@ const scatter: SettingBuilder = {
 const bubble: SettingBuilder = {
   className: 'bubble_chart_setting',
   canBuild: configs => scatter.canBuild(configs) && filled(configs, 'value'),
-  build: configs => ({ ...scatter.build(configs), value: firstColumn(configs, 'value') })
+  build: (configs, options) => ({ ...scatter.build(configs, options), value: firstColumn(configs, 'value') })
 };
 
 const number: SettingBuilder = {
@@ -104,14 +108,17 @@ function withMinMax(column: JsonObject): JsonObject {
   return AGGREGATE_FUNCTIONS.has(asString(func['class_name'])) || isNumber ? { ...column, is_calc_min_max: true } : column;
 }
 
+/** A table's columns with the hidden ones its conditional formatting reads. */
+const withFormatters = (className: string, options: JsonObject, own: JsonObject): JsonObject => ({ ...own, formatters: tableFormattersOf({ ...own, class_name: className, options }) ?? [] });
+
 /** Tables list their columns, number and aggregated ones with min / max (v1 `FlattenTableQuerySettingHandler`, `TableQuerySettingHandler`). */
 const tableOf = (className: string): SettingBuilder => ({
   className,
   canBuild: configs => filled(configs, 'columns'),
-  build: configs => ({ columns: columns(configs, 'columns').map(withMinMax), formatters: [] })
+  build: (configs, options) => withFormatters(className, options, { columns: columns(configs, 'columns').map(withMinMax) })
 });
 
-const table = tableOf('table_chart_setting');
+const table = tableOf(TABLE_SETTING);
 
 /** The collapse table: the same columns; the server nests the rows by its group by columns. */
 const groupTable = tableOf('group_table_chart_setting');
@@ -121,14 +128,14 @@ const groupTable = tableOf('group_table_chart_setting');
  * with their min and max, whatever their type.
  */
 const pivot: SettingBuilder = {
-  className: 'pivot_table_chart_setting',
+  className: PIVOT_TABLE_SETTING,
   canBuild: configs => ['columns', 'rows', 'values'].some(key => filled(configs, key)),
-  build: configs => ({
-    columns: columns(configs, 'columns'),
-    rows: columns(configs, 'rows').map(column => ({ ...column, is_calc_group_total: false })),
-    values: columns(configs, 'values').map(column => ({ ...column, is_calc_min_max: true })),
-    formatters: []
-  })
+  build: (configs, options) =>
+    withFormatters(PIVOT_TABLE_SETTING, options, {
+      columns: columns(configs, 'columns'),
+      rows: columns(configs, 'rows').map(column => ({ ...column, is_calc_group_total: false })),
+      values: columns(configs, 'values').map(column => ({ ...column, is_calc_min_max: true }))
+    })
 };
 
 /** Tab, choice, dropdown and tree filters, and inner filters (v1 `TabFilterQuerySettingHandler`, `TreeFilterQuerySettingHandler`). */
@@ -249,7 +256,7 @@ export interface SettingInput {
 export function buildSetting(data: BuilderData, { options, sqlQueryOf }: SettingInput): JsonObject | undefined {
   const builder = builderOf(data.chartType);
   if (!builder?.canBuild(data.configs)) return undefined;
-  const own = withoutUndefined(builder.build(data.configs));
+  const own = withoutUndefined(builder.build(data.configs, options));
   const sqlViews = viewNamesOf(data).flatMap(name => {
     const query = sqlQueryOf?.(name);
     return query === undefined ? [] : [new SqlView({ alias_name: name, query: { query } }).toJson()];

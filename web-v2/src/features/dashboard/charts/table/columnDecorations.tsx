@@ -1,7 +1,8 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { asRecord, asString, type JsonObject } from '@/core/json/json';
+import { formatterKeyOf, type FormatterType } from '@/core/chart-builder/formatterColumns';
 import type { MinMaxValue, TableHeader } from '@/core/query/VisualizationResponse';
-import { vizKey, type VizOptions } from '@/core/query/vizOptions';
+import type { VizOptions } from '@/core/query/vizOptions';
 import type { CellNumberFormat, HeaderColumnOf } from './table.utils';
 import { TableCellContent, type CellIcon } from './TableCellContent';
 import type { FormatterOf } from './formatterHeaders.utils';
@@ -15,7 +16,6 @@ import {
   formatterCell,
   ownCellFormatting,
   valueFormattingOf,
-  type CellFormattingType,
   type ColumnRange
 } from './tableFormatting.utils';
 
@@ -43,9 +43,6 @@ interface DecorationInput {
   formatterOf?: FormatterOf;
 }
 
-/** How v1 ends the `formatter_key` of each formatting's hidden column, after the column's `vizKey`. */
-const FORMATTER_SUFFIXES: Readonly<Record<CellFormattingType, string>> = { backgroundColor: 'background', color: 'color', icon: 'icon' };
-
 /** A formatting with the value it reads for a cell, and that value's range. */
 interface CellCondition {
   config: JsonObject;
@@ -63,12 +60,12 @@ export function columnDecorationsOf({ options, columnOf, minMaxValues, formatter
     const conditional = conditionalFormattingOf(options, name);
 
     // The formatter column wins unless the cell already is its value; a formatting on the own field can do without one.
-    const conditionOf = (type: CellFormattingType): CellCondition | undefined => {
+    const conditionOf = (type: FormatterType): CellCondition | undefined => {
       const config = valueFormattingOf(conditional, type);
-      const ownConfig = ownCellFormatting(conditional, type, queried['field']);
+      const ownConfig = ownCellFormatting(conditional, type, queried);
       const ownCondition = ownConfig && { config: ownConfig, valueOf: (value: unknown) => value, range };
       if (ownConfig && ownConfig['summarization'] === queried['class_name']) return ownCondition;
-      const key = `${vizKey(name)}_${FORMATTER_SUFFIXES[type]}`;
+      const key = formatterKeyOf(name, type);
       const formatter = config && formatterOf?.(header, key);
       if (!formatter) return ownCondition;
       const formatterName = asString(formatters.map(asRecord).find(item => item['formatter_key'] === key)?.['name']);
