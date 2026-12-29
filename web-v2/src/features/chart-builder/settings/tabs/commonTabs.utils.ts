@@ -86,9 +86,9 @@ const PIES = new Set<string>([ChartType.Pie, ChartType.SemiPie, ChartType.Donut]
 const FUNNELS = new Set<string>([ChartType.Funnel, ChartType.Pyramid]);
 const DRILL_AND_ZOOM = [ChartType.Pie, ChartType.Bar, ChartType.Column, ChartType.Line, ChartType.Area, ChartType.StackedBar, ChartType.StackedColumn];
 /** v1 `VisualHeaderConfigs.drilldownWidgets`, for the types v2 builds. */
-const DRILLDOWN = new Set<string>([...DRILL_AND_ZOOM, ChartType.Pyramid, ChartType.Parliament]);
+const DRILLDOWN = new Set<string>([...DRILL_AND_ZOOM, ChartType.Pyramid, ChartType.WordCloud, ChartType.Parliament]);
 /** v1 `VisualHeaderConfigs.zoomWidgets`, for the types v2 builds. */
-const ZOOM = new Set<string>([...DRILL_AND_ZOOM, ChartType.Funnel]);
+const ZOOM = new Set<string>([...DRILL_AND_ZOOM, ChartType.Funnel, ChartType.Scatter]);
 
 /** Which settings the Other tab shows (v1 `VisualHeader`). */
 export function otherSettingsOf(chartType: string) {

@@ -110,6 +110,11 @@ describe('otherSettingsOf', () => {
     expect(otherSettingsOf(ChartType.VariablePie)).toMatchObject({ numberFormat: true, crossFilter: false, drilldown: false, zoom: false });
   });
 
+  it('gives the scatter zoom and the word cloud drilldown, like v1', () => {
+    expect(otherSettingsOf(ChartType.Scatter)).toMatchObject({ drilldown: false, zoom: true });
+    expect(otherSettingsOf(ChartType.WordCloud)).toMatchObject({ drilldown: true, zoom: false });
+  });
+
   it('gives the stacked column and bar drilldown and zoom, but not the circular bar or lollipop, like v1', () => {
     expect(otherSettingsOf(ChartType.StackedBar)).toMatchObject({ drilldown: true, zoom: true });
     expect(otherSettingsOf(ChartType.CircularBar)).toMatchObject({ drilldown: false, zoom: false });
