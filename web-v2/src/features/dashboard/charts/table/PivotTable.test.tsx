@@ -189,6 +189,18 @@ describe('PivotTable', () => {
       expect(level(regionHeader())).toBeGreaterThan(1);
     });
 
+    it("draws none of antd's scroll shadows, which would scroll along with the columns", () => {
+      withTableCss();
+      renderPivot();
+      const container = document.querySelector('.ant-table-container') as Element;
+      // jsdom computes no style for a pseudo element, so its rules are looked up.
+      const rules = [...(css.sheet?.cssRules ?? [])].filter(rule => rule instanceof CSSStyleRule);
+      const contentOf = (pseudo: string) =>
+        rules.filter(rule => rule.selectorText.split(',').some(part => part.trim().endsWith(pseudo) && container.matches(part.replace(pseudo, '')))).map(rule => rule.style.content);
+      expect(contentOf('::before')).toEqual(['none']);
+      expect(contentOf('::after')).toEqual(['none']);
+    });
+
     it("lays a cell's own color over the opaque backdrop, and leaves the other columns' as they are", () => {
       const cellStyle = () => ({ backgroundColor: 'rgba(255, 0, 0, 0.2)', color: 'rgb(1, 1, 1)' });
       renderPivot({ decorate: () => ({ format: tableNumberFormat({}), cellStyle }) });

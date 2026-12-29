@@ -85,6 +85,12 @@
   overflow: visible !important;
 }
 
+/* antd's scroll shadows sit at the edges of a box that is as wide as the columns here, so they would scroll with them. */
+.flatten-table .ant-table-container::before,
+.flatten-table .ant-table-container::after {
+  content: none;
+}
+
 /* The whole header sticks, so a pivot table's header rows stay stacked. */
 .flatten-table .ant-table-thead {
   position: sticky;
