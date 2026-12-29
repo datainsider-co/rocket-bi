@@ -116,6 +116,28 @@ describe('SlicerFilterView', () => {
     expect(values()).toEqual({ min_value: ['15'], max_value: ['30'] });
   });
 
+  it('shows the end in place of a number past it, and reports nothing when that is where it was', async () => {
+    render(<Slicer kind="number" bounds={[0, 1000]} />);
+    const to = screen.getByRole('spinbutton', { name: 'To' });
+    await userEvent.clear(to);
+    await userEvent.type(to, '5000{Enter}');
+    expect(to).toHaveValue('1,000');
+    const from = screen.getByRole('spinbutton', { name: 'From' });
+    await userEvent.clear(from);
+    await userEvent.type(from, '-5{Enter}');
+    expect(from).toHaveValue('0');
+    expect(values()).toBeNull();
+  });
+
+  it('goes from one box to the other with Tab', async () => {
+    render(<Slicer kind="number" bounds={[0, 100]} />);
+    await userEvent.clear(screen.getByRole('spinbutton', { name: 'From' }));
+    await userEvent.type(screen.getByRole('spinbutton', { name: 'From' }), '15');
+    await userEvent.tab();
+    expect(values()).toEqual({ min_value: ['15'], max_value: ['100'] });
+    expect(screen.getByRole('spinbutton', { name: 'To' })).toHaveFocus();
+  });
+
   it('names its handles, and reads a date as its day', () => {
     const { unmount } = render(<Slicer kind="date" bounds={[new Date(2026, 0, 1).getTime(), new Date(2026, 4, 10).getTime()]} />);
     move('from', 'right');

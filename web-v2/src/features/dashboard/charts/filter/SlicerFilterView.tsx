@@ -64,6 +64,8 @@ export function SlicerFilterView({ title, titleStyle, kind, bounds, range, step,
               aria-label="From"
               className="filter-input filter-input--slicer w-1/2!"
               controls={false}
+              min={bounds[0]}
+              max={bounds[1]}
               {...grouping}
               key={`from-${from}`}
               defaultValue={from}
@@ -75,6 +77,8 @@ export function SlicerFilterView({ title, titleStyle, kind, bounds, range, step,
               aria-label="To"
               className="filter-input filter-input--slicer w-1/2!"
               controls={false}
+              min={bounds[0]}
+              max={bounds[1]}
               {...grouping}
               key={`to-${to}`}
               defaultValue={to}
