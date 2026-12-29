@@ -12,8 +12,6 @@
 
 .flatten-table {
   --ft-card: var(--ft-card-bg, var(--chart-background-color, transparent));
-  /* Under a header or a total, whose colors can be translucent. */
-  --ft-behind: var(--ft-card);
   /*
     What is behind the table, opaque: the widget's card on the dashboard on the page. The dark themes have translucent
     cards on the page's gradient, for which v1 takes one color (`ThemeStore.baseDashboardTheme`).
@@ -22,6 +20,8 @@
     linear-gradient(var(--widget-background-color, transparent), var(--widget-background-color, transparent)),
     linear-gradient(var(--dashboard-background-color, transparent), var(--dashboard-background-color, transparent)),
     color-mix(in srgb, var(--min-background-color, var(--secondary, #fff)) 60%, var(--max-background-color, var(--secondary, #fff)));
+  /* Under the header and the total row, whose colors can be translucent, so that the rows scrolling below stay hidden. */
+  --ft-behind: linear-gradient(var(--ft-card), var(--ft-card)), var(--ft-backdrop);
 }
 
 .flatten-table__header {
@@ -113,7 +113,6 @@
   height: 48px;
   padding: 1px 12px !important;
   border-bottom: none;
-  /* A translucent header color over the card's background, so rows scrolling under the sticky header stay hidden. */
   background: linear-gradient(var(--ft-header-bg, var(--header-background-color, #f5f5f5)), var(--ft-header-bg, var(--header-background-color, #f5f5f5))),
     var(--ft-behind);
   color: var(--ft-header-color, var(--table-header-color, var(--secondary-text-color)));
@@ -232,7 +231,6 @@
   z-index: 1;
   overflow: hidden;
   text-align: left !important;
-  --ft-behind: linear-gradient(var(--ft-card), var(--ft-card)), var(--ft-backdrop);
 }
 
 .flatten-table .ant-table-thead > tr > .ant-table-cell-fix-start,
