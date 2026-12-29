@@ -24,6 +24,11 @@ export function toRun(id: number, sql: string, parameters: readonly QueryParamet
   return { id, sql, parameters: syncParameters(sql, parameters) };
 }
 
+/** What Execute runs (v1 `getProcessedQuery`): the selected text, or everything when nothing is selected. */
+export function sqlToRun(text: string, selected: string): string {
+  return selected.trim() === '' ? text : selected;
+}
+
 /** The first page of a result, as v1. */
 export const RESULT_PAGE_SIZE = 20;
 const ALL_ROWS: Paging = { from: -1, size: -1 };

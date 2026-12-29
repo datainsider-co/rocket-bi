@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isWholeResult, rawQueryRequest, resultColumns, toRun } from './queryResult.utils';
+import { isWholeResult, rawQueryRequest, resultColumns, sqlToRun, toRun } from './queryResult.utils';
 
 const minQty = { displayName: 'min_qty', valueType: 'number', value: '2' };
 
@@ -36,5 +36,13 @@ describe('resultColumns', () => {
       { key: '1', title: 'name' }
     ]);
     expect(resultColumns([])).toEqual([]);
+  });
+});
+
+describe('sqlToRun', () => {
+  it('runs the selection, or everything when nothing is selected', () => {
+    expect(sqlToRun('select 1;\nselect 2', 'select 2')).toBe('select 2');
+    expect(sqlToRun('select 1', '')).toBe('select 1');
+    expect(sqlToRun('select 1', ' \n')).toBe('select 1');
   });
 });

@@ -40,11 +40,6 @@ export function selectAllQuery(dbName: string, tableName: string): string {
   return `select * from ${tableReference(dbName, tableName)}`;
 }
 
-/** What Execute runs (v1 `getProcessedQuery`): the selected text, or everything when nothing is selected. */
-export function sqlToRun(text: string, selected: string): string {
-  return selected.trim() === '' ? text : selected;
-}
-
 const ALL_ROWS: Paging = { from: -1, size: -1 };
 
 /** `query/csv|xlsx` for the run's whole result. */
