@@ -4,7 +4,7 @@ import dayjs, { type Dayjs } from 'dayjs';
 import { GRID_NO_DRAG_CLASS } from '../../grid/DashboardGridView';
 import { FilterTitle } from './FilterTitle';
 import { groupThousands, ungroupThousands } from './numberInput.utils';
-import { DAY_MS, dayHandles, type SlicerKind, type SlicerRange } from './slicerFilter.utils';
+import { dayAt, dayIndexOf, type SlicerKind, type SlicerRange } from './slicerFilter.utils';
 
 /** An input's text as a number; `null` when empty or not a number. */
 function parseInput(text: string): number | null {
@@ -31,7 +31,6 @@ export function SlicerFilterView({ title, titleStyle, kind, bounds, range, step,
   const [dragging, setDragging] = useState<SlicerRange | null>(null);
   const [from, to] = dragging ?? range;
   const isDate = kind === 'date';
-  const handles = isDate ? dayHandles([from, to], bounds) : [from, to];
   // v1 `useFormat`: plain numbers are grouped by thousands; a date part (a year) is not.
   const grouping = kind === 'number' ? { formatter: (value: number | string | undefined) => groupThousands(String(value ?? '')), parser: ungroupThousands } : undefined;
 
@@ -42,6 +41,11 @@ export function SlicerFilterView({ title, titleStyle, kind, bounds, range, step,
   };
   const toNumber = (value: number | null, fallback: number) => (value === null ? fallback : Math.min(Math.max(value, bounds[0]), bounds[1]));
   const toDate = (value: Dayjs | null, fallback: number) => (value ? toNumber(value.valueOf(), fallback) : fallback);
+
+  // Dates slide by day, counted from the first one; a handle that stays keeps its exact time.
+  const handles = isDate ? [dayIndexOf(from, bounds[0]), dayIndexOf(to, bounds[0])] : [from, to];
+  const slid = ([start = handles[0]!, end = handles[1]!]: number[]): SlicerRange =>
+    isDate ? [start === handles[0] ? from : dayAt(start, bounds[0]), end === handles[1] ? to : dayAt(end, bounds[0])] : [start, end];
 
   return (
     <div className={`filter-widget filter-widget--padded ${GRID_NO_DRAG_CLASS}`}>
@@ -82,13 +86,13 @@ export function SlicerFilterView({ title, titleStyle, kind, bounds, range, step,
       <Slider
         className="filter-slider"
         range
-        min={bounds[0]}
-        max={bounds[1]}
-        step={isDate ? DAY_MS : (step ?? 1)}
-        value={[...handles]}
-        tooltip={isDate ? { formatter: value => dayjs(value).format('DD/MM/YYYY') } : undefined}
-        onChange={([start = from, end = to]) => setDragging([start, end])}
-        onChangeComplete={([start = from, end = to]) => commit([start, end])}
+        min={isDate ? 0 : bounds[0]}
+        max={isDate ? dayIndexOf(bounds[1], bounds[0]) : bounds[1]}
+        step={isDate ? 1 : (step ?? 1)}
+        value={handles}
+        tooltip={isDate ? { formatter: value => dayjs(dayAt(value ?? 0, bounds[0])).format('DD/MM/YYYY') } : undefined}
+        onChange={next => setDragging(slid(next))}
+        onChangeComplete={next => commit(slid(next))}
       />
     </div>
   );

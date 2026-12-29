@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TableResponse } from '@/core/query/VisualizationResponse';
-import { DAY_MS, dayHandles, slicerBounds, slicerKind, slicerRangeOf, slicerToControl } from './slicerFilter.utils';
+import { dayAt, dayIndexOf, slicerBounds, slicerKind, slicerRangeOf, slicerToControl } from './slicerFilter.utils';
 
 const column = (fieldType: string, scalar?: string) => ({
   values: [{ function: { class_name: 'min', field: { field_type: fieldType }, ...(scalar && { scalar_function: { class_name: scalar } }) } }]
@@ -55,37 +55,42 @@ describe('slicerRangeOf', () => {
   });
 });
 
-describe('dayHandles', () => {
-  const at = (month: number, day: number, hours = 0, minutes = 0) => new Date(2026, month, day, hours, minutes).getTime();
-  const endOf = (month: number, day: number) => new Date(2026, month, day, 23, 59, 59).getTime();
+describe('dayIndexOf / dayAt', () => {
+  const first = new Date(2026, 0, 1, 13, 20).getTime();
 
   it.each([
-    ['midnight', at(0, 1)],
-    ['the afternoon', at(0, 1, 13, 20)],
-    ['the morning', at(0, 1, 9, 5)]
-  ])('puts both ends on a step of their own day, counted from %s', (_, min) => {
-    const [from, to] = dayHandles([at(0, 5), endOf(3, 1)], [min, at(4, 10, 8)]);
-    expect([new Date(from).toDateString(), new Date(to).toDateString()]).toEqual([new Date(2026, 0, 5).toDateString(), new Date(2026, 3, 1).toDateString()]);
-    expect([(from - min) % DAY_MS, (to - min) % DAY_MS]).toEqual([0, 0]);
+    ['the first day, before the first time', new Date(2026, 0, 1), 0],
+    ['the first day, at its end', new Date(2026, 0, 1, 23, 59, 59, 999), 0],
+    ['the next day', new Date(2026, 0, 2), 1],
+    ['the day before', new Date(2025, 11, 31, 23, 59), -1],
+    ['another season', new Date(2026, 6, 1, 8), 181]
+  ])('counts %s', (_, time, index) => {
+    expect(dayIndexOf(time.getTime(), first)).toBe(index);
   });
 
-  it('puts one picked day on one step', () => {
-    const [from, to] = dayHandles([at(0, 5), endOf(0, 5)], [at(0, 1, 13), at(4, 10)]);
-    expect(from).toBe(to);
-  });
-
-  it('stays between the bounds', () => {
-    const bounds = [at(0, 1, 13), at(4, 10, 8)] as const;
-    expect(dayHandles(bounds, bounds)).toEqual(bounds);
-    expect(dayHandles([at(0, 1), endOf(4, 10)], bounds)).toEqual(bounds);
-    expect(dayHandles([at(0, 1), endOf(0, 1)], bounds)).toEqual([bounds[0], bounds[0]]);
-    expect(dayHandles([at(4, 10), endOf(4, 10)], bounds)).toEqual([bounds[1], bounds[1]]);
+  it('finds the start of each day of a year, clock changes included', () => {
+    for (let index = 0; index <= 365; index++) {
+      const start = dayAt(index, first);
+      expect(start).toBe(new Date(2026, 0, 1 + index).getTime());
+      expect(dayIndexOf(start, first)).toBe(index);
+    }
   });
 });
 
 describe('slicerToControl', () => {
   it('clears a range covering everything', () => {
     expect(slicerToControl([0, 100], [0, 100], 'number')).toEqual({});
+  });
+
+  it.each([
+    ['the end of the last day', new Date(2026, 4, 10, 23, 59, 59, 999)],
+    ['the afternoon', new Date(2026, 4, 10, 16, 45)]
+  ])('clears dates from the first day to the last, whose bound is in %s', (_, last) => {
+    const bounds = [new Date(2026, 0, 1, 9).getTime(), last.getTime()] as const;
+    const picked = (from: number, to: number) => [new Date(2026, 0, from).getTime(), new Date(2026, 4, to).getTime()] as const;
+    expect(slicerToControl(picked(1, 10), bounds, 'date')).toEqual({});
+    expect(slicerToControl(picked(2, 10), bounds, 'date')).toEqual({ min_value: ['2026-01-02 00:00:00'], max_value: ['2026-05-10 23:59:59'] });
+    expect(slicerToControl(picked(1, 9), bounds, 'date')).toEqual({ min_value: ['2026-01-01 00:00:00'], max_value: ['2026-05-09 23:59:59'] });
   });
 
   it('sends numbers as they are and dates as whole days', () => {

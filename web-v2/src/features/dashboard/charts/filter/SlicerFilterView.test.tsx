@@ -18,7 +18,7 @@ function Slicer({ kind, bounds, picked }: SlicerProps) {
   return (
     <>
       <SlicerFilterView kind={kind} bounds={bounds} range={slicerRangeOf(values, bounds, kind)} step={1} onChange={range => setValues(slicerToControl(range, bounds, kind))} />
-      <output>{JSON.stringify(values)}</output>
+      <output>{JSON.stringify(values ?? null)}</output>
     </>
   );
 }
@@ -60,11 +60,42 @@ describe('SlicerFilterView', () => {
       }
     });
 
+    it('clears the value once From is back on the first day', () => {
+      render(<Slicer kind="date" bounds={bounds} />);
+      move('from', 'right');
+      expect(values()).toEqual({ min_value: ['2026-01-02 00:00:00'], max_value: ['2026-05-10 23:59:59'] });
+      move('from', 'left');
+      expect(values()).toEqual({});
+    });
+
+    it('clears the value once To is back on the last day', () => {
+      render(<Slicer kind="date" bounds={bounds} />);
+      move('to', 'left');
+      expect(values()).toEqual({ min_value: ['2026-01-01 00:00:00'], max_value: ['2026-05-09 23:59:59'] });
+      move('to', 'right');
+      expect(values()).toEqual({});
+    });
+
+    it('leaves To at the end while only From moves', () => {
+      render(<Slicer kind="date" bounds={bounds} />);
+      move('from', 'right');
+      const to = screen.getAllByRole('slider')[1];
+      expect(to).toHaveAttribute('aria-valuenow', to?.getAttribute('aria-valuemax'));
+    });
+
     it('clears the value once it covers everything', () => {
       render(<Slicer kind="date" bounds={bounds} picked={{ ...picked, min_value: ['2026-01-01 00:00:00'] }} />);
       move('to', 'end');
       expect(values()).toEqual({});
     });
+  });
+
+  it('clears a number slicer moved back to its ends', () => {
+    render(<Slicer kind="number" bounds={[0, 100]} />);
+    move('from', 'right');
+    expect(values()).toEqual({ min_value: ['1'], max_value: ['100'] });
+    move('from', 'left');
+    expect(values()).toEqual({});
   });
 
   it('moves the ends of a number slicer by its step', () => {

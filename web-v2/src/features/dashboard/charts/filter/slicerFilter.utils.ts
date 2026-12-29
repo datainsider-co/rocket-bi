@@ -63,18 +63,17 @@ export function slicerRangeOf(values: ControlValues | undefined, bounds: SlicerR
   return from <= to ? [from, to] : [to, from];
 }
 
-/** The step of a date slicer. */
-export const DAY_MS = 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
-/**
- * Where the slider puts the picked days: on its day steps, counted from the first bound. Picked ends are the start and
- * the end of a day; the slider would round them to the nearest step, which can be the day before or after, and report
- * that day once the other handle moves.
- */
-export function dayHandles([from, to]: SlicerRange, [min, max]: SlicerRange): SlicerRange {
-  const start = min + Math.ceil((from - min) / DAY_MS) * DAY_MS;
-  const end = min + Math.floor((to - min) / DAY_MS) * DAY_MS;
-  return [Math.min(Math.max(start, min), max), to >= max ? max : Math.max(end, min)];
+/** Which local day a time is on, counted from the day of `first`. Rounded: a day is an hour off when the clocks change. */
+export function dayIndexOf(time: number, first: number): number {
+  return Math.round((new Date(time).setHours(0, 0, 0, 0) - new Date(first).setHours(0, 0, 0, 0)) / DAY_MS);
+}
+
+/** The start of a day counted from the day of `first`. */
+export function dayAt(index: number, first: number): number {
+  const start = new Date(first);
+  return new Date(start.getFullYear(), start.getMonth(), start.getDate() + index).getTime();
 }
 
 /**
@@ -82,7 +81,9 @@ export function dayHandles([from, to]: SlicerRange, [min, max]: SlicerRange): Sl
  * `yyyy-MM-dd` start and end of day. v1 sent epoch millis for a date column, which a date condition can't compare.
  */
 export function slicerToControl([from, to]: SlicerRange, bounds: SlicerRange, kind: SlicerKind): ControlValues {
-  if (from <= bounds[0] && to >= bounds[1]) return {};
+  // Dates are sent as whole days, so they cover the slider from its first day to its last, whatever the bounds' times.
+  const isWhole = kind === 'date' ? dayIndexOf(from, bounds[0]) <= 0 && dayIndexOf(to, bounds[1]) >= 0 : from <= bounds[0] && to >= bounds[1];
+  if (isWhole) return {};
   const [min, max] = kind === 'date' ? [formatDateTime(new Date(from)), formatDateTime(new Date(to), true)] : [String(from), String(to)];
   return { [ValueControlType.MinValue]: [min], [ValueControlType.MaxValue]: [max] };
 }
