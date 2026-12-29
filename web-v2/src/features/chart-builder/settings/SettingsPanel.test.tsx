@@ -56,6 +56,20 @@ describe('SettingsPanel', () => {
     expect(options()['plot_options']).toMatchObject({ series: { response: { total_profit: { y_axis: 1 } } } });
   });
 
+  it('draws one series of a column chart as a line, with a dash style and a width', async () => {
+    renderPanel(ChartType.Column);
+    await userEvent.click(screen.getByText('Display'));
+    expect(screen.queryByText('Dash style')).not.toBeInTheDocument();
+    expect(screen.queryByText('Line width')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('combobox', { name: /^Type/ }));
+    await userEvent.click(screen.getByTitle('Line'));
+    expect(options()['plot_options']).toMatchObject({ series: { response: { revenue: { type: 'line' } } } });
+    expect(screen.getByText('Dash style')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('combobox', { name: /^Line width/ }));
+    await userEvent.click(screen.getByTitle('10'));
+    expect(options()['plot_options']).toMatchObject({ series: { response: { revenue: { type: 'line', line_width: 10 } } } });
+  });
+
   it('shows the stack tab on areas only', () => {
     renderPanel(ChartType.Area);
     expect(screen.getByText('Stack')).toBeInTheDocument();

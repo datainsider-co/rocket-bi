@@ -22,6 +22,8 @@ import {
   legendStyleChanges,
   seriesChoicesOf,
   seriesPath,
+  seriesTypeChange,
+  seriesTypeChoices,
   seriesTypeOf,
   stackChanges,
   stackingOf,
@@ -96,6 +98,31 @@ describe('seriesTypeOf', () => {
 
   it('falls back to a line', () => {
     expect(seriesTypeOf({}, 'profit')).toBe('line');
+  });
+});
+
+describe('seriesTypeChoices', () => {
+  it.each([
+    [ChartType.Bar, ['bar', 'line', 'area', 'lollipop']],
+    [ChartType.Spline, ['spline', 'line', 'area', 'lollipop']],
+    [ChartType.Column, ['column', 'line', 'area', 'lollipop']],
+    [ChartType.LineInverted, ['column', 'line', 'area', 'lollipop']]
+  ])("lists the types of a %s chart's series", (chartType, types) => {
+    expect(seriesTypeChoices(chartType).map(choice => choice.value)).toEqual(types);
+  });
+
+  it('names the types', () => {
+    expect(seriesTypeChoices(ChartType.Bar).map(choice => choice.label)).toEqual(['Bar', 'Line', 'Area', 'Lollipop']);
+  });
+});
+
+describe('seriesTypeChange', () => {
+  it('shows the markers of a lollipop, whose heads they are', () => {
+    expect(seriesTypeChange('revenue', 'lollipop')).toEqual({ [seriesPath('revenue', 'type')]: 'lollipop', [seriesPath('revenue', 'marker.enabled')]: true });
+  });
+
+  it('leaves the markers of the other types', () => {
+    expect(seriesTypeChange('revenue', 'line')).toEqual({ [seriesPath('revenue', 'type')]: 'line' });
   });
 });
 
