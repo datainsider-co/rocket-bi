@@ -115,4 +115,15 @@ describe('SlicerFilterView', () => {
     await userEvent.type(screen.getByRole('spinbutton', { name: 'To' }), '30{Enter}');
     expect(values()).toEqual({ min_value: ['15'], max_value: ['30'] });
   });
+
+  it('names its handles, and reads a date as its day', () => {
+    const { unmount } = render(<Slicer kind="date" bounds={[new Date(2026, 0, 1).getTime(), new Date(2026, 4, 10).getTime()]} />);
+    move('from', 'right');
+    expect(screen.getByRole('slider', { name: 'From handle' })).toHaveAttribute('aria-valuetext', '02/01/2026');
+    expect(screen.getByRole('slider', { name: 'To handle' })).toHaveAttribute('aria-valuetext', '10/05/2026');
+    unmount();
+    render(<Slicer kind="number" bounds={[0, 100]} />);
+    expect(screen.getByRole('slider', { name: 'To handle' })).toHaveAttribute('aria-valuenow', '100');
+    expect(screen.getByRole('slider', { name: 'To handle' })).not.toHaveAttribute('aria-valuetext');
+  });
 });

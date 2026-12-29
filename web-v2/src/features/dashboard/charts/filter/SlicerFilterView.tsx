@@ -47,6 +47,8 @@ export function SlicerFilterView({ title, titleStyle, kind, bounds, range, step,
   const slid = ([start = handles[0]!, end = handles[1]!]: number[]): SlicerRange =>
     isDate ? [start === handles[0] ? from : dayAt(start, bounds[0]), end === handles[1] ? to : dayAt(end, bounds[0])] : [start, end];
 
+  const dayText = (day = 0) => dayjs(dayAt(day, bounds[0])).format('DD/MM/YYYY');
+
   return (
     <div className={`filter-widget filter-widget--padded ${GRID_NO_DRAG_CLASS}`}>
       <FilterTitle text={title} style={titleStyle} className="mb-2" />
@@ -90,7 +92,9 @@ export function SlicerFilterView({ title, titleStyle, kind, bounds, range, step,
         max={isDate ? dayIndexOf(bounds[1], bounds[0]) : bounds[1]}
         step={isDate ? 1 : (step ?? 1)}
         value={handles}
-        tooltip={isDate ? { formatter: value => dayjs(dayAt(value ?? 0, bounds[0])).format('DD/MM/YYYY') } : undefined}
+        tooltip={isDate ? { formatter: dayText } : undefined}
+        ariaLabelForHandle={['From handle', 'To handle']}
+        ariaValueTextFormatterForHandle={isDate ? dayText : undefined}
         onChange={next => setDragging(slid(next))}
         onChangeComplete={next => commit(slid(next))}
       />
