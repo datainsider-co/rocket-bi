@@ -113,6 +113,17 @@ describe('drop', () => {
     expect(items(run(newBuilderState(ChartType.Column), insert('x_axis', control)), 'x_axis')).toMatchObject([{ functionFamily: 'Dynamic', dynamicFunction: data }]);
   });
 
+  it('changes a control for another', () => {
+    const control = (id: number, title: string): DroppedField => {
+      const data = { id, display_name: title, chart_info_type: 'FunctionController' };
+      return { field: { class_name: 'chart_control_field', control_data: data }, columnName: title, tableName: '', dynamicFunction: data };
+    };
+    const added = run(newBuilderState(ChartType.Column), insert('x_axis', region), insert('sorting', control(50, 'Group by')));
+    const [before] = items(added, 'sorting');
+    const state = run(added, { type: 'changeItemField', zone: 'sorting', id: before?.id ?? 0, field: control(60, 'Split by') });
+    expect(items(state, 'sorting')).toMatchObject([{ id: before?.id, name: 'Split by', functionFamily: 'Dynamic', sorting: 'Ascending', dynamicFunction: { id: 60 } }]);
+  });
+
   it('reorders inside a zone, keeping the items', () => {
     const state = run(column(), insert('y_axis', field('total_profit', 'double'), 1), { type: 'drop', drop: { type: 'reorder', zoneId: 'y_axis', from: 1, to: 0 } });
     expect(items(state, 'y_axis').map(item => [item.id, item.name])).toEqual([

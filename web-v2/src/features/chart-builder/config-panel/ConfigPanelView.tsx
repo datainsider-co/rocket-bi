@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { BuilderData } from '@/core/chart-builder/BuilderData';
+import type { ChartControl } from '@/core/chart-builder/chartControls';
 import type { FunctionData } from '@/core/chart-builder/FunctionData';
 import type { JsonObject } from '@/core/json/json';
 import type { TableNode } from '../field-tree/fieldTree.utils';
@@ -17,6 +18,8 @@ export interface ConfigPanelViewProps {
   /** Picking a field by click (v1 "click here", a click on an item's name). */
   fields: {
     tables: readonly TableNode[];
+    /** The chart controls that can replace one in a zone: the function controllers. */
+    controls: readonly ChartControl[];
     onAdd: (zone: string, field: DroppedField) => void;
     onSwap: (zone: string, id: number, field: DroppedField) => void;
     /** "Edit Measure" in a measure's menu; none without a schema to edit (an ad hoc chart). */
@@ -39,7 +42,7 @@ export function ConfigPanelView({ data, onItemChange, onItemRemove, fields, filt
           key={`${data.chartType}.${zone.key}`}
           zone={zone}
           items={data.configs[zone.key] ?? []}
-          fields={{ tables: fields.tables, onAdd: field => fields.onAdd(zone.key, field), onSwap: (id, field) => fields.onSwap(zone.key, id, field), onEditMeasure: fields.onEditMeasure }}
+          fields={{ tables: fields.tables, controls: fields.controls, onAdd: field => fields.onAdd(zone.key, field), onSwap: (id, field) => fields.onSwap(zone.key, id, field), onEditMeasure: fields.onEditMeasure }}
           onChange={item => onItemChange(zone.key, item)}
           onConfig={item => setEdited({ zone: zone.key, item })}
           onRemove={id => onItemRemove(zone.key, id)}

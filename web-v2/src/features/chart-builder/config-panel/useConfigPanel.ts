@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from 'react';
+import { ChartInfoType } from '@/core/chart-builder/chartControls';
 import type { ConditionData } from '@/core/chart-builder/ConditionData';
 import type { FunctionData } from '@/core/chart-builder/FunctionData';
 import { useEditMeasure } from '../field-actions/EditMeasureContext';
@@ -18,12 +19,14 @@ export function useConfigPanel() {
   const fields = useMemo(
     () => ({
       tables,
+      // v1 listed every control, also those the zones refuse when dropped.
+      controls: controls.filter(control => control.infoType === ChartInfoType.FunctionController),
       // v1 `ConfigDraggable.handleSelectColumn`: a field picked by click goes last.
       onAdd: (zone: string, field: DroppedField) => dispatch({ type: 'drop', drop: { type: 'insert', zoneId: zone, index: items[zone]?.length ?? 0 }, field }),
       onSwap: (zone: string, id: number, field: DroppedField) => dispatch({ type: 'changeItemField', zone, id, field }),
       onEditMeasure
     }),
-    [tables, items, dispatch, onEditMeasure]
+    [tables, controls, items, dispatch, onEditMeasure]
   );
   const filter = useMemo(
     () => ({

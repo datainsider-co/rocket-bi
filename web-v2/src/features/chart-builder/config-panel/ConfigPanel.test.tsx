@@ -11,6 +11,7 @@ import type { JsonObject } from '@/core/json/json';
 import { QueryService } from '@/core/query/QueryService';
 import { visualizationResponseFromJson } from '@/core/query/VisualizationResponse';
 import { BuilderDndProvider } from '../dnd/BuilderDndProvider';
+import { droppedControl } from '../dnd/builderDnd.utils';
 import { BuilderProvider, useBuilder } from '../state/BuilderContext';
 import { ConfigPanel } from './ConfigPanel';
 
@@ -20,7 +21,24 @@ const widget = (id: number): JsonObject => {
   return found;
 };
 
-const controls: ChartControl[] = [{ id: 31, title: 'Revenue by country', chartType: 'column', infoType: 'Normal', data: { id: 31 } }];
+const defaultControls: ChartControl[] = [{ id: 31, title: 'Revenue by country', chartType: 'column', infoType: 'Normal', data: { id: 31 } }];
+
+const functionControl = (id: number, title: string): ChartControl => ({
+  id,
+  title,
+  chartType: 'tab_filter',
+  infoType: 'FunctionController',
+  data: { id, display_name: title, chart_info_type: 'FunctionController' }
+});
+
+/** Widget 31 with its x axis made from the control "Group by". */
+function controlledWidget(): JsonObject {
+  const copy = structuredClone(widget(31)) as { extra_data: { configs: { x_axis: JsonObject[] } } };
+  const [item] = copy.extra_data.configs.x_axis;
+  const control = droppedControl(functionControl(50, 'Group by'));
+  copy.extra_data.configs.x_axis = [{ ...item, name: 'Group by', function_family: 'Dynamic', field: control.field, dynamic_function: control.dynamicFunction ?? {} }];
+  return copy as unknown as JsonObject;
+}
 
 /** Shows the builder's data, to check what the panel changed. */
 function Probe() {
@@ -30,7 +48,7 @@ function Probe() {
 
 const dataOf = () => JSON.parse(screen.getByTestId('data').textContent ?? '{}') as { configs: Record<string, JsonObject[]>; filters: Record<string, JsonObject[]> };
 
-function renderPanel(widgetId: number) {
+function renderPanel(start: number | JsonObject, controls: readonly ChartControl[] = defaultControls) {
   const query = vi.fn<QueryService['query']>(async () =>
     visualizationResponseFromJson({
       class_name: 'json_table_response',
@@ -44,7 +62,7 @@ function renderPanel(widgetId: number) {
     <DiProvider container={container}>
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <AntApp>
-          <BuilderProvider start={{ widget: widget(widgetId) }} controls={controls} dashboardId={3}>
+          <BuilderProvider start={{ widget: typeof start === 'number' ? widget(start) : start }} controls={controls} dashboardId={3}>
             <BuilderDndProvider>
               <ConfigPanel />
               <Probe />
@@ -77,6 +95,37 @@ describe('ConfigPanel', () => {
     await user.click(screen.getByRole('button', { name: 'Function type of total_profit' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Maximum' }));
     expect(dataOf().configs['y_axis']?.[1]).toMatchObject({ name: 'total_profit', functionType: 'Maximum' });
+  });
+
+  it('swaps a chart control by its name', async () => {
+    const user = userEvent.setup();
+    renderPanel(controlledWidget(), [functionControl(60, 'Split by'), functionControl(50, 'Group by'), ...defaultControls]);
+    await user.click(screen.getByRole('button', { name: 'Change control of Group by' }));
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Group by', 'Split by']);
+    await user.click(within(menu).getByRole('menuitem', { name: 'Split by' }));
+    expect(screen.getByRole('button', { name: 'Change control of Split by' })).toHaveTextContent('Split by');
+    expect(dataOf().configs['x_axis']).toMatchObject([{ id: 336, name: 'Split by', dynamicFunction: { id: 60 } }]);
+  });
+
+  it('opens the control menu from the keyboard', async () => {
+    const user = userEvent.setup();
+    renderPanel(controlledWidget(), [functionControl(50, 'Group by')]);
+    screen.getByRole('button', { name: 'Change control of Group by' }).focus();
+    await user.keyboard('{Enter}');
+    expect(await screen.findByRole('menuitem', { name: 'Group by' })).toBeInTheDocument();
+  });
+
+  it('does not open the control menu after dragging the item by its name', async () => {
+    const user = userEvent.setup();
+    renderPanel(controlledWidget(), [functionControl(50, 'Group by')]);
+    const name = screen.getByRole('button', { name: 'Change control of Group by' });
+    await user.pointer([
+      { keys: '[MouseLeft>]', target: name, coords: { x: 0, y: 0 } },
+      { target: name, coords: { x: 40, y: 0 } },
+      { keys: '[/MouseLeft]', target: name }
+    ]);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
   it('renames an item and sets its top N in the Config dialog', async () => {
