@@ -59,24 +59,28 @@ export type SortableHeader = (header: TableHeader) => boolean;
 
 const ALL_SORTABLE: SortableHeader = () => true;
 
+export interface ColumnsInput {
+  readonly headers: readonly TableHeader[];
+  readonly sort?: TableSort;
+  readonly format?: CellNumberFormat;
+  readonly decorate?: DecorateColumn;
+  readonly sortable?: SortableHeader;
+  /** What the keys of groups without one start with. */
+  readonly groupKey?: string;
+}
+
 /**
  * Header tree → antd columns; leaves read the record cell under the header's key. Numbers align right, as in v1
  * (headers align by the table's options). Sortable leaves sort on the server; `sort` marks the sorted one. Each cell
  * carries its full text for its tooltip. Groups (a pivot table's columns across) have no key of their own, so they are
  * keyed by their place.
  */
-export function toColumns(
-  headers: readonly TableHeader[],
-  sort?: TableSort,
-  format: CellNumberFormat = String,
-  decorate?: DecorateColumn,
-  sortable: SortableHeader = ALL_SORTABLE,
-  groupKey = 'group'
-): TableColumnsType<TableRow> {
+export function toColumns(input: ColumnsInput): TableColumnsType<TableRow> {
+  const { headers, sort, format = String, decorate, sortable = ALL_SORTABLE, groupKey = 'group' } = input;
   return headers.map((header, index) => {
     if (header.children.length > 0) {
       const key = header.key || `${groupKey}-${index}`;
-      return { key, title: header.label, onHeaderCell: () => titled(header.label), children: toColumns(header.children, sort, format, decorate, sortable, key) };
+      return { key, title: header.label, onHeaderCell: () => titled(header.label), children: toColumns({ ...input, headers: header.children, groupKey: key }) };
     }
     const decoration = decorate?.(header);
     const cellFormat = decoration?.format ?? format;

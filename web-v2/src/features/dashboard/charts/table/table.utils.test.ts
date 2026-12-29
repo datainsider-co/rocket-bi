@@ -8,7 +8,7 @@ const response = visualizationResponseFromJson(responses.table_chart_setting) as
 
 describe('toColumns', () => {
   it('reads cells by header key and aligns numbers right', () => {
-    expect(toColumns(response.headers)).toMatchObject([
+    expect(toColumns({ headers: response.headers })).toMatchObject([
       { key: '0', title: 'region', dataIndex: ['record', '0'], align: 'left', ellipsis: { showTitle: false }, sorter: true, sortOrder: null },
       { key: '1', title: 'country', dataIndex: ['record', '1'], align: 'left', ellipsis: { showTitle: false }, sorter: true, sortOrder: null },
       { key: '2', title: 'item_type', dataIndex: ['record', '2'], align: 'left', ellipsis: { showTitle: false }, sorter: true, sortOrder: null },
@@ -17,7 +17,7 @@ describe('toColumns', () => {
   });
 
   it('gives each cell its full text for its tooltip', () => {
-    const [, , , revenue] = toColumns(response.headers, undefined, value => `$${value}`);
+    const [, , , revenue] = toColumns({ headers: response.headers, format: value => `$${value}` });
     const row = toRows(response.records, 0)[0];
     expect(revenue?.onHeaderCell?.({})).toEqual({ 'data-title': 'total_revenue' });
     const onCell = revenue && 'onCell' in revenue ? revenue.onCell : undefined;
@@ -26,14 +26,14 @@ describe('toColumns', () => {
 
   it('nests grouped headers', () => {
     const leaf: TableHeader = { key: '1', label: 'Online', isGroupBy: false, isTextLeft: false, formatterKey: '', children: [] };
-    const [column] = toColumns([{ ...leaf, key: 'g', label: 'Channel', children: [leaf] }]);
+    const [column] = toColumns({ headers: [{ ...leaf, key: 'g', label: 'Channel', children: [leaf] }] });
     expect(column).toMatchObject({ key: 'g', title: 'Channel', children: [{ dataIndex: ['record', '1'], title: 'Online' }] });
   });
 
   it("keys a pivot table's groups, which have no key, by their place", () => {
     const leaf = (key: string): TableHeader => ({ key, label: 'total_revenue', isGroupBy: false, isTextLeft: false, formatterKey: '', children: [] });
     const group = (label: string, children: TableHeader[]): TableHeader => ({ ...leaf(''), label, children });
-    const columns = toColumns([group('Offline', [group('C', [leaf('a')])]), group('Online', [leaf('b')])]);
+    const columns = toColumns({ headers: [group('Offline', [group('C', [leaf('a')])]), group('Online', [leaf('b')])] });
     expect(columns.map(column => column.key)).toEqual(['group-0', 'group-1']);
     expect(columns[0]).toMatchObject({ children: [{ key: 'group-0-0', children: [{ key: 'a' }] }] });
   });
@@ -51,12 +51,16 @@ describe('sorting', () => {
   const header = (label: string): TableHeader => ({ key: label, label, isGroupBy: false, isTextLeft: true, formatterKey: '', children: [] });
 
   it('marks the sorted column', () => {
-    const columns = toColumns([header('region'), header('country')], { column: 'country', direction: 'DESC' });
+    const columns = toColumns({ headers: [header('region'), header('country')], sort: { column: 'country', direction: 'DESC' } });
     expect(columns.map(column => (column as { sortOrder?: unknown }).sortOrder)).toEqual([null, 'descend']);
   });
 
   it('sorts only by the headers that can', () => {
-    const columns = toColumns([header('region'), header('country')], { column: 'country', direction: 'DESC' }, String, undefined, item => item.label === 'region');
+    const columns = toColumns({
+      headers: [header('region'), header('country')],
+      sort: { column: 'country', direction: 'DESC' },
+      sortable: item => item.label === 'region'
+    });
     expect(columns.map(column => (column as { sorter?: unknown }).sorter)).toEqual([true, false]);
     expect(columns.map(column => (column as { sortOrder?: unknown }).sortOrder)).toEqual([null, null]);
   });

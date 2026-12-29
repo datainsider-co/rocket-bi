@@ -140,7 +140,10 @@ function paginationOf(paging: Paging, total: number, onPageChange: (paging: Pagi
  */
 export function FlattenTableView(props: FlattenTableViewProps) {
   const { title, subtitle, response, paging, loading, onPageChange, sort, onSortChange, numberFormat, look, decorate, collapse, sortable, totals, paged = true, wide = false } = props;
-  const columns = useMemo(() => toColumns(response.headers, sort, numberFormat, decorate, sortable), [response.headers, sort, numberFormat, decorate, sortable]);
+  const columns = useMemo(
+    () => toColumns({ headers: response.headers, sort, format: numberFormat, decorate, sortable }),
+    [response.headers, sort, numberFormat, decorate, sortable]
+  );
   const scroll = useMemo(() => (wide ? WIDE : { x: countLeaves(response.headers) * MIN_COLUMN_WIDTH }), [wide, response.headers]);
   const flatRows = useMemo(() => toRows(response.records, paging.from), [response.records, paging.from]);
   const rows = collapse?.rows ?? flatRows;
