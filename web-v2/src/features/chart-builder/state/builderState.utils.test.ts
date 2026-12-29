@@ -359,6 +359,17 @@ describe("a column's conditional formatting", () => {
     });
   });
 
+  it.each(TABLES)('does not come back in a %s for a column that takes the name its own had before a rename', (chartType, rows, values) => {
+    const state = formatted(chartType, rows, values);
+    const sum = itemOf(state, values, 'total_revenue');
+    const renamed = run(state, { type: 'updateItem', zone: values, item: { ...sum, name: 'Rev' } });
+    const next = inTable(revenue, 'sales_2024');
+    const moved = run(renamed, { type: 'changeItemField', zone: values, id: sum.id, field: next });
+    expect(items(moved, values).map(item => item.name)).toContain('total_revenue');
+    expect(backgroundOf(moved)).toBeUndefined();
+    expect(formattersOf(moved)).toEqual([]);
+  });
+
   it('stays on another field when the column moves', () => {
     const profit = field('total_profit', 'double');
     const state = formatted(ChartType.PivotTable, 'rows', 'values', profit);

@@ -115,6 +115,16 @@ describe('formattingsAfterFieldChange', () => {
     expect(moved(options, next, [item(2, revenue, { name: 'Rev' })])).not.toBe(options);
   });
 
+  it('drops what a rename left under the name the column takes, unless another column had it', () => {
+    const renamed = { ...previous, name: 'Rev' };
+    const next = item(1, field('revenue', 'double', 'orders_2024'));
+    const options = optionsWith({ revenue: { color: basedOn(revenue) }, cost: { color: basedOn(cost) } });
+    const dropped = moved(options, next, [], undefined, renamed);
+    expect(get(dropped, 'options.conditional_formatting')).toEqual({ cost: { color: basedOn(cost) } });
+    expect(get(dropped, 'options.field_formatting')).toEqual({});
+    expect(moved(options, next, [item(2, revenue)], undefined, renamed)).toBe(options);
+  });
+
   it('changes nothing for the same field, another zone or another chart', () => {
     const options = optionsWith({ revenue: { color: basedOn(revenue, 'max') } });
     expect(moved(options, item(1, revenue))).toBe(options);

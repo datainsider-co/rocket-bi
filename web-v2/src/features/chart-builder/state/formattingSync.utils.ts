@@ -69,14 +69,17 @@ interface FieldChange {
 
 /**
  * After an item of `zone` took another field. Under a new name, the formatting of a name no column has any more goes: a
- * column that takes the name later would query the old field. Under the same name, the formattings on the old field move to the new one and its function, or go when it is
+ * column that takes the name later would query the old field. So does what a rename left under the new name, which no
+ * column had. Under the same name, the formattings on the old field move to the new one and its function, or go when it is
  * another kind of field; those on other fields stay, and all do while another column of the name is on the old field.
  */
-export function formattingsAfterFieldChange(chartType: string, zone: string, options: JsonObject, { previous, changed, after }: FieldChange): JsonObject {
+export function formattingsAfterFieldChange(chartType: string, zone: string, options: JsonObject, { previous, changed, before, after }: FieldChange): JsonObject {
   if (!isFormattedZone(chartType, zone)) return options;
   const key = vizKey(previous.name);
   const items = formattedItemsOf(chartType, after);
-  if (key !== vizKey(changed.name)) return withoutUnusedFormatting(options, previous.name, items);
+  if (key !== vizKey(changed.name)) {
+    return withoutUnusedFormatting(withoutUnusedFormatting(options, previous.name, items), changed.name, formattedItemsOf(chartType, before));
+  }
   if (isSameField(previous.field, changed.field) || isShared(changed, items, other => isSameField(other.field, previous.field))) return options;
   const moved = isSameFieldKind(previous.field, changed.field) ? { baseOnField: changed.field, summarization: functionClassOf(changed) } : undefined;
   return withFormattings(options, (config, owner) => {
