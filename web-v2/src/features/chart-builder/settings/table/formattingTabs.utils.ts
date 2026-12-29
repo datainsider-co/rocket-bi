@@ -270,9 +270,9 @@ export function defaultSummarization(formatType: string, field: unknown, grouped
 
 const functionOf = (column: ColumnChoice): JsonObject => ({ class_name: column.functionClass, field: column.field });
 
-/** The Summarization of a formatting; none where it changes nothing: listed rows, or a group by column's own field. */
+/** The Summarization of a formatting; none where it changes nothing: in listed rows, or where a plain column's cell is read as it is. */
 export function summarizationSetting(config: JsonObject, { column, grouped }: FormattingBase): { value: string; options: SettingOption[] } | undefined {
-  if (NOT_AGGREGATE.has(column.functionClass) && isSameField(config['baseOnField'], column.field)) return undefined;
+  if (NOT_AGGREGATE.has(column.functionClass) && readsOwnCell(config, functionOf(column))) return undefined;
   const options = summarizationOptions(asString(config['formatType']), config['baseOnField'], grouped);
   return options.length > 0 ? { value: summarizationOf(config, grouped, functionOf(column)), options } : undefined;
 }

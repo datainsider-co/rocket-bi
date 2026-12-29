@@ -44,8 +44,29 @@ describe('formatterColumnsOf', () => {
     expect(formatterColumnsOf(own, [column('total_revenue', 'avg')], true)).toMatchObject([{ function: { class_name: 'sum' } }]);
   });
 
-  it('never needs one for the own field of a group by column', () => {
-    expect(formatterColumnsOf(optionsWith({ color: config(region, { summarization: 'count' }) }, 'region'), [column('region', 'group', region)], true)).toEqual([]);
+  it.each([
+    ['string', 'count', 'count'],
+    ['string', 'count_distinct', 'count_distinct'],
+    ['string', 'group', 'count'],
+    ['datetime', 'count', 'count'],
+    ['bool', 'count', 'count']
+  ])('sums up the own %s field of a group by column (%s), which has no number of its own', (type, summarization, className) => {
+    const own = field('region', type);
+    const formatters = formatterColumnsOf(optionsWith({ color: config(own, { summarization }) }, 'region'), [column('region', 'group', own)], true);
+    expect(formatters).toMatchObject([{ function: { class_name: className, field: own }, is_calc_min_max: true, formatter_key: 'region_color' }]);
+  });
+
+  it('needs none for the own field of a group by column that is a number, or by field value', () => {
+    const units = field('units_sold', 'int32');
+    expect(formatterColumnsOf(optionsWith({ color: config(units, { summarization: 'count' }) }, 'units_sold'), [column('units_sold', 'group', units)], true)).toEqual([]);
+    const byValue = config(region, { format_type: 'fieldValue', summarization: 'first' });
+    expect(formatterColumnsOf(optionsWith({ color: byValue }, 'region'), [column('region', 'group', region)], true)).toEqual([]);
+  });
+
+  it('needs none for the own field of a listed column, though v1 saved a count', () => {
+    const counted = optionsWith({ color: config(region, { summarization: 'count' }) }, 'region');
+    expect(formatterColumnsOf(counted, [column('region', 'select', region)], false)).toEqual([]);
+    expect(formatterColumnsOf(counted, [column('region', 'select_distinct', region)], false)).toEqual([]);
   });
 
   it('has no range for first and last, nor for a text column', () => {
@@ -132,8 +153,17 @@ describe('readsOwnCell', () => {
     expect(readsOwnCell(own({ baseOnField: profit }), revenue['function'])).toBe(false);
   });
 
-  it.each(['group', 'select', 'select_distinct'])('takes the cell of a %s column as the field itself', className => {
+  it.each(['group', 'select', 'select_distinct'])('takes the cell of a number in a %s column as the field itself', className => {
     expect(readsOwnCell(own({ summarization: 'count' }), { class_name: className, field: field('total_revenue') })).toBe(true);
+  });
+
+  it('takes the text of a group by column for a field value only, that of a listed column always', () => {
+    const byRegion = (formatType: string) => ({ formatType, baseOnField: region, summarization: 'group' });
+    expect(readsOwnCell(byRegion('scale'), { class_name: 'group', field: region })).toBe(false);
+    expect(readsOwnCell(byRegion('rules'), { class_name: 'group', field: region })).toBe(false);
+    expect(readsOwnCell(byRegion('fieldValue'), { class_name: 'group', field: region })).toBe(true);
+    expect(readsOwnCell(byRegion('scale'), { class_name: 'select', field: region })).toBe(true);
+    expect(readsOwnCell(byRegion('scale'), { class_name: 'select_distinct', field: region })).toBe(true);
   });
 
   it('does not take a count for the text a field value needs', () => {

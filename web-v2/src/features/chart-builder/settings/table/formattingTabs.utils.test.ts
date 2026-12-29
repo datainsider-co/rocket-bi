@@ -26,6 +26,7 @@ import {
   savedFormatting,
   shownColumnsOf,
   summarizationOptions,
+  summarizationSetting,
   withBaseField,
   withFormatType,
   withValue,
@@ -380,6 +381,28 @@ describe('formatting by another field', () => {
     });
   });
 
+  describe('summarizationSetting', () => {
+    const own = (formatType: string, summarization: string) => ({ formatType, baseOnField: country, summarization });
+
+    it('lets a group by column on its own text pick how it is counted', () => {
+      expect(summarizationSetting(own('scale', 'count_distinct'), base(true))).toMatchObject({ value: 'count_distinct', options: [{ value: 'count' }, { value: 'count_distinct' }] });
+      expect(summarizationSetting(own('rules', 'group'), base(true))?.value).toBe('count');
+    });
+
+    it('is none where the cell itself is read: by field value, on a number, or in listed rows', () => {
+      expect(summarizationSetting(own('fieldValue', 'first'), base(true))).toBeUndefined();
+      const [units] = columnChoicesOf([{ name: 'units', function: { class_name: 'group', field: profit } }]);
+      expect(summarizationSetting({ formatType: 'scale', baseOnField: profit, summarization: 'group' }, base(true, units))).toBeUndefined();
+      const [listed] = columnChoicesOf([{ name: 'country', function: { class_name: 'select', field: country } }]);
+      expect(summarizationSetting(own('rules', 'count'), base(false, listed))).toBeUndefined();
+    });
+
+    it("stays for an aggregated column on its own function, to pick another", () => {
+      const [sum] = columnChoicesOf([{ name: 'profit', function: { class_name: 'sum', field: profit } }]);
+      expect(summarizationSetting({ formatType: 'scale', baseOnField: profit, summarization: 'sum' }, base(true, sum))?.value).toBe('sum');
+    });
+  });
+
   it('groups the fields by table to pick from', () => {
     expect(baseFieldGroups(baseFieldChoices(tables, 'scale', false)).map(group => [group.label, group.options.map(option => option.label)])).toEqual([
       ['Budget', ['Budget.target']],
@@ -393,5 +416,6 @@ describe('formatting by another field', () => {
     expect(savedFormatting({ ...stale, summarization: 'count' }, base(false))).toEqual(stale);
     const own = { formatType: 'fieldValue', baseOnField: country, summarization: 'group' };
     expect(savedFormatting(own, base(true))).toEqual(own);
+    expect(savedFormatting({ ...own, formatType: 'scale' }, base(true))).toEqual({ ...own, formatType: 'scale', summarization: 'count' });
   });
 });

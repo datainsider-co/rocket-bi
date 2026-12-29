@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { isEmpty, mapValues } from 'lodash-es';
 import { asRecord, asString, type JsonObject } from '@/core/json/json';
-import { formatterKeyOf, type FormatterType } from '@/core/chart-builder/formatterColumns';
+import { formatterKeyOf, readsOwnCell, type FormatterType } from '@/core/chart-builder/formatterColumns';
 import type { MinMaxValue, TableHeader } from '@/core/query/VisualizationResponse';
 import type { VizOptions } from '@/core/query/vizOptions';
 import type { CellNumberFormat, HeaderColumnOf } from './table.utils';
@@ -70,7 +70,9 @@ export function columnDecorationsOf({ options, columnOf, minMaxValues, formatter
       const config = enabledFormattingOf(conditional, type);
       const ownConfig = ownCellFormatting(conditional, type, queried);
       const ownCondition = ownConfig && { config: ownConfig, valueOf: (value: unknown) => value, total: totalValueOf(header), range };
-      if (ownConfig && ownConfig['summarization'] === queried['class_name']) return ownCondition;
+      // A group by column can hold `group` for a text, which only its count can color.
+      const counted = queried['class_name'] === 'group' && ownConfig && !readsOwnCell(ownConfig, queried);
+      if (ownConfig && ownConfig['summarization'] === queried['class_name'] && !counted) return ownCondition;
       const key = formatterKeyOf(name, type);
       const formatter = config && formatterOf?.(header, key);
       if (!formatter) return ownCondition;

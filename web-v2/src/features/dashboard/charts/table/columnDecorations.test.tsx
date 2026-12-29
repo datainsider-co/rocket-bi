@@ -105,6 +105,16 @@ describe('columnDecorationsOf', () => {
     expect(cellStyle?.('#ff0000', {})).toEqual({ backgroundColor: '#ff0000' });
   });
 
+  it("colors a group by column's text by its count when the server returned it, whatever was stored", () => {
+    const typed = { ...field('total_revenue'), field_type: 'string' };
+    const grouped = { ...column, function: { class_name: 'group', field: typed } };
+    const own = { ...byProfit, baseOnField: { ...baseOn('total_revenue'), fieldType: 'string' } };
+    for (const summarization of ['count', 'group']) {
+      const { cellStyle } = decorationOf({ backgroundColor: { ...own, summarization } }, undefined, grouped);
+      expect(cellStyle?.('Asia', { hidden: '0' })).toEqual({ backgroundColor: 'rgb(0, 0, 0)' });
+    }
+  });
+
   it("shows the icon of the formatter's rule", () => {
     const rules = { iconRules: [{ firstCondition: { conditionType: 'is', value: '5' }, value: '✅' }] };
     const { render: renderCell } = decorationOf({ icon: { ...byProfit, formatType: 'rules', rules } });

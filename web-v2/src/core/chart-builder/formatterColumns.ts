@@ -56,12 +56,18 @@ export function summarizationOf(config: JsonObject, grouped: boolean, columnFunc
 /** Functions that show the field as it is. */
 const PLAIN_FUNCTIONS = new Set(['group', 'select', 'select_distinct']);
 
-/** Whether a column's cell already is the value its formatting reads, so that it needs no formatter column. */
+/**
+ * Whether a column's cell already is the value its formatting reads, so that it needs no formatter column. A group by
+ * column's text or date has no place on a scale and matches no number: it is read by field value only, and counted
+ * otherwise, as v1 did. A table that lists rows can't count, though v1 saved `count` there too.
+ */
 export function readsOwnCell(config: JsonObject, columnFunction: unknown): boolean {
   const queried = asRecord(columnFunction);
   if (!isSameField(config['baseOnField'], queried['field'])) return false;
   const className = asString(queried['class_name']);
-  return PLAIN_FUNCTIONS.has(className) || summarizationOf(config, true, queried) === className;
+  if (!PLAIN_FUNCTIONS.has(className)) return summarizationOf(config, true, queried) === className;
+  const type = asString(toStoredKeys(asRecord(config['baseOnField']))['field_type']);
+  return className !== 'group' || config['formatType'] === 'fieldValue' || isNumberType(type);
 }
 
 /** v1 `ConditionalFormattingUtils.canEnableMinMax`: numbers and aggregates have a range, first and last don't. */
