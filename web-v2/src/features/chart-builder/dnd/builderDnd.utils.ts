@@ -1,8 +1,8 @@
 import { isRecord } from '@/core/json/json';
 import type { BuilderData } from '@/core/chart-builder/BuilderData';
 import { chartTypeInfoOf, SORTING_ZONE, type ZoneConfig } from '@/core/chart-builder/chartCatalogue';
-import { ChartInfoType, type ChartControl } from '@/core/chart-builder/chartControls';
-import type { ConditionData } from '@/core/chart-builder/ConditionData';
+import { ChartInfoType, controlValuesOf, type ChartControl } from '@/core/chart-builder/chartControls';
+import { conditionNameOf, hasConditionField, type ConditionData } from '@/core/chart-builder/ConditionData';
 import type { FunctionData } from '@/core/chart-builder/FunctionData';
 import { FieldKind, fieldKindOf } from '@/core/chart-builder/functions';
 import type { DragSource, DropAction, TransferModeOf, ZoneId, ZoneRules } from '@/shared/field-dnd/fieldDnd.utils';
@@ -44,10 +44,12 @@ export function filterGroupsOf(data: BuilderData): [groupId: number, conditions:
   return Object.entries(data.filters).map(([key, conditions]) => [Number(key), conditions]);
 }
 
+const CONTROL_FIELD = { class_name: 'chart_control_field' };
+
 /** A chart control dropped as a field (v1 `ChartControlField`): the control's data is the item's dynamic function. */
 export function droppedControl(control: ChartControl): DroppedField {
   return {
-    field: { class_name: 'chart_control_field', db_name: '', tbl_name: '', field_name: '', field_type: '', control_data: control.data },
+    field: { ...CONTROL_FIELD, db_name: '', tbl_name: '', field_name: '', field_type: '', control_data: control.data },
     columnName: control.title,
     tableName: '',
     dynamicFunction: control.data
@@ -91,12 +93,16 @@ function conditionAt(data: BuilderData, zoneId: ZoneId, index: number): Conditio
 
 /**
  * What a config zone takes (v1 `ConfigBuilder.disabledDropConfig`): columns, function controllers among the chart
- * controls (they pick the columns), items of other zones and conditions.
+ * controls (they pick the columns), items of other zones and conditions, except one that has no column yet.
  */
-function acceptsInConfig(source: DragSource): boolean {
+function acceptsInConfig(source: DragSource, data: BuilderData): boolean {
+  if (source.kind === 'zone') {
+    const condition = conditionAt(data, source.zoneId, source.index);
+    return !condition || hasConditionField(condition);
+  }
   const payload = treePayloadOf(source);
   if (payload?.kind === 'control') return payload.control.infoType === ChartInfoType.FunctionController;
-  return source.kind === 'zone' || payload !== undefined;
+  return payload !== undefined;
 }
 
 /** A field can be filtered when it is a column; measures and chart controls can't (v1 `FilterDraggable`). */
@@ -106,11 +112,13 @@ const filterable = (field: DroppedField | FunctionData | undefined) => {
 };
 
 /**
- * What the Filters zone takes: columns, items of the config zones, other conditions. A chart control steers a
- * condition from its editor (Chart Control mode) rather than being dropped.
+ * What the Filters zone takes: columns, items of the config zones, other conditions, and the chart controls with a
+ * value to filter by (v1 `FilterItem.chartControls`), whose condition then asks for its column.
  */
 function acceptsInFilter(source: DragSource, data: BuilderData): boolean {
-  if (source.kind === 'external') return treePayloadOf(source)?.kind === 'column' && filterable(droppedOf(source));
+  const payload = treePayloadOf(source);
+  if (payload?.kind === 'control') return controlValuesOf(payload.control.chartType).length > 0;
+  if (source.kind === 'external') return filterable(payload?.field);
   return isFilterZone(source.zoneId) || filterable(itemAt(data, source.zoneId, source.index));
 }
 
@@ -118,7 +126,7 @@ function acceptsInFilter(source: DragSource, data: BuilderData): boolean {
 export function builderZoneRules(data: BuilderData): ZoneRules {
   const config = configZonesOf(data.chartType).map(zone => [
     zone.key,
-    { size: data.configs[zone.key]?.length ?? 0, maxItems: zone.maxItems, accepts: acceptsInConfig }
+    { size: data.configs[zone.key]?.length ?? 0, maxItems: zone.maxItems, accepts: (source: DragSource) => acceptsInConfig(source, data) }
   ]);
   if (!hasFilterZone(data.chartType)) return Object.fromEntries(config);
   const accepts = (source: DragSource) => acceptsInFilter(source, data);
@@ -179,5 +187,6 @@ export function dragLookOf(source: DragSource, data: BuilderData): FieldLook | u
   const item = itemAt(data, source.zoneId, source.index);
   if (item) return fieldLookOf(item.field, item.name);
   const condition = conditionAt(data, source.zoneId, source.index);
-  return condition && fieldLookOf(condition.field, condition.columnName ?? '');
+  // Without its column, a condition is only the control it came from.
+  return condition && fieldLookOf(hasConditionField(condition) ? condition.field : CONTROL_FIELD, conditionNameOf(condition));
 }

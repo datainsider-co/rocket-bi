@@ -1,7 +1,7 @@
-import { asRecord, type JsonObject } from '@/core/json/json';
+import { asNumber, asRecord, type JsonObject } from '@/core/json/json';
 import { builderDataFromJson, builderDataToJson, type BuilderData } from '@/core/chart-builder/BuilderData';
 import { chartTypeInfoOf, defaultFunctionOf, newFunctionData, SORTING_ZONE, type ZoneConfig } from '@/core/chart-builder/chartCatalogue';
-import { newConditionData, type ConditionData } from '@/core/chart-builder/ConditionData';
+import { hasConditionField, newConditionData, newControlCondition, type ConditionData } from '@/core/chart-builder/ConditionData';
 import { suggestConfigs } from '@/core/chart-builder/configSuggestion';
 import { defaultVizOptions, vizOptionsForType } from '@/core/chart-builder/defaultVizOptions';
 import { convertFunctions } from '@/core/chart-builder/functionConvertor';
@@ -61,7 +61,10 @@ export type BuilderAction =
   | { type: 'removeItem'; zone: string; id: number }
   /** Another column picked for an item (v1 `ConfigDraggable.handleChangeField`). */
   | { type: 'changeItemField'; zone: string; id: number; field: DroppedField }
-  /** A field dropped into the Filter zone: into the and-group `groupId` at `index` (default last), or a new or-group. */
+  /**
+   * A field, or a chart control to take values from, dropped into the Filter zone: into the and-group `groupId` at
+   * `index` (default last), or a new or-group.
+   */
   | { type: 'addCondition'; field: DroppedField; groupId?: number; index?: number }
   /** A condition dragged to `index` of the and-group `groupId`, or into a new or-group. */
   | { type: 'moveCondition'; from: ConditionAt; to: { groupId?: number; index: number } }
@@ -215,7 +218,8 @@ const groupIdsOf = (filters: BuilderData['filters']) => Object.values(filters).f
 function addCondition(state: BuilderState, field: DroppedField, groupId: number | undefined, index: number | undefined): BuilderState {
   const { filters } = state.data;
   const group = groupId ?? nextId(groupIdsOf(filters));
-  const condition = newConditionData({ ...field, id: nextId(idsOf(Object.values(filters).flat())), groupId: group });
+  const ids = { id: nextId(idsOf(Object.values(filters).flat())), groupId: group };
+  const condition = field.dynamicFunction ? newControlCondition({ ...ids, controlId: asNumber(field.dynamicFunction['id']) }) : newConditionData({ ...field, ...ids });
   const conditions = filters[group] ?? [];
   return withFilters(state, { ...filters, [group]: conditions.toSpliced(index ?? conditions.length, 0, condition) });
 }
@@ -247,16 +251,20 @@ function updateCondition(state: BuilderState, condition: ConditionData): Builder
 
 /**
  * The condition on another column: it keeps its condition and values while the column is the same kind, else it
- * starts over as a field just dropped (v1 `ChartUtils.setDefaultValue`).
+ * starts over as a field just dropped (v1 `ChartUtils.setDefaultValue`). One without a column yet starts as a field
+ * just dropped, on its chart control.
  */
+function conditionOnField(condition: ConditionData, dropped: DroppedField): ConditionData {
+  const { id, groupId, controlId } = condition;
+  // First: `isSameFieldKind` takes a missing field for a number.
+  if (!hasConditionField(condition)) return { ...newConditionData({ ...dropped, id, groupId }), ...(controlId !== undefined && { controlId }) };
+  if (!isSameFieldKind(condition.field, dropped.field)) return newConditionData({ ...dropped, id, groupId });
+  return { ...condition, field: dropped.field, columnName: dropped.columnName, tableName: dropped.tableName, isNested: dropped.isNested ?? false };
+}
+
 function changeConditionField(state: BuilderState, groupId: number, id: number, dropped: DroppedField): BuilderState {
-  const group = state.data.filters[groupId];
-  const condition = group?.find(current => current.id === id);
-  if (!group || !condition) return state;
-  const changed = isSameFieldKind(condition.field, dropped.field)
-    ? { ...condition, field: dropped.field, columnName: dropped.columnName, tableName: dropped.tableName, isNested: dropped.isNested ?? false }
-    : newConditionData({ ...dropped, id, groupId });
-  return updateCondition(state, changed);
+  const condition = state.data.filters[groupId]?.find(current => current.id === id);
+  return condition ? updateCondition(state, conditionOnField(condition, dropped)) : state;
 }
 
 /** v1 `ConfigBuilderStore.removeFilter`: an empty group goes too. */

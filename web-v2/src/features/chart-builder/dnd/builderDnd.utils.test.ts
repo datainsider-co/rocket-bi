@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { BuilderData } from '@/core/chart-builder/BuilderData';
 import type { ChartControl } from '@/core/chart-builder/chartControls';
 import { ChartType } from '@/core/chart-builder/chartType';
-import { newConditionData } from '@/core/chart-builder/ConditionData';
+import { newConditionData, newControlCondition } from '@/core/chart-builder/ConditionData';
 import { functionDataFromJson } from '@/core/chart-builder/FunctionData';
 import { resolveDrop, type DragSource } from '@/shared/field-dnd/fieldDnd.utils';
 import type { FieldTreePayload } from '../field-tree/fieldTree.utils';
@@ -33,6 +33,8 @@ const column = (value: DroppedField) => fromTree({ kind: 'column', field: value 
 
 const control = (infoType: ChartControl['infoType']): ChartControl => ({ id: 9, title: 'Group by', chartType: 'tab_filter', infoType, data: { id: 9 } });
 
+const controlFromTree = (chartType: string, infoType: ChartControl['infoType'] = 'Normal') => fromTree({ kind: 'control', control: { ...control(infoType), chartType } });
+
 const item = (id: number, name: string, type = 'string', overrides: Record<string, unknown> = {}) =>
   functionDataFromJson({ id, name, function_family: 'Group By', field: field(name, type), sorting: 'Unsorted', is_nested: false, column_name: name, table_name: 'sales', ...overrides });
 
@@ -47,6 +49,9 @@ const data: BuilderData = {
   },
   filters: { '4': [condition(1, 4, 'country'), condition(2, 4, 'city')] }
 };
+
+/** Group 4 followed by a condition on a control that has no column yet. */
+const withUnpicked: BuilderData = { ...data, filters: { '4': [...(data.filters['4'] ?? []), newControlCondition({ id: 3, groupId: 4, controlId: 9 })] } };
 
 describe('zone ids', () => {
   it('names a filter group and reads it back', () => {
@@ -112,12 +117,28 @@ describe('builderZoneRules', () => {
     expect(accepts('sorting', { kind: 'zone', zoneId: 'filters:4', index: 0 })).toBe(true);
   });
 
-  it('takes columns, column items and conditions into the filters, not measures or controls', () => {
+  it('takes columns, column items and conditions into the filters, not measures', () => {
     expect(accepts('filters', column(region))).toBe(true);
     expect(accepts('filters', column(measure))).toBe(false);
-    expect(accepts('filters:4', fromTree({ kind: 'control', control: control('Normal') }))).toBe(false);
     expect(accepts('filters:4', { kind: 'zone', zoneId: 'x_axis', index: 0 })).toBe(true);
     expect(accepts('filters:4', { kind: 'zone', zoneId: 'filters:4', index: 1 })).toBe(true);
+  });
+
+  it.each(['filters', 'filters:4'])('takes the chart controls that give a value into %s, not numbers and tables', zoneId => {
+    expect(accepts(zoneId, controlFromTree(ChartType.TabFilter))).toBe(true);
+    expect(accepts(zoneId, controlFromTree(ChartType.TabFilter, 'FunctionController'))).toBe(true);
+    expect(accepts(zoneId, controlFromTree(ChartType.DateSelectFilter))).toBe(true);
+    expect(accepts(zoneId, controlFromTree(ChartType.Number))).toBe(false);
+    expect(accepts(zoneId, controlFromTree(ChartType.Table))).toBe(false);
+  });
+
+  it('keeps a condition without its column in the filters', () => {
+    const unpickedRules = builderZoneRules(withUnpicked);
+    const source = { kind: 'zone', zoneId: 'filters:4', index: 2 } as const;
+    expect(unpickedRules['legend_optional']?.accepts?.(source)).toBe(false);
+    expect(unpickedRules['sorting']?.accepts?.(source)).toBe(false);
+    expect(unpickedRules['filters']?.accepts?.(source)).toBe(true);
+    expect(unpickedRules['legend_optional']?.accepts?.({ ...source, index: 0 })).toBe(true);
   });
 
   it('keeps chart control items and measures out of the filters', () => {
@@ -165,6 +186,13 @@ describe('builderActionOf', () => {
   it('adds a tree column as a new group, or into a group at the index', () => {
     expect(builderActionOf({ type: 'insert', zoneId: FILTER_ZONE, index: 0 }, column(region), data)).toEqual({ type: 'addCondition', field: region, groupId: undefined, index: 0 });
     expect(builderActionOf({ type: 'insert', zoneId: 'filters:4', index: 1 }, column(region), data)).toEqual({ type: 'addCondition', field: region, groupId: 4, index: 1 });
+  });
+
+  it('adds a control as a new group, or into a group at the index', () => {
+    const source = controlFromTree(ChartType.TabFilter);
+    const added = droppedControl(control('Normal'));
+    expect(builderActionOf({ type: 'insert', zoneId: FILTER_ZONE, index: 0 }, source, data)).toEqual({ type: 'addCondition', field: added, groupId: undefined, index: 0 });
+    expect(builderActionOf({ type: 'insert', zoneId: 'filters:4', index: 1 }, source, data)).toEqual({ type: 'addCondition', field: added, groupId: 4, index: 1 });
   });
 
   it('reorders a zone or a group', () => {
@@ -228,6 +256,14 @@ describe('dragLookOf', () => {
     expect(dragLookOf(fromTree({ kind: 'control', control: control('Normal') }), data)?.title).toBe('Group by');
     expect(dragLookOf({ kind: 'zone', zoneId: 'y_axis', index: 0 }, data)).toEqual({ title: 'revenue', icon: { kind: 'type', type: 'double' }, italic: false });
     expect(dragLookOf({ kind: 'zone', zoneId: 'filters:4', index: 1 }, data)?.title).toBe('city');
+  });
+
+  it('shows a condition without its column as a control still asking for one', () => {
+    expect(dragLookOf({ kind: 'zone', zoneId: 'filters:4', index: 2 }, withUnpicked)).toEqual({
+      title: 'Select field',
+      icon: { kind: 'image', src: expect.stringContaining('/chart-builder/charts/') },
+      italic: false
+    });
   });
 
   it('shows nothing for what is not there', () => {

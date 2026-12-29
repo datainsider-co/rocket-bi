@@ -312,6 +312,33 @@ describe('conditions', () => {
     expect(changed.data.filters['1']).toMatchObject([{ id: 1, groupId: 1, columnName: 'total_revenue', subType: 'equal', familyType: 'number', allValues: [] }]);
   });
 
+  const control: DroppedField = { field: { class_name: 'chart_control_field', control_data: { id: 12 } }, columnName: 'Group by', tableName: '', dynamicFunction: { id: 12 } };
+
+  it('adds a condition on a control without field, as a new group or into one', () => {
+    const state = run(withRegion(), { type: 'addCondition', field: control }, { type: 'addCondition', field: control, groupId: 1, index: 0 });
+    expect(state.data.filters['2']).toMatchObject([{ id: 2, groupId: 2, controlId: 12, field: {} }]);
+    expect(state.data.filters['1']).toMatchObject([{ id: 3, groupId: 1, controlId: 12, field: {} }, { id: 1 }]);
+  });
+
+  it('gives the setting no filter and saves no field until one is picked', () => {
+    const state = run(column(), { type: 'addCondition', field: control });
+    expect(builderSettingOf(state)).toStrictEqual(builderSettingOf(column()));
+    const [saved] = Object.values(asRecord(builderExtraDataOf(state)['filters'])).flat();
+    expect(saved).toMatchObject({ control_id: 12 });
+    expect(saved).not.toHaveProperty('field');
+    expect(builderStateOf({ setting: {}, extra_data: builderExtraDataOf(state) }).data).toEqual(state.data);
+  });
+
+  it.each([
+    ['datetime', 'Date histogram', 'between', 'date_range'],
+    ['double', 'number', 'equal', 'text'],
+    ['string', 'string', 'in', 'multi_select']
+  ])('keeps the control when a %s field is picked', (type, familyType, subType, currentInputType) => {
+    const picked = field('picked', type);
+    const state = run(column(), { type: 'addCondition', field: control }, { type: 'changeConditionField', groupId: 1, id: 1, field: picked });
+    expect(state.data.filters['1']).toMatchObject([{ id: 1, controlId: 12, field: picked.field, columnName: 'picked', familyType, subType, currentInputType, allValues: [] }]);
+  });
+
   it('ignores an unknown condition', () => {
     const state = withRegion();
     expect(run(state, { type: 'changeConditionField', groupId: 1, id: 5, field: revenue })).toBe(state);

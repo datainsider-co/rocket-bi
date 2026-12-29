@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { App as AntApp } from 'antd';
 import { DiProvider } from '@/app/di/DiContext';
@@ -12,8 +12,11 @@ import { QueryService } from '@/core/query/QueryService';
 import { visualizationResponseFromJson } from '@/core/query/VisualizationResponse';
 import { BuilderDndProvider } from '../dnd/BuilderDndProvider';
 import { droppedControl } from '../dnd/builderDnd.utils';
+import { ControlListView } from '../field-tree/ControlListView';
+import type { FieldNode, TableNode } from '../field-tree/fieldTree.utils';
 import { BuilderProvider, useBuilder } from '../state/BuilderContext';
 import { ConfigPanel } from './ConfigPanel';
+import { FieldChoicesContext } from './FieldChoicesContext';
 
 const widget = (id: number): JsonObject => {
   const found = stored.widgets.find(item => item.id === id);
@@ -30,6 +33,55 @@ const functionControl = (id: number, title: string): ChartControl => ({
   infoType: 'FunctionController',
   data: { id, display_name: title, chart_info_type: 'FunctionController' }
 });
+
+const fieldNode = (name: string, type: string, role: FieldNode['role'] = 'column'): FieldNode => ({
+  kind: 'field',
+  key: `sales:${name}`,
+  title: name,
+  type,
+  role,
+  dropped: { field: { class_name: 'table_field', db_name: 'db', tbl_name: 'sales', field_name: name, field_type: type }, columnName: name, tableName: 'sales' }
+});
+
+const tables: TableNode[] = [{ key: 'sales', title: 'sales', items: [fieldNode('city', 'string'), fieldNode('order_date', 'datetime'), fieldNode('margin', 'double', 'measure')] }];
+
+/** Widget 31 without filters, or with one on a control whose column is still to pick, as v1 saves it. */
+function filteredWidget(filters: JsonObject): JsonObject {
+  const copy = structuredClone(widget(31)) as { extra_data: JsonObject };
+  copy.extra_data['filters'] = filters;
+  return copy as unknown as JsonObject;
+}
+
+const unpickedFilter = {
+  '7': [
+    {
+      id: 5,
+      group_id: 7,
+      is_nested: false,
+      family_type: 'string',
+      sub_type: 'in',
+      all_values: [],
+      current_input_type: 'multi_select',
+      filter_mode_selected: 'range',
+      current_option_selected: 'in',
+      control_id: 31
+    }
+  ]
+};
+
+/** Drags a control of the list into a zone. jsdom lays nothing out: the zone gets a box under the pointer, all else is far away. */
+async function dragControl(user: UserEvent, title: string, zoneId: string) {
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    return this.getAttribute('data-zone-id') === zoneId ? new DOMRect(0, 0, 100, 100) : new DOMRect(5000, 5000, 10, 10);
+  });
+  const label = within(screen.getByRole('list', { name: 'Chart controls' })).getByText(title);
+  await user.pointer([
+    { keys: '[MouseLeft>]', target: label, coords: { x: 40, y: 40 } },
+    { target: label, coords: { x: 50, y: 50 } },
+    { target: label, coords: { x: 60, y: 60 } }
+  ]);
+  await user.pointer([{ keys: '[/MouseLeft]', target: label, coords: { x: 60, y: 60 } }]);
+}
 
 /** Widget 31 with its x axis made from the control "Group by". */
 function controlledWidget(): JsonObject {
@@ -64,7 +116,10 @@ function renderPanel(start: number | JsonObject, controls: readonly ChartControl
         <AntApp>
           <BuilderProvider start={{ widget: typeof start === 'number' ? widget(start) : start }} controls={controls} dashboardId={3}>
             <BuilderDndProvider>
-              <ConfigPanel />
+              <FieldChoicesContext value={tables}>
+                <ConfigPanel />
+              </FieldChoicesContext>
+              <ControlListView controls={controls} />
               <Probe />
             </BuilderDndProvider>
           </BuilderProvider>
@@ -74,6 +129,8 @@ function renderPanel(start: number | JsonObject, controls: readonly ChartControl
   );
   return { query };
 }
+
+afterEach(() => vi.restoreAllMocks());
 
 describe('ConfigPanel', () => {
   it("shows the chart type's zones, Sorting and the filters", () => {
@@ -185,6 +242,71 @@ describe('ConfigPanel', () => {
     await user.click(screen.getByRole('button', { name: 'Apply' }));
     expect(Object.values(dataOf().filters)[0]?.[0]).toMatchObject({ controlId: 31, allValues: ['selected_value'] });
     expect(screen.getByText('Revenue by country: Selected value')).toBeInTheDocument();
+  });
+
+  it("asks for the field, then the control's value", async () => {
+    const user = userEvent.setup();
+    renderPanel(filteredWidget({}));
+    await dragControl(user, 'Revenue by country', 'filters');
+    expect(Object.values(dataOf().filters)).toMatchObject([[{ controlId: 31, field: {} }]]);
+    expect(screen.getByRole('button', { name: 'Select field' })).toBeInTheDocument();
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['city', 'order_date']);
+    await user.click(within(menu).getByRole('menuitem', { name: 'city' }));
+    expect(await screen.findByRole('radio', { name: 'Chart Control' })).toBeChecked();
+    expect(screen.getByRole('button', { name: 'Change field of filter city' })).toBeInTheDocument();
+    await user.click(screen.getByRole('combobox', { name: 'Control values' }));
+    await user.click(await screen.findByText('Selected value', { selector: '.ant-select-item-option-content' }));
+    await user.click(screen.getByRole('button', { name: 'Apply' }));
+    expect(Object.values(dataOf().filters)).toMatchObject([[{ controlId: 31, columnName: 'city', allValues: ['selected_value'] }]]);
+  });
+
+  it('asks for the field of a control dropped into an and-group', async () => {
+    const user = userEvent.setup();
+    renderPanel(filteredWidget(unpickedFilter));
+    await dragControl(user, 'Revenue by country', 'filters:7');
+    expect(dataOf().filters['7']).toMatchObject([{ id: 5 }, { id: 6, controlId: 31, field: {} }]);
+    await user.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'order_date' }));
+    expect(dataOf().filters['7']).toMatchObject([{ id: 5, field: {} }, { id: 6, controlId: 31, familyType: 'Date histogram' }]);
+  });
+
+  it('does not take a control without values into the filters', async () => {
+    const user = userEvent.setup();
+    renderPanel(filteredWidget({}), [{ id: 40, title: 'Total', chartType: 'kpi', infoType: 'Normal', data: { id: 40 } }]);
+    await dragControl(user, 'Total', 'filters');
+    expect(dataOf().filters).toEqual({});
+  });
+
+  it('keeps a condition left without a field, to pick it later', async () => {
+    const user = userEvent.setup();
+    renderPanel(filteredWidget({}));
+    await dragControl(user, 'Revenue by country', 'filters');
+    await screen.findByRole('menu');
+    await user.click(document.body);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Select field' })).not.toHaveClass('ant-dropdown-open'));
+    expect(Object.values(dataOf().filters)).toMatchObject([[{ controlId: 31, field: {} }]]);
+    await user.click(screen.getByRole('button', { name: 'Select field' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'city' }));
+    expect(await screen.findByRole('radio', { name: 'Chart Control' })).toBeChecked();
+  });
+
+  it('opens a stored condition without a field quietly, and asks for the field before the values', async () => {
+    const user = userEvent.setup();
+    const { query } = renderPanel(filteredWidget(unpickedFilter));
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Edit filter Select field' }));
+    expect(await screen.findByRole('menuitem', { name: 'city' })).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: 'Chart Control' })).not.toBeInTheDocument();
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it('does not open the editor when a condition only changes its field', async () => {
+    const user = userEvent.setup();
+    renderPanel(31);
+    await user.click(screen.getByRole('button', { name: 'Change field of filter region' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'city' }));
+    expect(screen.getByRole('button', { name: 'Change field of filter city' })).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: 'Chart Control' })).not.toBeInTheDocument();
   });
 
   it('removes a condition with its group', async () => {

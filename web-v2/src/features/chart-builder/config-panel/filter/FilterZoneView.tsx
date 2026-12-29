@@ -8,6 +8,7 @@ import { DropHintView } from '../DropHintView';
 import { filterableField } from '../fieldMenu.utils';
 import { ZoneTitleView } from '../ZoneTitleView';
 import { ConditionItemView } from './ConditionItemView';
+import { useFieldRequest } from './useFieldRequest';
 import '../ConfigPanel.css';
 
 export interface FilterZoneViewProps {
@@ -27,6 +28,7 @@ export interface FilterZoneViewProps {
  * v1 the hint stays under the groups, so a group can also be added by click.
  */
 export function FilterZoneView({ groups, chipsOf, renderEditor, onRemove, tables, onAddField, onSwapField }: FilterZoneViewProps) {
+  const { isAsked, onAskedChange } = useFieldRequest(groups);
   return (
     <section className="config-zone" aria-label="Filters">
       <ZoneTitleView title="Filters" optional />
@@ -56,6 +58,7 @@ export function FilterZoneView({ groups, chipsOf, renderEditor, onRemove, tables
                                 condition={condition}
                                 chips={chipsOf(condition)}
                                 tables={tables}
+                                fieldMenu={{ open: isAsked(condition.id), onOpenChange: open => onAskedChange(condition.id, open) }}
                                 onPickField={field => onSwapField(condition, field)}
                                 renderEditor={close => renderEditor(condition, close)}
                                 onRemove={() => onRemove(condition)}
