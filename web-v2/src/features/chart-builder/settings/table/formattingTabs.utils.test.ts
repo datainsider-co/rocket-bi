@@ -21,6 +21,7 @@ import {
   invalidRules,
   isUsableBase,
   newRule,
+  offeredFields,
   formattingChoicesOf,
   pivotFormattingColumnsOf,
   savedFormatting,
@@ -264,7 +265,7 @@ describe('formatting by another field', () => {
   });
 
   const [text] = columnChoicesOf([{ name: 'country', function: { class_name: 'group', field: country } }]);
-  const base = (grouped: boolean, column = text!): FormattingBase => ({ column, grouped, loaded: true, fieldsOf: formatType => baseFieldChoices(tables, formatType, grouped) });
+  const base = (grouped: boolean, column = text!): FormattingBase => ({ column, grouped, tables });
 
   describe('initialFormatting', () => {
     it("starts a number column on its own values, and another column on a number of its table", () => {
@@ -274,7 +275,7 @@ describe('formatting by another field', () => {
     });
 
     it('stays on the column itself when there is no field to pick', () => {
-      expect(initialFormatting('color', { ...base(true), fieldsOf: () => [] })).toMatchObject({ baseOnField: country });
+      expect(initialFormatting('color', { ...base(true), tables: [] })).toMatchObject({ baseOnField: country });
     });
   });
 
@@ -294,7 +295,7 @@ describe('formatting by another field', () => {
     });
 
     it('has no field left when none fits', () => {
-      const changed = withFormatType({ formatType: 'scale', baseOnField: profit }, 'fieldValue', { ...base(true), fieldsOf: () => [] });
+      const changed = withFormatType({ formatType: 'scale', baseOnField: profit }, 'fieldValue', { ...base(true, revenue), tables: [] });
       expect(isUsableBase(changed, base(true))).toBe(false);
     });
   });
@@ -307,12 +308,12 @@ describe('formatting by another field', () => {
   });
 
   describe('on a field of a table the chart does not use, as v1 let one pick', () => {
-    const flat: FormattingBase = { ...base(true), fieldsOf: formatType => baseFieldChoices(tables, formatType, true, [text!]) };
+    const flat: FormattingBase = { ...base(true), usedBy: [text!] };
     const byBudget = { formatType: 'scale', baseOnField: stored('budget', 'target', 'int32'), summarization: 'max' };
 
-    it('is not usable, once the tables are known', () => {
+    it('is not usable, whichever tables the field tree shows', () => {
       expect(isUsableBase(byBudget, flat)).toBe(false);
-      expect(isUsableBase(byBudget, { ...flat, loaded: false, fieldsOf: () => [] })).toBe(true);
+      expect(isUsableBase(byBudget, { ...flat, tables: [] })).toBe(false);
     });
 
     it('moves to a field of the chart with another format', () => {
@@ -322,7 +323,63 @@ describe('formatting by another field', () => {
 
   it("takes the column's own field though no table lists it", () => {
     const ownScale = { formatType: 'scale', baseOnField: revenueField };
-    expect(isUsableBase(ownScale, { ...base(true, revenue), fieldsOf: () => [] })).toBe(true);
+    expect(isUsableBase(ownScale, { ...base(true, revenue), tables: [] })).toBe(true);
+  });
+
+  it('refuses a field that its own database no longer has', () => {
+    const removed = { formatType: 'scale', baseOnField: stored('sales', 'dropped', 'double') };
+    expect(isUsableBase(removed, base(true))).toBe(false);
+    expect(isUsableBase(removed, { ...base(true), usedBy: [text!] })).toBe(false);
+  });
+
+  describe('while the field tree shows another database', () => {
+    const elsewhere = { class_name: 'table_field', db_name: 'other_db', tbl_name: 'x', field_name: 'n', field_type: 'double' };
+    const label = { ...elsewhere, field_name: 's', field_type: 'string' };
+    const others: TableNode[] = [
+      {
+        key: 'x',
+        title: 'X',
+        items: [elsewhere, label].map(field => ({ ...node('x', field.field_name, field.field_type), dropped: { field, columnName: field.field_name, tableName: 'x' } }))
+      }
+    ];
+    const pivot: FormattingBase = { ...base(true), tables: others };
+    const flat: FormattingBase = { ...pivot, usedBy: [text!] };
+    const byProfit = { formatType: 'scale', baseOnField: profit, summarization: 'max' };
+    const byCountry = { formatType: 'fieldValue', baseOnField: stored('sales', 'city', 'string'), summarization: 'last' };
+
+    it.each([
+      ['pivot', pivot],
+      ['flatten', flat]
+    ])('keeps the field of a %s table', (_name, current) => {
+      expect(isUsableBase(byProfit, current)).toBe(true);
+      expect(isUsableBase(byCountry, current)).toBe(true);
+      expect(withFormatType(byProfit, 'rules', current)).toEqual({ ...byProfit, formatType: 'rules' });
+      expect(withFormatType(byCountry, 'rules', current)).toEqual({ ...byCountry, formatType: 'rules', summarization: 'count' });
+    });
+
+    it('still asks for the type the format needs', () => {
+      expect(isUsableBase({ ...byProfit, formatType: 'fieldValue' }, pivot)).toBe(false);
+      expect(isUsableBase({ ...byCountry, formatType: 'scale' }, { ...flat, grouped: false })).toBe(false);
+      expect(isUsableBase({ ...byProfit }, { ...flat, grouped: false })).toBe(true);
+    });
+
+    it("moves to the column's own field, never to one of the other database", () => {
+      expect(withFormatType(byProfit, 'fieldValue', pivot)).toMatchObject({ baseOnField: country, summarization: 'first' });
+      expect(withFormatType(byProfit, 'fieldValue', { ...pivot, column: revenue! })['baseOnField']).toBeUndefined();
+      expect(initialFormatting('color', pivot)).toMatchObject({ baseOnField: country });
+    });
+
+    it('still refuses a table a flatten table does not use', () => {
+      expect(isUsableBase({ formatType: 'scale', baseOnField: elsewhere }, flat)).toBe(false);
+      expect(isUsableBase({ formatType: 'scale', baseOnField: elsewhere }, pivot)).toBe(true);
+    });
+
+    it('lists the field first, by its table and name', () => {
+      expect(offeredFields(byProfit, flat)).toEqual([{ label: 'sales.total_profit', value: 'sample_v2.sales.total_profit', table: 'sales', field: profit }]);
+      expect(offeredFields(byProfit, pivot).map(choice => choice.label)).toEqual(['sales.total_profit', 'X.n', 'X.s']);
+      expect(offeredFields(byProfit, base(true))).toEqual(baseFieldChoices(tables, 'scale', true));
+      expect(offeredFields({ formatType: 'scale' }, flat)).toEqual([]);
+    });
   });
 
   it('groups the fields by table to pick from', () => {

@@ -6,7 +6,7 @@ import { vizKey, type VizOptions } from '@/core/query/vizOptions';
 import { pivotColumnsOf } from '@/core/query/pivotQuery';
 import { AggregationType } from '@/core/chart-builder/FunctionData';
 import { readsOwnCell, summarizationOf, summarizationsOf } from '@/core/chart-builder/formatterColumns';
-import { fieldKeyOf, isSameField, tableKeyOf } from '@/core/schema/fieldKeys';
+import { databaseOf, fieldKeyOf, isSameField, tableKeyOf, tableNameOf } from '@/core/schema/fieldKeys';
 import { isNumberType, isTextType } from '@/core/schema/fieldTypes';
 import type { FieldNode, TableNode } from '../../field-tree/fieldTree.utils';
 import type { SettingOptionGroup } from '@/shared/settings/settingOption';
@@ -203,9 +203,10 @@ export interface FormattingBase {
   readonly column: ColumnChoice;
   /** Whether the table's query groups; one that lists rows can't summarize. */
   readonly grouped: boolean;
-  /** Whether the builder's tables are known; until then a stored field can't be checked against them. */
-  readonly loaded: boolean;
-  readonly fieldsOf: (formatType: string) => readonly BaseFieldChoice[];
+  /** The tables of the field tree, which shows one database at a time: not always the chart's. */
+  readonly tables: readonly TableNode[];
+  /** The columns whose tables the query can read; every table when left out. */
+  readonly usedBy?: readonly ColumnChoice[];
 }
 
 /** Whether a formatting can read `field`: a field value needs a text, and a scale of listed rows a number. */
@@ -227,6 +228,19 @@ export function baseFieldChoices(tables: readonly TableNode[], formatType: strin
   return tables.flatMap(table =>
     table.items.flatMap(item => (item.kind === 'field' ? choiceOf(table.title, table.title, item) : item.fields.flatMap(inner => choiceOf(table.title, `${table.title}.${item.title}`, inner))))
   );
+}
+
+/**
+ * The fields the "Based on field" of `config` lists. Its own field comes first when the field tree does not have it, as
+ * for one of another database, so that it shows by its name.
+ */
+export function offeredFields(config: JsonObject, { tables, grouped, usedBy }: FormattingBase): BaseFieldChoice[] {
+  const choices = baseFieldChoices(tables, asString(config['formatType']), grouped, usedBy);
+  const field = asRecord(config['baseOnField']);
+  const key = fieldKeyOf(field);
+  if (key === '' || choices.some(choice => choice.value === key)) return choices;
+  const table = tableNameOf(field);
+  return [{ label: `${table}.${asString(field['field_name'] ?? field['fieldName'])}`, value: key, table, field }, ...choices];
 }
 
 /** The choices under their tables, as v1's dropdown listed them. */
@@ -269,26 +283,37 @@ export function withBaseField(config: JsonObject, field: JsonObject | undefined,
   return { ...config, baseOnField: field, summarization: defaultSummarization(asString(config['formatType']), field, grouped) };
 }
 
-/** The field to start from: the column's own when it suits the format, else a number of the same table first. */
-function startField(formatType: string, { column, fieldsOf }: FormattingBase): JsonObject | undefined {
-  const choices = fieldsOf(formatType);
-  const inTable = (choice: BaseFieldChoice) => tableKeyOf(choice.field) === tableKeyOf(column.field);
-  const ordered = [...choices.filter(inTable), ...choices.filter(choice => !inTable(choice))].map(choice => choice.field);
-  const own = ordered.find(field => isSameField(field, column.field));
+/**
+ * The field to start from: the column's own when it suits the format, else a number of the same table first. Never one
+ * of another database, which the field tree may show: that has to be picked.
+ */
+function startField(formatType: string, { column, tables, grouped, usedBy }: FormattingBase): JsonObject | undefined {
   const byValue = formatType === 'fieldValue';
-  if (own && (byValue || column.numeric)) return own;
+  if ((byValue || column.numeric) && canBaseOn(formatType, column.field, grouped)) return column.field;
+  const fields = baseFieldChoices(tables, formatType, grouped, usedBy)
+    .map(choice => choice.field)
+    .filter(field => databaseOf(field) === databaseOf(column.field));
+  const inTable = (field: JsonObject) => tableKeyOf(field) === tableKeyOf(column.field);
+  const ordered = [...fields.filter(inTable), ...fields.filter(field => !inTable(field))];
   return (byValue ? undefined : ordered.find(field => isNumberType(asString(field['field_type'])))) ?? ordered[0];
 }
 
+/** Whether the field tree shows a field's database without the field: it was removed, or renamed. */
+function isMissing(field: unknown, tables: readonly TableNode[]): boolean {
+  const fields = tables.flatMap(table => table.items.flatMap(item => (item.kind === 'field' ? [item] : item.fields))).map(node => node.dropped.field);
+  return fields.some(shown => databaseOf(shown) === databaseOf(field)) && !fields.some(shown => isSameField(shown, field));
+}
+
 /**
- * Whether the query can read the field a formatting is based on: the column's own, or one that is offered. v1 let a
- * flatten table take any table's field, which its query leaves out.
+ * Whether the query can read the field a formatting is based on: the column's own, or one of a table it uses. v1 let a
+ * flatten table take any table's field, which its query leaves out. The field tree can't tell for another database's.
  */
-export function isUsableBase(config: JsonObject, { column, grouped, loaded, fieldsOf }: FormattingBase): boolean {
-  const formatType = asString(config['formatType']);
+export function isUsableBase(config: JsonObject, { column, grouped, tables, usedBy }: FormattingBase): boolean {
   const field = config['baseOnField'];
-  if (!canBaseOn(formatType, field, grouped)) return false;
-  return !loaded || isSameField(field, column.field) || fieldsOf(formatType).some(choice => isSameField(field, choice.field));
+  if (!canBaseOn(asString(config['formatType']), field, grouped)) return false;
+  if (isSameField(field, column.field)) return true;
+  if (usedBy && !usedBy.some(used => tableKeyOf(used.field) === tableKeyOf(field))) return false;
+  return !isMissing(field, tables);
 }
 
 /** Another "Format by": the field and its summarization stay while the format can use them. */

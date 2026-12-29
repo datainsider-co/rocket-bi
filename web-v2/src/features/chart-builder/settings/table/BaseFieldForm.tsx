@@ -1,7 +1,7 @@
-import { asString, type JsonObject } from '@/core/json/json';
+import type { JsonObject } from '@/core/json/json';
 import { fieldKeyOf } from '@/core/schema/fieldKeys';
 import { SelectSetting } from '@/shared/settings/fields/SelectSetting';
-import { baseFieldGroups, isUsableBase, summarizationSetting, withBaseField, withValue, type FormattingBase } from './formattingTabs.utils';
+import { baseFieldGroups, isUsableBase, offeredFields, summarizationSetting, withBaseField, withValue, type FormattingBase } from './formattingTabs.utils';
 
 interface BaseFieldFormProps {
   config: JsonObject;
@@ -11,7 +11,7 @@ interface BaseFieldFormProps {
 
 /** The field whose values format the column, and how a grouped table sums them up (v1 "Based on field", "Summarization"). */
 export function BaseFieldForm({ config, base, onChange }: BaseFieldFormProps) {
-  const fields = base.fieldsOf(asString(config['formatType']));
+  const fields = offeredFields(config, base);
   const summarization = summarizationSetting(config, base);
   const pick = (key: string) => onChange(withBaseField(config, fields.find(choice => choice.value === key)?.field, base.grouped));
   return (
@@ -24,7 +24,7 @@ export function BaseFieldForm({ config, base, onChange }: BaseFieldFormProps) {
       </div>
       {!isUsableBase(config, base) && (
         <p role="alert" className="m-0 text-xs text-[var(--ant-color-error,#ff4d4f)]">
-          The chart can&apos;t read this field. Pick another one.
+          {fieldKeyOf(config['baseOnField']) === '' ? 'Pick a field.' : "The chart can't read this field. Pick another one."}
         </p>
       )}
     </div>

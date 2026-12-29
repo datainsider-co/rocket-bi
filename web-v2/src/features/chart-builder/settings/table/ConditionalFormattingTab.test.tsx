@@ -22,13 +22,13 @@ const tables: TableNode[] = [
   { key: 'sales', title: 'sales', items: [node('region', 'string'), node('total_profit', 'double'), node('total_revenue', 'double')] }
 ];
 
-function renderTab({ grouped = true, chartType = ChartType.Table as string, viz = {} } = {}) {
+function renderTab({ grouped = true, chartType = ChartType.Table as string, viz = {}, shown = tables } = {}) {
   const columns = columnChoicesOf([
     { name: 'region', function: { class_name: grouped ? 'group' : 'select', field: field('region', 'string') } },
     { name: 'total_revenue', function: { class_name: grouped ? 'sum' : 'select', field: field('total_revenue', 'double') } }
   ]);
   const onChange = vi.fn<(changes: VizChanges) => void>();
-  render(<ConditionalFormattingTab viz={viz as VizOptions} onChange={onChange} columns={columns} chartType={chartType} tables={tables} grouped={grouped} />);
+  render(<ConditionalFormattingTab viz={viz as VizOptions} onChange={onChange} columns={columns} chartType={chartType} tables={shown} grouped={grouped} />);
   return onChange;
 }
 
@@ -105,6 +105,18 @@ describe('ConditionalFormattingTab', () => {
     await select(/^Based on field/, 'sales.total_profit');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+  });
+
+  it('keeps a formatting on a field of its database while the field tree shows another one', async () => {
+    const byProfit = { enabled: true, formatType: 'scale', baseOnField: field('total_profit', 'double'), summarization: 'max' };
+    const other = node('n', 'double', 'x');
+    const shown: TableNode[] = [{ key: 'x', title: 'x', items: [{ ...other, dropped: { ...other.dropped, field: { ...other.dropped.field, db_name: 'other_db' } } }] }];
+    const onChange = renderTab({ viz: { conditionalFormatting: { region: { color: byProfit } } }, shown });
+    await userEvent.click(screen.getByRole('button', { name: 'Advanced controls' }));
+    expect(screen.getByTitle('sales.total_profit')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ 'conditionalFormatting.region.color': byProfit }));
   });
 
   it('offers a pivot table every table', async () => {

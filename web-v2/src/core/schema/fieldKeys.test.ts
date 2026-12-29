@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fieldKeyOf, isSameField, tableKeyOf } from './fieldKeys';
+import { databaseOf, fieldKeyOf, isSameField, tableKeyOf, tableNameOf } from './fieldKeys';
 
 const stored = { class_name: 'table_field', db_name: 'sample_v2', tbl_name: 'sales', field_name: 'region', field_type: 'string' };
 const read = { className: 'table_field', dbName: 'sample_v2', tblName: 'sales', fieldName: 'region', fieldType: 'string' };
@@ -22,6 +22,13 @@ describe('tableKeyOf', () => {
     expect(tableKeyOf(stored)).toBe('sample_v2.sales');
     expect(tableKeyOf(viewField('tbl_1'))).toBe('tbl_1');
     expect(tableKeyOf(undefined)).toBe('');
+  });
+});
+
+describe('databaseOf, tableNameOf', () => {
+  it('reads the parts of a table column, and of an ad hoc one, which has no database', () => {
+    expect([databaseOf(read), tableNameOf(read)]).toEqual(['sample_v2', 'sales']);
+    expect([databaseOf(viewField('tbl_1')), tableNameOf(viewField('tbl_1'))]).toEqual(['', 'tbl_1']);
   });
 });
 

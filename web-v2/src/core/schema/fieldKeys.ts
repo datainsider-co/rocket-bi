@@ -11,6 +11,16 @@ export function tableKeyOf(field: unknown): string {
   return partsOf(field, ['db', 'tbl', 'view']).join('.');
 }
 
+/** The database of a field; empty for a column of an ad hoc view. */
+export function databaseOf(field: unknown): string {
+  return partsOf(field, ['db']).join('');
+}
+
+/** The name of a field's table or ad hoc view, without its database. */
+export function tableNameOf(field: unknown): string {
+  return partsOf(field, ['tbl', 'view']).join('.');
+}
+
 /** `database.table.column` of a field; empty when it names no column. */
 export function fieldKeyOf(field: unknown): string {
   const [column] = partsOf(field, ['field']);
