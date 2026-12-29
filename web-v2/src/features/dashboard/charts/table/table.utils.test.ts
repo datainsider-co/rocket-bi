@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import responses from '@/core/query/queryResponses.fixture.json';
 import { visualizationResponseFromJson, type JsonTableResponse, type TableHeader } from '@/core/query/VisualizationResponse';
 import type { VizOptions } from '@/core/query/vizOptions';
-import { cellColumnOf, hasPages, headerColumnOf, tableCellText, tableNumberFormat, toColumns, toRows, toTableSort, lastPageStart, isPageListed, type CellColumnOf, type OnCellMenu, type TableRow } from './table.utils';
+import { cellColumnOf, hasPages, headerColumnOf, tableCellText, tableNumberFormat, toColumns, toRows, toTableSort, lastPageStart, isPageListed, tableWidth, type CellColumnOf, type OnCellMenu, type TableRow } from './table.utils';
 
 const response = visualizationResponseFromJson(responses.table_chart_setting) as JsonTableResponse;
 
@@ -37,6 +37,27 @@ describe('toColumns', () => {
     const columns = toColumns({ headers: [group('Offline', [group('C', [leaf('a')])]), group('Online', [leaf('b')])] });
     expect(columns.map(column => column.key)).toEqual(['group-0', 'group-1']);
     expect(columns[0]).toMatchObject({ children: [{ key: 'group-0-0', children: [{ key: 'a' }] }] });
+  });
+});
+
+describe('column widths', () => {
+  const leaf = (key: string): TableHeader => ({ key, label: key, isGroupBy: false, isTextLeft: false, formatterKey: '', children: [] });
+  const headers = [leaf('a'), { ...leaf(''), label: 'Online', children: [leaf('b'), leaf('c')] }];
+
+  it('gives the leaf columns their widths and, when they can be resized, a handle', () => {
+    const resize = { onResize: vi.fn<(key: string, width: number) => void>(), onMeasure: vi.fn<() => void>() };
+    const [region, online] = toColumns({ headers, widths: new Map([['a', 60], ['c', 90]]), resize });
+    expect(region).toMatchObject({ width: 60 });
+    expect(region?.onHeaderCell?.({})).toMatchObject({ resizer: { ...resize, columnKey: 'a' } });
+    expect(online).toMatchObject({ children: [{ width: undefined }, { width: 90 }] });
+    expect(online).not.toHaveProperty('width');
+    expect(online?.onHeaderCell?.({})).not.toHaveProperty('resizer');
+  });
+
+  it("adds up the leaf columns' widths, 150 for a column without one", () => {
+    expect(tableWidth([], new Map())).toBe(0);
+    expect(tableWidth(headers, new Map())).toBe(450);
+    expect(tableWidth(headers, new Map([['a', 60], ['c', 90.5], ['gone', 500]]))).toBe(300.5);
   });
 });
 

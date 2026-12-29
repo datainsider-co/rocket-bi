@@ -13,7 +13,8 @@ import { TABLE_COMPONENTS } from './tableComponents';
 import type { TableLook } from './tableStyle.utils';
 import { TableTooltipContext } from './TableTooltipContext';
 import { TableTotalRow, type TableTotals } from './TableTotalRow';
-import { hasPages, isPageListed, lastPageStart, toColumns, toRows, toTableSort, type CellColumnOf, type CellNumberFormat, type OnCellMenu, type SortableHeader, type TableRow } from './table.utils';
+import { hasPages, isPageListed, lastPageStart, tableWidth, toColumns, toRows, toTableSort, type CellColumnOf, type CellNumberFormat, type OnCellMenu, type SortableHeader, type TableRow } from './table.utils';
+import { useColumnWidths } from './useColumnWidths';
 import './FlattenTable.css';
 
 /** A collapse or pivot table's rows with their groups below them, and the ones expanded (`useRowExpansion`). */
@@ -56,15 +57,8 @@ export interface FlattenTableViewProps {
 
 const WIDE = { x: 'max-content' } as const;
 
-/** v1 `CustomTable.DEFAULT_COLUMN_WIDTH`: columns share the card, but none gets narrower; past that the table scrolls. */
-const MIN_COLUMN_WIDTH = 150;
-
 /** v1 `PaginationComponent.PER_PAGE_LIST_ITEMS`. */
 const PAGE_SIZES = [10, 20, 30, 50, 100].map(value => ({ value, label: String(value) }));
-
-function countLeaves(headers: JsonTableResponse['headers']): number {
-  return headers.reduce((count, header) => count + (header.children.length > 0 ? countLeaves(header.children) : 1), 0);
-}
 
 const stripeOf = (_row: TableRow, index: number) => (index % 2 === 0 ? 'flatten-table__row--even' : 'flatten-table__row--odd');
 
@@ -139,16 +133,18 @@ function paginationOf(paging: Paging, total: number, onPageChange: (paging: Pagi
 /**
  * Tables (v1 `DefaultTable`, `PivotTable`): title, rows of the current page with v1's number format, the row count,
  * server-side pages and sorting on one column, styled by the table's options, each column by its own formatting, each
- * cell with its full text on hover. A collapse or pivot table's rows expand into their groups; a pivot table has a
- * total row.
+ * cell with its full text on hover, each column as wide as the viewer drags it (in this view, not saved). A collapse or
+ * pivot table's rows expand into their groups; a pivot table has a total row.
  */
 export function FlattenTableView(props: FlattenTableViewProps) {
   const { title, subtitle, response, paging, loading, onPageChange, sort, onSortChange, numberFormat, look, decorate, collapse, sortable, cellColumnOf, onCellMenu, totals, paged = true, wide = false } = props;
+  const { widths, onResize, onMeasure } = useColumnWidths(response.headers);
+  const resized = widths.size > 0;
   const columns = useMemo(
-    () => toColumns({ headers: response.headers, sort, format: numberFormat, decorate, sortable, cellColumnOf, onCellMenu }),
-    [response.headers, sort, numberFormat, decorate, sortable, cellColumnOf, onCellMenu]
+    () => toColumns({ headers: response.headers, sort, format: numberFormat, decorate, sortable, cellColumnOf, onCellMenu, widths, resize: { onResize, onMeasure } }),
+    [response.headers, sort, numberFormat, decorate, sortable, cellColumnOf, onCellMenu, widths, onResize, onMeasure]
   );
-  const scroll = useMemo(() => (wide ? WIDE : { x: countLeaves(response.headers) * MIN_COLUMN_WIDTH }), [wide, response.headers]);
+  const scroll = useMemo(() => (wide && !resized ? WIDE : { x: tableWidth(response.headers, widths) }), [wide, resized, response.headers, widths]);
   const flatRows = useMemo(() => toRows(response.records, paging.from), [response.records, paging.from]);
   const rows = collapse?.rows ?? flatRows;
   const expandedKeys = collapse?.expandedKeys;
@@ -160,7 +156,7 @@ export function FlattenTableView(props: FlattenTableViewProps) {
   }, [rows, expandedKeys]);
 
   return (
-    <div className={`flatten-table flex h-full flex-col ${totals ? 'flatten-table--totals' : ''}`} style={look.vars}>
+    <div className={`flatten-table flex h-full flex-col ${totals ? 'flatten-table--totals' : ''} ${resized ? 'flatten-table--resized' : ''}`} style={look.vars}>
       {(title || subtitle) && (
         <div className="flatten-table__header">
           {title && (

@@ -240,6 +240,22 @@
   display: inline-flex;
 }
 
+/* v1 `Table.scss` `.resizer`: 8px on the right edge of a header, drags the column's width. */
+.flatten-table__resizer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+/* Resized columns keep their widths: antd's inline min-width would stretch them all to fill a wider card. */
+.flatten-table--resized .ant-table-content > table {
+  min-width: 0 !important;
+}
+
 /* v1 `Table.scss` `.custom-scroll-bar`: a 5px bar. The page hides scrollbars (`DashboardPage.css`), so it is asked for. */
 .flatten-table__body .ant-table {
   scrollbar-color: var(--scrollbar-background) transparent;

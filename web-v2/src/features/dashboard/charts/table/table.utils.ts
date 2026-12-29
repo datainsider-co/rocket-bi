@@ -6,10 +6,12 @@ import type { TableSort } from '@/core/query/tableSort';
 import type { JsonTableResponse, TableHeader } from '@/core/query/VisualizationResponse';
 import type { VizOptions } from '@/core/query/vizOptions';
 import type { DecorateColumn } from './columnDecorations';
+import type { ColumnResize } from './ColumnResizer';
+import type { ColumnWidths } from './useColumnWidths';
 import { createNumberFormat, DisplayUnit } from '../numberFormat';
 import { isPivotTableSetting, pivotColumnsOf } from '@/core/query/pivotQuery';
 import { columnOfLabel, isCollapseTableSetting } from './collapseTable.utils';
-import { pivotHeaderColumnOf } from './pivotTable.utils';
+import { leafHeaders, pivotHeaderColumnOf } from './pivotTable.utils';
 
 /** Formats a number cell. */
 export type CellNumberFormat = (value: number) => string;
@@ -90,6 +92,10 @@ export interface ColumnsInput {
   readonly cellColumnOf?: CellColumnOf;
   /** A right click on a cell with a value; without it, and on a cell without one, the event goes on to the card. */
   readonly onCellMenu?: OnCellMenu;
+  /** The widths of the leaf columns that have one of their own. */
+  readonly widths?: ColumnWidths;
+  /** Puts a handle on each leaf header that drags its width; without it the columns can't be resized. */
+  readonly resize?: ColumnResize;
   /** What the keys of groups without one start with. */
   readonly groupKey?: string;
 }
@@ -101,7 +107,7 @@ export interface ColumnsInput {
  * keyed by their place.
  */
 export function toColumns(input: ColumnsInput): TableColumnsType<TableRow> {
-  const { headers, sort, format = String, decorate, sortable = ALL_SORTABLE, cellColumnOf: columnOf, onCellMenu, groupKey = 'group' } = input;
+  const { headers, sort, format = String, decorate, sortable = ALL_SORTABLE, cellColumnOf: columnOf, onCellMenu, widths, resize, groupKey = 'group' } = input;
   return headers.map((header, index) => {
     if (header.children.length > 0) {
       const key = header.key || `${groupKey}-${index}`;
@@ -116,7 +122,8 @@ export function toColumns(input: ColumnsInput): TableColumnsType<TableRow> {
       dataIndex: ['record', header.key],
       align: header.isTextLeft ? 'left' : 'right',
       ellipsis: { showTitle: false },
-      onHeaderCell: () => ({ ...titled(header.label), style: decoration?.headerStyle }),
+      width: widths?.get(header.key),
+      onHeaderCell: () => ({ ...titled(header.label), style: decoration?.headerStyle, ...(resize && { resizer: { ...resize, columnKey: header.key } }) }),
       onCell: (row: TableRow) => {
         const value = row.record[header.key];
         const hasMenu = onCellMenu && value !== null && value !== undefined;
@@ -134,6 +141,14 @@ export function toColumns(input: ColumnsInput): TableColumnsType<TableRow> {
       }
     };
   });
+}
+
+/** v1 `CustomTable.DEFAULT_COLUMN_WIDTH`: columns share the card, but none gets narrower; past that the table scrolls. */
+const MIN_COLUMN_WIDTH = 150;
+
+/** How wide the table is: its columns' own widths, or the least a column takes without one. */
+export function tableWidth(headers: readonly TableHeader[], widths: ColumnWidths): number {
+  return leafHeaders(headers).reduce((total, header) => total + (widths.get(header.key) ?? MIN_COLUMN_WIDTH), 0);
 }
 
 /** antd's sorter → the sort to query with; none when the column went back to unsorted. */
