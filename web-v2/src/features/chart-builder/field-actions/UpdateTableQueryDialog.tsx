@@ -1,13 +1,11 @@
-import { useMemo, useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
-import { useDi } from '@/app/di/DiContext';
-import { SchemaEditService } from '@/core/schema/SchemaEditService';
+import { useMemo } from 'react';
 import type { TableSchema } from '@/core/schema/SchemaService';
-import { queryLanguage } from './completions.utils';
-import { ALL_FUNCTIONS, functionsOf } from './functionCatalog.utils';
+import { DatabaseTree } from '@/shared/database-tree/DatabaseTree';
+import type { TreeHandlers } from '@/shared/database-tree/databaseTree.utils';
+import { escapeIdentifier, tableReference } from '@/shared/schema/sqlReference.utils';
 import { UpdateTableQueryDialogView } from './UpdateTableQueryDialogView';
-import { updateViewQuery, type ViewQueryUpdate } from './updateViewQuery';
-import { useFunctionCatalog } from './useFunctionCatalog';
+import type { ViewQueryUpdate } from './updateViewQuery';
+import { useUpdateTableQueryForm } from './useUpdateTableQueryForm';
 
 interface UpdateTableQueryDialogProps {
   table: TableSchema;
@@ -19,20 +17,18 @@ interface UpdateTableQueryDialogProps {
 
 /** Replaces a view's query. Mount it per opening so it starts from the view's query. */
 export function UpdateTableQueryDialog({ table, tables, onSaved, onCancel }: UpdateTableQueryDialogProps) {
-  const edit = useDi(SchemaEditService);
-  const [query, setQuery] = useState(table.query ?? '');
-  const catalog = useFunctionCatalog('sql');
-  const language = useMemo(() => catalog && queryLanguage(table.dbName, tables, functionsOf(catalog, ALL_FUNCTIONS)), [catalog, table.dbName, tables]);
-  const mutation = useMutation({ mutationFn: () => updateViewQuery(edit, table, query), onSuccess: onSaved });
+  const form = useUpdateTableQueryForm({ table, tables, onSaved });
+  const { insert } = form;
+  const selection = useMemo(() => ({ dbName: table.dbName }), [table.dbName]);
+  // A column goes in by its name alone, as v1 did here.
+  const handlers = useMemo(
+    (): TreeHandlers => ({
+      onSelectTable: item => insert(tableReference(item.dbName, item.name)),
+      onSelectColumn: (_table, column) => insert(escapeIdentifier(column.name))
+    }),
+    [insert]
+  );
   return (
-    <UpdateTableQueryDialogView
-      table={table}
-      query={{ value: query, onChange: setQuery }}
-      language={language}
-      saving={mutation.isPending}
-      error={mutation.error?.message}
-      onSubmit={() => mutation.mutate()}
-      onCancel={onCancel}
-    />
+    <UpdateTableQueryDialogView table={table} tree={<DatabaseTree selection={selection} handlers={handlers} canCreate={false} />} form={form} onCancel={onCancel} />
   );
 }
