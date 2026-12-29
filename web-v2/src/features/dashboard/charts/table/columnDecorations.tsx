@@ -19,10 +19,12 @@ import {
   type ColumnRange
 } from './tableFormatting.utils';
 
-/** How one column looks beyond the table's style: its number format, header and cell styles, data bar and icon. */
+/** How one column looks beyond the table's style: its number format, header, cell and total styles, data bar and icon. */
 export interface ColumnDecoration {
   format: CellNumberFormat;
   headerStyle?: CSSProperties;
+  /** The column's cell in a pivot table's total row. */
+  totalStyle?: CSSProperties;
   /** `record` holds the row's other cells, the hidden formatter columns' included. */
   cellStyle?: (value: unknown, record: JsonObject) => CSSProperties | undefined;
   render?: (value: unknown, text: string, record: JsonObject) => ReactNode;
@@ -83,6 +85,7 @@ export function columnDecorationsOf({ options, columnOf, minMaxValues, formatter
     return {
       format: fieldNumberFormat(options, name),
       headerStyle: fieldCellStyle(own, 'header'),
+      totalStyle: fieldCellStyle(own, 'totals'),
       ...(hasCellStyle && {
         cellStyle: (value: unknown, record: JsonObject) => {
           const backgroundColor = background && formatterCell(background.config, 'color', background.valueOf(value, record), background.range);

@@ -28,7 +28,14 @@ export function PivotTable({ setting, options, subRows, sort, onSortChange, ...t
   const labels = useMemo(() => leafHeaders(response.headers).map(header => header.label), [response.headers]);
   const shownSort = useMemo(() => sortByLabel(sort, sortColumns, labels), [sort, sortColumns, labels]);
   const totals = useMemo(
-    () => pivotTotals(setting, options, response.headers, (header, value) => tableCellText(value, header, decorate?.(header).format ?? numberFormat)),
+    () =>
+      pivotTotals(
+        setting,
+        options,
+        response.headers,
+        (header, value) => tableCellText(value, header, decorate?.(header).format ?? numberFormat),
+        header => decorate?.(header).totalStyle
+      ),
     [setting, options, response.headers, decorate, numberFormat]
   );
   return (

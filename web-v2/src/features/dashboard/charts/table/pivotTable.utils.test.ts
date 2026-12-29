@@ -122,6 +122,13 @@ describe('pivotTotals', () => {
     expect(cells?.map(cell => cell.text)).toEqual(['Total', '#1', '']);
   });
 
+  it("gives each cell its own column's style, the label the row group's", () => {
+    const headers = [header('region', { isGroupBy: true }), header('a', { total: '1' }), header('b', { total: '2' })];
+    const styleOf = ({ key }: TableHeader) => ({ region: { color: '#111' }, b: { color: '#222' } })[key];
+    const cells = pivotTotals(across, options, headers, text, styleOf)?.cells;
+    expect(cells?.map(cell => cell.style)).toEqual([{ color: '#111' }, undefined, { color: '#222' }]);
+  });
+
   it('has none when turned off, without row groups or without any total', () => {
     expect(pivotTotals(across, { total: { enabled: false } } as VizOptions, response.headers, text)).toBeUndefined();
     expect(pivotTotals({ ...across, rows: [] }, options, response.headers, text)).toBeUndefined();

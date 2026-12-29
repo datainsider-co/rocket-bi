@@ -8,6 +8,7 @@ import type { TableSort } from '@/core/query/tableSort';
 import { visualizationResponseFromJson, type JsonTableResponse, type VisualizationResponse } from '@/core/query/VisualizationResponse';
 import type { VizOptions } from '@/core/query/vizOptions';
 import type { SubRowQuery } from '../../chart-data/useSubRowQuery';
+import type { DecorateColumn } from './columnDecorations';
 import { PivotTable } from './PivotTable';
 import { tableNumberFormat } from './table.utils';
 import { tableLookOf } from './tableStyle.utils';
@@ -26,7 +27,7 @@ const setting = {
 /** The rows under Asia, as the server answers the sub row query. */
 const asiaRows: VisualizationResponse = { ...response, records: [{ '960db2': 'Japan', e1015b: '1000' }] };
 
-function renderTable(subRows?: SubRowQuery) {
+function renderTable(subRows?: SubRowQuery, decorate?: DecorateColumn) {
   const onSortChange = vi.fn<(sort: TableSort | undefined) => void>();
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -40,6 +41,7 @@ function renderTable(subRows?: SubRowQuery) {
         onSortChange={onSortChange}
         numberFormat={tableNumberFormat({})}
         look={tableLookOf({})}
+        decorate={decorate}
       />
     </QueryClientProvider>
   );
@@ -55,6 +57,14 @@ describe('PivotTable', () => {
     const total = screen.getByText('Total').closest('tr');
     if (!total) throw new Error('no total row');
     expect(within(total).getByText('127,922,581.89')).toBeInTheDocument();
+  });
+
+  it("shows each total, and their label, in its column's total style", () => {
+    const colors: Record<string, string> = { region: 'rgb(1, 1, 1)', units_sold: 'rgb(2, 2, 2)' };
+    renderTable(undefined, ({ label }) => ({ format: tableNumberFormat({}), totalStyle: colors[label] ? { color: colors[label] } : undefined }));
+    expect(screen.getByText('Total')).toHaveStyle({ color: 'rgb(1, 1, 1)' });
+    expect(screen.getByText('587,060.00')).toHaveStyle({ color: 'rgb(2, 2, 2)' });
+    expect(screen.getByText('127,922,581.89')).not.toHaveStyle({ color: 'rgb(2, 2, 2)' });
   });
 
   it('loads the rows under an expanded row', async () => {

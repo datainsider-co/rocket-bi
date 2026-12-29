@@ -31,6 +31,16 @@ function decorationOf(formatting: JsonObject, returned: readonly string[] = ['ba
 const byProfit = { enabled: true, formatType: 'scale', applyTo: 'values_only', summarization: 'sum', baseOnField: baseOn('total_profit'), scale };
 
 describe('columnDecorationsOf', () => {
+  it("styles a column's total by its field formatting, only when it applies to totals", () => {
+    const totalStyleOf = (formatting: JsonObject) =>
+      columnDecorationsOf({
+        options: { fieldFormatting: { totalRevenue: { style: { color: '#111' }, ...formatting } } } as VizOptions,
+        columnOf: () => ({ name: 'total_revenue', column })
+      })(header('own')).totalStyle;
+    expect(totalStyleOf({ applyTotals: true })).toEqual({ color: '#111' });
+    expect(totalStyleOf({ applyValues: true })).toBeUndefined();
+  });
+
   it("colors a cell by its formatter column's value, in that column's range", () => {
     expect(decorationOf({ backgroundColor: byProfit }).cellStyle?.('100', { hidden: '5' })).toEqual({ backgroundColor: 'rgb(128, 128, 128)' });
   });

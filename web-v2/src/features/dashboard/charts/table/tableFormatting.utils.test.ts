@@ -44,6 +44,12 @@ describe('field formatting', () => {
     expect(fieldCellStyle({ ...formatting, applyHeader: true }, 'header')).toEqual({ color: '#123', '--ft-header-bg': '#fff', '--ft-header-align': 'right' });
     expect(fieldCellStyle(undefined, 'values')).toBeUndefined();
   });
+
+  it('styles the totals only when it applies there', () => {
+    const formatting = { applyTotals: true, backgroundColor: '#fff', style: { color: '#111' }, align: 'right' };
+    expect(fieldCellStyle(formatting, 'totals')).toEqual({ color: '#111', backgroundColor: '#fff', textAlign: 'right' });
+    expect(fieldCellStyle({ ...formatting, applyTotals: false, applyValues: true, applyHeader: true }, 'totals')).toBeUndefined();
+  });
 });
 
 describe('columnRangeOf', () => {

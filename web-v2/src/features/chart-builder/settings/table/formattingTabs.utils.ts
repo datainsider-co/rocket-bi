@@ -81,7 +81,7 @@ export const FIELD_DEFAULTS = { color: TEXT_COLOR, backgroundColor: '#fff', alig
 export const fieldPath = (key: string, path: string) => `fieldFormatting.${key}.${path}`;
 
 /** v1: applying the formatting to a part saves its colors and alignment as shown. */
-export function fieldApplyChanges(viz: VizOptions, key: string, part: 'applyHeader' | 'applyValues', enabled: boolean): VizChanges {
+export function fieldApplyChanges(viz: VizOptions, key: string, part: 'applyHeader' | 'applyValues' | 'applyTotals', enabled: boolean): VizChanges {
   const read = (path: string, fallback: string) => {
     const value: unknown = get(viz, fieldPath(key, path));
     return typeof value === 'string' ? value : fallback;

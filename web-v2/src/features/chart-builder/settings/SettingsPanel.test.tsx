@@ -123,6 +123,21 @@ describe('SettingsPanel', () => {
     expect(screen.getAllByRole('switch', { name: 'Total' })).toHaveLength(2);
   });
 
+  it("applies a pivot table column's formatting to the total", async () => {
+    renderPanel({ widget: sent.pivot_table });
+    await userEvent.click(screen.getByText('Field formatting'));
+    await userEvent.click(screen.getByRole('switch', { name: 'Apply to total' }));
+    const [formatting] = Object.values(options()['field_formatting'] ?? {});
+    expect(formatting).toMatchObject({ apply_totals: true, background_color: '#fff', align: 'left' });
+  });
+
+  it('has no Apply to total on a flatten table, which has no total row', async () => {
+    renderPanel({ widget: sent.table });
+    await userEvent.click(screen.getByText('Field formatting'));
+    expect(screen.getByRole('switch', { name: 'Apply to values' })).toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'Apply to total' })).not.toBeInTheDocument();
+  });
+
   it("saves a filter's selection in the preview as its default, and resets it", async () => {
     const widget = stored.widgets.find(item => item.id === 39);
     if (!widget) throw new Error('no tab filter');

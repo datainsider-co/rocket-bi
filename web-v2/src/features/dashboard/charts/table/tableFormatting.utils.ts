@@ -29,16 +29,19 @@ export function fieldNumberFormat(options: VizOptions, label: string): CellNumbe
   });
 }
 
+/** The key that applies a column's formatting to each part of the table. */
+const APPLY_KEYS = { values: 'applyValues', header: 'applyHeader', totals: 'applyTotals' } as const;
+
 /**
- * The column's colors and alignment, on its values or its header when they apply there (v1 `TableFieldStyle`). The
- * header's background and alignment go through the table's variables, which its cells read.
+ * The column's colors and alignment, on its values, its header or its total when they apply there (v1
+ * `TableFieldStyle`). The header's background and alignment go through the table's variables, which its cells read.
  */
-export function fieldCellStyle(formatting: JsonObject | undefined, part: 'values' | 'header'): CSSProperties | undefined {
-  if (!formatting || formatting[part === 'values' ? 'applyValues' : 'applyHeader'] !== true) return undefined;
+export function fieldCellStyle(formatting: JsonObject | undefined, part: keyof typeof APPLY_KEYS): CSSProperties | undefined {
+  if (!formatting || formatting[APPLY_KEYS[part]] !== true) return undefined;
   const entries: [string, string][] = [
     ['color', asString(asRecord(formatting['style'])['color'])],
-    [part === 'values' ? 'backgroundColor' : '--ft-header-bg', asString(formatting['backgroundColor'])],
-    [part === 'values' ? 'textAlign' : '--ft-header-align', asString(formatting['align'])]
+    [part === 'header' ? '--ft-header-bg' : 'backgroundColor', asString(formatting['backgroundColor'])],
+    [part === 'header' ? '--ft-header-align' : 'textAlign', asString(formatting['align'])]
   ];
   return Object.fromEntries(entries.filter(([, value]) => value !== '')) as CSSProperties;
 }

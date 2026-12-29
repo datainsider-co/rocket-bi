@@ -45,7 +45,7 @@ export function TableSettingsView({ viz, onChange, chartType, columns, collapsib
     { key: 'values', label: 'Values', children: <TableValuesTab {...tab} /> },
     ...(collapsible ? [{ key: 'collapse', label: 'Collapsed And Expanded', children: <CollapseTab {...tab} /> }] : []),
     ...(pivot ? [{ key: 'total', label: 'Total', children: <TotalTab {...tab} /> }] : []),
-    ...(columns.field.length > 0 ? [{ key: 'field-formatting', label: 'Field formatting', children: <FieldFormattingTab {...tab} columns={columns.field} /> }] : []),
+    ...(columns.field.length > 0 ? [{ key: 'field-formatting', label: 'Field formatting', children: <FieldFormattingTab {...tab} columns={columns.field} totals={pivot} /> }] : []),
     ...(columns.conditional.length > 0
       ? [{ key: 'conditional-formatting', label: 'Conditional formatting', children: <ConditionalFormattingTab {...tab} columns={columns.conditional} /> }]
       : []),

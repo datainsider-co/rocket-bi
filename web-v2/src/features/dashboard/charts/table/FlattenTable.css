@@ -163,6 +163,19 @@
   text-align: var(--ft-total-align, right);
 }
 
+/* A total with its column's own style: the box inside takes the cell's padding, so its color covers the whole cell. */
+.flatten-table .flatten-table__total > .flatten-table__total-styled {
+  padding: 0 !important;
+}
+
+.flatten-table__total-fill {
+  display: grid;
+  box-sizing: border-box;
+  align-content: center;
+  height: 100%;
+  padding: var(--ft-row-padding, 0px) 12px;
+}
+
 .flatten-table .flatten-table__row--even > td {
   background: var(--ft-row-even-bg, var(--row-even-background-color, transparent));
   color: var(--ft-row-even-color, var(--row-even-color, var(--secondary-text-color)));

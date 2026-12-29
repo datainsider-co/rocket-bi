@@ -99,6 +99,15 @@ describe('field formatting', () => {
     });
   });
 
+  it('applies to the total alone', () => {
+    expect(fieldApplyChanges(viz({}), 'region', 'applyTotals', true)).toEqual({
+      'fieldFormatting.region.applyTotals': true,
+      'fieldFormatting.region.backgroundColor': '#fff',
+      'fieldFormatting.region.style.color': 'var(--text-color)',
+      'fieldFormatting.region.align': 'left'
+    });
+  });
+
   it('reverts and lets the column follow the number format of the table', () => {
     const changes = fieldFormattingRevert('totalRevenue');
     expect(changes).toMatchObject({ 'fieldFormatting.totalRevenue.applyValues': false, 'fieldFormatting.totalRevenue.align': 'left' });
