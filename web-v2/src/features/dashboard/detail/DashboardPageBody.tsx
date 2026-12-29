@@ -15,7 +15,7 @@ import type { DashboardPageViewProps } from './DashboardPageView';
 const DEFAULT_VARS = dashboardCssVars(new DashboardSetting());
 
 /** The page below its header: loading, the error, the password, or the dashboard with what the viewer may do on it. */
-export function DashboardPageBody({ dashboard, load, state, layout, onBack }: DashboardPageViewProps) {
+export function DashboardPageBody({ dashboard, load, state, layout, onBack, signInHref }: DashboardPageViewProps) {
   const { access, viewAs, editing } = state;
   // v1 drew both inside the content box.
   if (load.isLoading || (dashboard && access.lock === 'checking')) {
@@ -40,7 +40,7 @@ export function DashboardPageBody({ dashboard, load, state, layout, onBack }: Da
   if (access.lock === 'locked') {
     return (
       <DialogScope>
-        <PasswordGateView onUnlock={access.onUnlock} onCancel={onBack} />
+        <PasswordGateView onUnlock={access.onUnlock} onCancel={onBack} signInHref={signInHref} />
       </DialogScope>
     );
   }

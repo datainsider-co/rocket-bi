@@ -661,7 +661,7 @@ describe('dashboard page on a share link', () => {
 
   interface Overrides {
     get?: DashboardService['get'];
-    directory?: Directory;
+    directory?: Directory | Promise<Directory>;
     ofUser?: ResourcePermissionService['permittedActions'];
     ofToken?: ResourcePermissionService['permittedActionsOfToken'];
   }
@@ -669,7 +669,7 @@ describe('dashboard page on a share link', () => {
   /** Every service a dashboard could reach, on `path` or on a given router. */
   function renderShared(at: string | Parameters<typeof renderApp>[0], overrides: Overrides = {}) {
     const { get = async () => dashboardFromJson(fixture), directory, ofUser, ofToken = async () => ['view'] } = overrides;
-    const auth = fakeAuthenticationService();
+    const auth = fakeAuthenticationService({}, new LoginResponse({ session: { value: 'session-1', max_age: 60 } }));
     const services = {
       auth,
       dashboards: fakeDashboardService({ get: vi.fn<DashboardService['get']>(get) }),
@@ -763,16 +763,28 @@ describe('dashboard page on a share link', () => {
       expect(screen.queryByText(NOT_VALID)).not.toBeInTheDocument();
     });
 
-    it('asks for the password, and stays on it after Cancel when the link was opened directly', async () => {
-      const { router, queries } = renderShared('/dashboard/v2-sample-1?token=abc', { directory: PASSWORD_PROTECTED });
+    it('asks for the password, with Sign in in place of Cancel when the link was opened directly', async () => {
+      const { router, queries } = renderShared('/dashboard/v2-sample-1?token=a%2Bb', { directory: PASSWORD_PROTECTED });
 
-      expect(await screen.findByLabelText('Password', {}, SLOW)).toBeInTheDocument();
-      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-
-      expect(screen.getByLabelText('Password')).toBeInTheDocument();
-      expect(router.state.navigation.state).toBe('idle');
-      expect(router.state.location.pathname + router.state.location.search).toBe('/dashboard/v2-sample-1?token=abc');
+      const dialog = await screen.findByRole('dialog', {}, SLOW);
+      expect(within(dialog).getByLabelText('Password')).toBeInTheDocument();
+      expect(within(dialog).queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
       expect(queries.query).not.toHaveBeenCalled();
+      await userEvent.click(within(dialog).getByRole('link', { name: 'Sign in' }));
+
+      await waitFor(() => expect(router.state.location.pathname).toBe('/login'), SLOW);
+      expect(router.state.location.search).toBe(`?redirect=${encodeURIComponent('/dashboard/v2-sample-1?token=a%2Bb')}`);
+      // One history entry for the link, as with Sign in in the header.
+      expect(router.state.historyAction).toBe('REPLACE');
+    });
+
+    it('asks for the password of an embedded dashboard with no way out', async () => {
+      renderShared('/embedded/dashboard/v2-sample-1?token=abc', { directory: PASSWORD_PROTECTED });
+
+      const dialog = await screen.findByRole('dialog', {}, SLOW);
+      expect(within(dialog).getByRole('button', { name: 'Access' })).toBeInTheDocument();
+      expect(within(dialog).queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+      expect(within(dialog).queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument();
     });
 
     it.each([
@@ -813,9 +825,27 @@ describe('dashboard page on a share link', () => {
       it('goes back to it from the password too', { timeout: 15_000 }, async () => {
         await openFromSharedFolder({ directory: PASSWORD_PROTECTED });
 
-        await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }, SLOW));
+        const dialog = await screen.findByRole('dialog', {}, SLOW);
+        expect(within(dialog).queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument();
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 
         await waitFor(() => expect(window.location.pathname + window.location.search).toBe('/shared/sales-8?token=a%2Bb'), SLOW);
+      });
+
+      it('leaves the link with the first Back after signing in from it', { timeout: 15_000 }, async () => {
+        window.history.replaceState(null, '', '/dashboard/v2-sample-1?token=abc');
+        router = createBrowserRouter(appRoutes);
+        renderShared(router);
+
+        await userEvent.click(await screen.findByRole('link', { name: 'Sign in' }, SLOW));
+        await userEvent.type(await screen.findByLabelText('Email', {}, SLOW), 'hello@gmail.com');
+        await userEvent.type(screen.getByLabelText('Password'), '123456');
+        await userEvent.click(screen.getByRole('button', { name: 'Login' }));
+        await screen.findByRole('button', { name: 'Settings' }, SLOW);
+        await screen.findByText('Sample', {}, SLOW);
+        await userEvent.click(screen.getByRole('button', { name: 'Back' }));
+
+        await waitFor(() => expect(window.location.pathname).toBe('/mydata'), SLOW);
       });
 
       it('has no Back when the link was opened directly', async () => {
@@ -869,6 +899,27 @@ describe('dashboard page on a share link', () => {
       expect(auth.checkSession).toHaveBeenCalled();
       expect(permissions.permittedActions).toHaveBeenCalledWith('dashboard', 1, expect.anything());
       expect(permissions.permittedActionsOfToken).toHaveBeenCalledWith('abc', 'dashboard', 1, expect.anything());
+    });
+
+    // Reading the directory is what gives the user the rights of the link.
+    it.each([
+      ['is read', async () => new Directory({ id: 101, directory_type: 'dashboard' })],
+      ['fails', async () => Promise.reject(new ApiError('no permission', 401, 'not_allowed'))]
+    ])("asks for the user's own actions only once the directory %s", async (_, answer) => {
+      let settle: (directory: Promise<Directory>) => void = () => {};
+      const { auth, permissions } = renderShared('/dashboard/v2-sample-1?token=abc', {
+        directory: new Promise(resolve => (settle = resolve)),
+        ofUser: async () => ['view', 'edit']
+      });
+      expect(await screen.findByRole('heading', { name: 'v2 Sample' }, SLOW)).toBeInTheDocument();
+      await waitFor(() => expect(auth.checkSession).toHaveBeenCalled(), SLOW);
+      await act(async () => new Promise(resolve => setTimeout(resolve, 50)));
+      expect(permissions.permittedActions).not.toHaveBeenCalled();
+
+      await act(async () => settle(answer()));
+
+      expect(await screen.findByRole('button', { name: /Edit/ }, SLOW)).toBeInTheDocument();
+      expect(permissions.permittedActions).toHaveBeenCalledOnce();
     });
 
     it("keeps the user's own permissions when the token is no longer valid", async () => {

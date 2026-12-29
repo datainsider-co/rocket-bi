@@ -4,6 +4,7 @@ import { useLocation, useNavigate, useParams } from 'react-router';
 import { useDi } from '@/app/di/DiContext';
 import { DashboardService } from '@/core/dashboard/DashboardService';
 import { FILTERS_PARAM, parseFiltersParam } from '@/core/query/filtersParam';
+import { toLoginHref } from '@/features/auth/redirect.utils';
 import { dashboardPath, embeddedDashboardPath, parseIdParam } from '@/shared/routing/idParam';
 import { INVALID_SHARE_LINK_MESSAGE } from '@/shared/session/shareLink';
 import { useShareVisitor } from '@/shared/session/ShareVisitorContext';
@@ -44,6 +45,7 @@ export function useDashboardPage(embedded = false) {
 
   // React Router counts entries it pushed; at 0 this page was opened directly.
   const canGoBack = typeof window.history.state?.idx === 'number' && window.history.state.idx > 0;
+  const hasNowhereToGo = isVisitor && !canGoBack;
 
   // `/dashboard/<no id>`, when the page stays on it.
   const badUrlMessage = isVisitor ? INVALID_SHARE_LINK_MESSAGE : 'Dashboard not found';
@@ -56,6 +58,8 @@ export function useDashboardPage(embedded = false) {
     error: isMissing ? undefined : errorMessage,
     retry: () => void query.refetch(),
     /** Absent for a visitor who opened the link directly: there is no page to go to without a login. */
-    goBack: isVisitor && !canGoBack ? undefined : () => void (canGoBack ? navigate(-1) : navigate(HOME))
+    goBack: hasNowhereToGo ? undefined : () => void (canGoBack ? navigate(-1) : navigate(HOME)),
+    /** For that visitor, unless embedded: the login page doesn't belong in an iframe. */
+    signInHref: hasNowhereToGo && !embedded ? toLoginHref(`${location.pathname}${location.search}`) : undefined
   };
 }

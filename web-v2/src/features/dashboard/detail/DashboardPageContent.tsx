@@ -61,6 +61,7 @@ export function DashboardPageContent({ page, embedded, chartBuilder: ChartBuilde
           )
         }
         onBack={page.goBack}
+        signInHref={page.signInHref}
       />
       {(share.modal || relationship.modal) && (
         <DialogScope>
