@@ -3,6 +3,7 @@ import { dashboardFromJson } from '@/core/dashboard/Dashboard';
 import { DashboardSetting, RadiusInfo } from '@/core/dashboard/DashboardSetting';
 import fixture from '@/core/dashboard/dashboard.fixture.json';
 import { ApiError } from '@/shared/http/ApiError';
+import { INVALID_SHARE_LINK_MESSAGE } from '@/shared/session/shareLink';
 import {
   dashboardCssVars,
   dashboardErrorMessage,
@@ -87,6 +88,20 @@ describe('errors', () => {
     expect(dashboardErrorMessage(new ApiError('nope', 401, 'not_allowed'))).toBe("You don't have permission to view dashboard");
     expect(dashboardErrorMessage(new ApiError('gone', 404, 'not_found'))).toBe('Dashboard not found');
     expect(dashboardErrorMessage(new Error('x'))).toBe('Load dashboard error!');
+  });
+
+  it.each([
+    ['the token does not cover the dashboard', new ApiError('nope', 401, 'not_allowed')],
+    ['the token is unknown or revoked', new ApiError('login', 401, 'not_authenticated')],
+    ['access is forbidden', new ApiError('nope', 403, 'unknown')],
+    ['the dashboard is gone', new ApiError('gone', 404, 'not_found')]
+  ])('tells a visitor the link does not work when %s', (_, error) => {
+    expect(dashboardErrorMessage(error, true)).toBe(INVALID_SHARE_LINK_MESSAGE);
+  });
+
+  it('does not blame the link for other failures', () => {
+    expect(dashboardErrorMessage(new ApiError('down', 500, 'internal_error'), true)).toBe('Load dashboard error!');
+    expect(dashboardErrorMessage(new Error('x'), true)).toBe('Load dashboard error!');
   });
 });
 

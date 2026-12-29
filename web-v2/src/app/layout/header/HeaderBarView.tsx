@@ -4,7 +4,7 @@ import { CompanyBrand } from './CompanyBrand';
 import { HeaderDropdown } from './HeaderDropdown';
 import { HeaderNavButton } from './HeaderNavButton';
 import { MobileNavDrawer } from './MobileNavDrawer';
-import { SETTINGS_PATHS, activeLinkKeys, isPathActive } from './header.utils';
+import { HEADER_BAR_CLASS, SETTINGS_PATHS, activeLinkKeys, isPathActive } from './header.utils';
 import type { HeaderNavItem } from './header.utils';
 import type { HeaderAccount, HeaderBrand, HeaderTheme } from './header.types';
 import { handleSettingsClick, linkMenuItems, settingsMenuItems } from './headerMenuItems';
@@ -24,7 +24,7 @@ export function HeaderBarView({ brand, navItems, pathname, account, theme }: Hea
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
-    <header className="sticky top-0 z-[999] flex h-[68px] shrink-0 items-center justify-between gap-2 bg-header-bar px-8 max-sm:px-4">
+    <header className={HEADER_BAR_CLASS}>
       <CompanyBrand brand={brand} />
 
       <nav aria-label="Main" className="flex items-center gap-3 max-md:hidden">

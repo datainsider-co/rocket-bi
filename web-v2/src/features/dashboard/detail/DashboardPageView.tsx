@@ -53,7 +53,10 @@ export interface DashboardPageViewProps {
   options?: DashboardOptionHandlers;
   /** ChartBuilder while it is open, inside the dashboard's controls so its preview applies them. */
   builder?: ReactNode;
-  onBack: () => void;
+  /** Leaves the page; absent when there is nowhere to go (a share link opened directly by a visitor). */
+  onBack?: () => void;
+  /** Where such a visitor signs in to come back to this page; absent when embedded. */
+  signInHref?: string;
 }
 
 const NO_OPTIONS: DashboardOptionHandlers = {};

@@ -1,9 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { createQueryClient } from '@/app/queryClient';
 import type { AuthenticationService } from '@/core/auth/AuthenticationService';
 import { LoginResponse } from '@/core/auth/LoginResponse';
+import { dashboardFromJson } from '@/core/dashboard/Dashboard';
+import fixture from '@/core/dashboard/dashboard.fixture.json';
+import { DashboardService } from '@/core/dashboard/DashboardService';
 import { clearSession, getSession } from '@/core/session/session';
+import { fakeDashboardService } from '@/features/directory/testing';
 import { ApiError } from '@/shared/http/ApiError';
 import { fakeAuthenticationService, renderAppAt } from '../testing';
 
@@ -46,6 +51,31 @@ describe('login page', () => {
     expect(router.state.location.pathname).toBe('/mydata');
     expect(router.state.location.search).toBe('?tab=a');
     // The login response seeds the current user, so the app shell needs no check_session call.
+    expect(service.checkSession).not.toHaveBeenCalled();
+  });
+
+  it('drops what a visitor had loaded when they sign in from a share link', async () => {
+    const get = vi.fn<DashboardService['get']>(async () => dashboardFromJson(fixture));
+    const service = fakeService();
+    // The app's own client: what it loaded stays fresh for a while, so only clearing it makes the page ask again.
+    const router = renderAppAt(
+      '/dashboard/v2-sample-1?token=abc',
+      service,
+      [di => di.bindValue(DashboardService, fakeDashboardService({ get }))],
+      createQueryClient()
+    );
+    expect(await screen.findByRole('heading', { name: 'v2 Sample' })).toBeInTheDocument();
+    expect(get).toHaveBeenCalledOnce();
+
+    await userEvent.click(screen.getByRole('link', { name: 'Sign in' }));
+    await fillAndSubmit('hello@gmail.com', '123456');
+
+    // Loaded again, now with the user's own permissions.
+    expect(await screen.findByRole('heading', { name: 'v2 Sample' })).toBeInTheDocument();
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(router.state.location.pathname + router.state.location.search).toBe('/dashboard/v2-sample-1?token=abc');
+    expect(screen.queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument();
+    // The seeded user survives the clearing.
     expect(service.checkSession).not.toHaveBeenCalled();
   });
 

@@ -11,15 +11,26 @@ import { carriedFilters, DRILL_THROUGH_PAGE_SIZE, drillThroughUrl, filterFields,
 
 const openInNewTab = (url: string) => void window.open(url, '_blank');
 
+interface DrillThroughOptions {
+  /** Off, the chart has no drill through and nothing is asked. */
+  enabled?: boolean;
+  open?: (url: string) => void;
+}
+
 /**
  * Drill through from a clicked value (v1 `WidgetContextMenu.handleClickDrillThrough`): the dashboards that have a
  * filter on one of the carried fields, loaded once the point menu opens, and opening one in a new tab.
  */
-export function useDrillThrough(setting: JsonObject, value: string | undefined, dashboardId: number, open: (url: string) => void = openInNewTab) {
+export function useDrillThrough(
+  setting: JsonObject,
+  value: string | undefined,
+  dashboardId: number,
+  { enabled: available = true, open = openInNewTab }: DrillThroughOptions = {}
+) {
   const service = useDi(DashboardService);
   const { headerFilters } = useDashboardControls();
   const { search } = useLocation();
-  const enabled = value !== undefined && canDrillThrough(setting);
+  const enabled = available && value !== undefined && canDrillThrough(setting);
 
   const filters = useMemo(
     () => (enabled ? carriedFilters(headerFilters, drillThroughFilters(setting, value)) : []),

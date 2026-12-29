@@ -62,27 +62,30 @@ Approach: port `di-core` **per feature**, into `web-v2/src/core/<module>/`, only
 - **B. Route-level switch.** A reverse proxy sends migrated routes to v2 and the rest to v1 on the same domain, sharing
   the session. Ships earlier, but v1 and v2 must agree on auth storage and URLs.
 
-## Current status (2026-10-27)
+## Current status (2026-12-29)
 
 - **Done**: most of the foundation (left: feature flags, parts of the app header), login and forgot password (left:
   Google login, Register), the directory listings, the first-run data source setup,
   and the dashboard through M7: every filter widget, header filters, drilldown, drill through, downloads, permissions,
   password, full screen and TV mode, auto refresh, View As, embedded route, edit mode without ChartBuilder, Share, Relationship (React Flow), and
   header, settings and widgets that look like v1 (checked with Playwright screenshots against v1).
+- **Data warehouse** (Phase 5, [`DATA_WAREHOUSE.md`](DATA_WAREHOUSE.md)): done, DW0 to DW12 (databases, schema, query
+  editor and saved analyses, global relationships). Not ported: Trash (the server has none) and the query editor's Add
+  Chart To Dashboard.
 - **Next**: ChartBuilder (Phase 4, [`CHART_BUILDER.md`](CHART_BUILDER.md), CB0 to CB6, CB7a, CB7b, CB7c, CB7d and CB8 done, the rest of CB7e next) for the chart types
   v2 already renders; the other chart types (tree map, heat map, ...) follow, each with its builder handler. ChartBuilder
   plugs into edit mode as the `ChartBuilderHost` the dashboard route gives `DashboardPage`.
 - **Data cook** (Phase 7, [`DATA_COOK.md`](DATA_COOK.md)): the MVP is done, DC0 to DC9 (real payloads,
   `core/data-cook`, routes and layout at v1's paths, the ETL listings, ETL History, Share, the editor's canvas, its
   preview, SQL Query, Join, Manage Fields, Transform and Pivot with an embedded ChartBuilder, Save To Data Warehouse and
-  the Save dialog). Save To Database, Send To Email and Python Query come after the MVP. **Blocked by the server** on
-  MySQL: SQL operators need database-qualified tables, joins fail on duplicate column names (DC0).
+  the Save dialog). The rest is postponed, see Phase 7. **Blocked by the server** on MySQL: SQL operators need
+  database-qualified tables, joins fail on duplicate column names (DC0).
 - **Organization settings** (Phase 6, [`ORGANIZATION_SETTINGS.md`](ORGANIZATION_SETTINGS.md)): DataSource Config and
   User Managements done (OS0 to OS5d); Overview, SSO, API keys, user activity and billing are not in scope yet.
 - **Data ingestion** (Phase 8, [`DATA_INGESTION.md`](DATA_INGESTION.md)): the MVP is done, DI0 to DI8 (listings, source and job actions, the JDBC source form, the job form and CSV import). The other source types come after the MVP.
-- **Share links (`?token=`)**: the Share dialog (M7b) creates directory tokens, which the server accepts; opening
-  them without a session still needs client work, see Phase 3 M5b. **Blocked by the server**: MySQL `like` and
-  datetime `between` filters, see Decisions (M3b).
+- **Share links (`?token=`)**: done. Dashboard, embed and folder links from the Share dialog open without a login, see
+  Decisions (Share links). Old dashboard tokens and saved query links without a login are not supported.
+- **Blocked by the server**: MySQL `like` and datetime `between` filters, see Decisions (M3b).
 - **Open decision**: how v2 ships next to v1 (Coexistence above).
 
 ## Phases
@@ -98,9 +101,9 @@ Size is the number of source files in v1 (`.vue`/`.ts`/`.tsx`), a rough measure 
 | Theme (light/dark) via Context | Reference for the state pattern | Done |
 | HTTP client | `src/shared/http/createHttpClient.ts` (ky): prefix, timeout, headers from a `getHeaders` callback, errors → `ApiError`, `onUnauthenticated` callback, no retries (TanStack Query owns them). Returns plain JSON, no key conversion. `HttpClientBuilder` mirrors v1's builder; the app's `ApiClient` is bound in `src/app/di/HttpModule.ts`. v1: `di-core/common/misc/ClientBuilder.ts`, `di-core/common/services/HttpClient.ts` | Done |
 | Dependency injection | `src/core/di/Container.ts`: `token<T>()`, `bindValue` / `bindSingleton` (v1 only used singletons), lazy, circular-dependency check, later modules override earlier ones (test modules). Modules listed in `src/app/di/appModules.ts`, container created in `main.tsx`, passed to `DiProvider` (`useDi`). No decorators or `reflect-metadata`. v1: `di-core/common/modules/` | Done |
-| Session and auth state | Login state, current user, permissions. v1: `src/store/modules/AuthenticationStore.ts`, `di-core/common/services/DataManager.ts`, `PermissionHandler.ts`. Done: `ssid` cookie and share token (`src/core/session/session.ts`), session expiry → clear cache and full reload to `/login` (`src/app/sessionExpiredHandler.ts`), no query retry on 4xx. Current user: `features/auth/current-user` (`check_session` query, seeded by login; logout calls `/user/auth/logout`, which v1 never did). Permissions: organization ones via `core/permission/PermissionService` (`admin/permissions/{username}/is_permitted`, `shared/permission/permissionQueries`), resource ones via `ResourcePermissionService` (`share/{type}/{id}/action_permitted`). Left: share token without a session (blocked by the server, see Phase 3 M5b) | In progress |
-| Route guards | `src/app/routeGuards.ts` (loaders): no session → `/login?redirect=<path>`; logged-in users skip login and forgot password. v1: `router.beforeEach` in `Router.ts` | Done |
-| App layout | Header, navigation, page shell. Header done (`src/app/layout/header`, v1 `src/shared/components/HeaderBar.vue`): organization logo and name, Dashboards, Data Warehouse menu, Settings menu (profile, Organization Settings, dark mode, Sign Out), drawer below `md`. Links use v1 paths, so they show Not found until those pages land. Left: Change Password (v1 `ChangePasswordModal`, default login only), Assistant sidebar, trial days left (plan and billing), Lake House / CDP behind feature flags (Data Ingestion done, behind `VITE_ENABLE_INGESTION`) | In progress |
+| Session and auth state | Login state, current user, permissions. v1: `src/store/modules/AuthenticationStore.ts`, `di-core/common/services/DataManager.ts`, `PermissionHandler.ts`. Done: `ssid` cookie and share token (`src/core/session/session.ts`), session expiry → clear cache and full reload to `/login`, or on a share link a reload of the same URL as a visitor (`src/app/sessionExpiredHandler.ts`), no query retry on 4xx. A visitor (a share link without a session) is known through `useShareVisitor()` (`src/shared/session/ShareVisitorContext.tsx`), and skips `check_session`. Current user: `features/auth/current-user` (`check_session` query, seeded by login; logout calls `/user/auth/logout`, which v1 never did). Permissions: organization ones via `core/permission/PermissionService` (`admin/permissions/{username}/is_permitted`, `shared/permission/permissionQueries`), resource ones via `ResourcePermissionService` (`share/{type}/{id}/action_permitted`), and a share token's via `permission_tokens/{token}/action_permitted` | Done |
+| Route guards | `src/app/routeGuards.ts` (loaders): no session → `/login?redirect=<path>`; logged-in users skip login and forgot password. `/dashboard/:name`, `/embedded/dashboard/:name` and `/shared/:name` also open with a `?token=` in the URL; every other page needs a login, with or without one. v1: `router.beforeEach` in `Router.ts` | Done |
+| App layout | Header, navigation, page shell. Header done (`src/app/layout/header`, v1 `src/shared/components/HeaderBar.vue`): organization logo and name, Dashboards, Data Warehouse menu, Settings menu (profile, Organization Settings, dark mode, Sign Out), drawer below `md`. A share link's visitor gets the brand and Sign in only, which comes back to the link (`VisitorHeader`). Links use v1 paths, so they show Not found until those pages land. Left: Change Password (v1 `ChangePasswordModal`, default login only), Assistant sidebar, trial days left (plan and billing), Lake House / CDP behind feature flags (Data Ingestion done, behind `VITE_ENABLE_INGESTION`) | In progress |
 | Feature flags | v1 `VUE_APP_IS_DISABLE_*` (LakeHouse, Streaming, CDP, Ingestion, User activities). v2: `src/app/featureFlags.ts`, `VITE_ENABLE_*` read at build time, off unless `true`. Only `VITE_ENABLE_INGESTION` exists (on in `.env.development`); Lake House and Streaming won't migrate, CDP and User activities get a flag when they land | Done |
 | Shared UI kit | Only components that two or more features need; ported on demand from `web/src/shared/components` | Ongoing |
 
@@ -118,7 +121,7 @@ Size is the number of source files in v1 (`.vue`/`.ts`/`.tsx`), a rough measure 
 
 | Feature | v1 location | Size | Status |
 |---|---|---|---|
-| My Data, Shared with me, Recent, Starred, Trash | `screens/directory` (routes `/mydata`, `/shared`, `/recent`, `/starred`, `/trash`) | 12 | In progress. Done (`features/directory`, `core/directory`, `core/dashboard`): the five listings at v1's paths (`/` redirects to `/mydata`), folders by `<slug>-<id>`, breadcrumbs, name sort, refresh; New folder/dashboard (in the open My Data folder, otherwise the root; v1 sent the section's virtual id, which the server rejects); rename (dashboards and queries through `dashboards/{id}/rename`), move (folder picker), star, move to trash; restore and delete forever in Trash. Duplicate and Copy of dashboards and saved queries (M8). Left: share-token (`?token=`) access, which v1 allowed without login (see Phase 3 M5b). Share: done (M7b), row share button (`row-actions/ShareButton`, hidden below sm) |
+| My Data, Shared with me, Recent, Starred, Trash | `screens/directory` (routes `/mydata`, `/shared`, `/recent`, `/starred`, `/trash`) | 12 | Done (`features/directory`, `core/directory`, `core/dashboard`): the five listings at v1's paths (`/` redirects to `/mydata`), folders by `<slug>-<id>`, breadcrumbs, name sort, refresh; New folder/dashboard (in the open My Data folder, otherwise the root; v1 sent the section's virtual id, which the server rejects); rename (dashboards and queries through `dashboards/{id}/rename`), move (folder picker), star, move to trash; restore and delete forever in Trash. Duplicate and Copy of dashboards and saved queries (M8). Share links of folders open without a login (`features/directory/shared-link`: a read-only listing with no way above the shared folder; subfolders and dashboards inside it open with the same token, saved queries don't open). The Move and Copy dialogs can create a folder in place. Share: done (M7b), row share button (`row-actions/ShareButton`, hidden below sm) |
 | Share and permission dialogs | `src/shared/components/SharePermissionManager.vue`, `di-core/share` | – | Done (M7b): `core/share` (`ShareService`, levels), `features/share` (`ShareModal`: people and groups, Get link, password protection, embed code), used by the directory rows and the dashboard's Options (`features/dashboard/share/useDashboardShare`). Password through `DirectoryService.setPassword` (the whole directory is put back with `data.config` set or dropped). Left: databases and ETL (v1 `ShareDatabaseHandler`, `DataCookShareHandler`) come with their features |
 
 ### Phase 3: Dashboard (view)
@@ -126,11 +129,11 @@ Size is the number of source files in v1 (`.vue`/`.ts`/`.tsx`), a rough measure 
 | Feature | v1 location | Size | Status |
 |---|---|---|---|
 | Building blocks: widget grid, field drag and drop | `shared/components/gridstack`, `shared/components/DropArea.vue`, `DropItem.vue`, `chart-builder/config-builder/*Draggable` | – | Done, not yet used by a page (see notes below) |
-| Dashboard viewer | `screens/dashboard-detail` (route `/dashboard/:name`) | 129* | Done (plan below): M0 to M6; share token blocked by the server |
+| Dashboard viewer | `screens/dashboard-detail` (route `/dashboard/:name`) | 129* | Done (plan below): M0 to M8, share links without a login included |
 | Chart rendering | `src/shared/components/charts`; query → series response → Highcharts options | – | In progress: series (column/bar/line/area), pie, KPI (with comparison and trend line, CB7a), flat table (styled by its options and per-column formatting, CB7b1, CB7b2) with server sort (M2, M4a), collapse table (rows expanding into their groups, CB7b3), pivot table (columns across, rows expanding into the next row group, total row, CB7b4), stacked column / bar and circular bar (series in the server's stacks or the ones picked in settings, CB7c), lollipop (CB7c), funnel, pyramid, variable pie and parliament (CB7e1), area range and column range (CB7d1, from a generic response; both name their categories and show "low - high" in the tooltip, which v1 did for columns only), scatter and bubble (CB7d2; **blocked by the server** on MySQL: a bubble whose values are Sum or Average, the default for numbers, gets 400 "need 3 numeric columns"), wind rose (CB7f1, the stacked chart on a polar pane), word cloud (CB7e2; drilldown and cross filter on it are left, and a Sum or Average value hits the same server error as the bubble's), drilldown column / bar / pie (CB7g, from a drilldown response: a click on a point shows the next legend's values under it, the path back in the subtitle; the level is React state, not Highcharts' drilldown module; the dashboard's own drill down and date function don't apply to them); drilldown, date function and export work on them (M4a). Next: tree map, heat map, gauges, bullet, the rest |
 | Filters (tab, dropdown, slicer, date, input, tree) | `src/shared/components/filters`, `widget-container/filters` | – | Done (M3a, M3b): every filter widget, main date filter, filter panel, inner filter, tab control, query parameters, pie and series cross filter. Title style, choice colours and v1's sizes done in M7e. Left: the filter panel's vertical header, the date select's min/max dates as calendar bounds |
 | Drilldown and drill-through | `stores/widget/DrilldownDataStore.ts`, `components/drill-through` | – | Done (M4a, M4b). Left: maps |
-| Embedded dashboard | route `/embedded/dashboard/:name` | – | Done (M5b) with the session cookie; with a share token once the server allows it |
+| Embedded dashboard | route `/embedded/dashboard/:name` | – | Done (M5b), with a session or a share token |
 
 \* The 129 files cover both viewing and editing.
 
@@ -154,11 +157,10 @@ Decisions (2026-10-26):
   would stop matching. The result is typed as Highcharts options plus v1's own keys (`affectedByFilter`,
   `background`, ...), and merged over v1's defaults with lodash `merge` like v1.
 - **Share links (`?token=`) are in scope.** Tokens made on the directory (`share/directory/{dirId}/anyone`, what v1's
-  and v2's Share dialog create) hold `directory:view:<dirId>` and do open the dashboard (checked 2026-10-27). Only the
-  token from `share/dashboard/{id}/anyone`
-  (and the older `dashboards/{id}/share`) carries `0:dashboard:view:<id>`, while `GET dashboards/{id}` checks
-  `directory:view:<directoryId>`, so it answers 401 `not_allowed` (v1 is affected too). Needs a server fix; still so
-  in M5b, which lists what the client needs then.
+  and v2's Share dialog create) hold `directory:view:<dirId>` and open the dashboard (checked 2026-10-27; in v2 without
+  a login since 2026-12-29, see Decisions (Share links)). The token from `share/dashboard/{id}/anyone` (and the older
+  `dashboards/{id}/share`) carries `0:dashboard:view:<id>`, while `GET dashboards/{id}` checks
+  `directory:view:<directoryId>`, so it answers 401 `not_allowed` (v1 is affected too). v2 doesn't support these.
 - How filters reach charts (verified in v1 and on the server): every v1 filter widget has `isEnableFilter() = false`, so
   none of them sends a dashboard-wide `FilterRequest`. A chart is filtered only where its own filters hold a
   `dynamic_condition` naming the control; the server skips one without `final_condition`. The only `FilterRequest`
@@ -196,7 +198,7 @@ Decisions (M3b):
 | M4a | Widget actions (`features/dashboard/widgets/chart`): a menu in the chart's action bar (Change date function, Reset drill down, Download CSV / Excel) and a point menu, opened by a right click on any Highcharts point (`HighchartsChart.onPointContextMenu`) or a click on a series point (Use as a filter, Drill down by text field or date part, Reset filter, Reset drill down). Pure transforms in `core/query`: `zoom.ts`, `drilldown.ts`, `tableSort.ts`; the viewer's changes are a per-chart reducer (`chartView.utils`) applied before the controls. Tables sort on the server by one column (header click), back to the first page. Export: `QueryService.export` (`query/{csv,xlsx}`, every row). Drill fields from `core/schema/SchemaService` (`GET databases/{name}`, fixture `core/schema/database.fixture.json`) | Done |
 | M4b | Header filters (v1 `InternalFilter`): `core/query/internalFilter.ts` (model, v1's condition builder), `core/query/filtersParam.ts` (`?filters=` in v1's JSON, read on load), one more entry of the controls state, sent by every chart as a `FilterRequest` (`buildChartQuery`'s `headerRequests`). Filter bar under the header (`controls/header-filters`: edit condition and values, turn off, remove) and the chart's filter icon (`AppliedFiltersView`, on/off per chart). Drill through in the point menu: `core/query/drillThrough.ts` (clicked value → filters), `DashboardService.listDrillThrough` (`dashboards/list_drill_through`, 40 per page, Load more), the dashboard opens in a new tab with `?filters=`. Field types in `core/schema/fieldTypes.ts` | Done |
 | M5a | Access and display (`features/dashboard/access`, `features/dashboard/mode`): permissions (owner: all, else `share/dashboard/{id}/action_permitted` via `core/permission/ResourcePermissionService`; downloads hidden without `download`), password-protected dashboards (`data.config` of the directory, `DashboardService.getDirectoryId`; nothing is queried until the password is given), Full screen and TV mode in the header's Options, auto refresh (`useAutoRefresh`). The theme palette for charts was already done in M2 (`chartColors`) | Done |
-| M5b | RLS View As (`features/dashboard/view-as`: user search via `core/user/UserService` `user/profile/suggest`, charts through `QueryService.queryAs` `chart/view_as`, offered with `rls:view:*`), embedded route (`EmbeddedDashboardPage`, outside the app layout). Left: share token (`?token=`), blocked by the server (see below) | Done, token blocked |
+| M5b | RLS View As (`features/dashboard/view-as`: user search via `core/user/UserService` `user/profile/suggest`, charts through `QueryService.queryAs` `chart/view_as`, offered with `rls:view:*`), embedded route (`EmbeddedDashboardPage`, outside the app layout). Share tokens without a session came later, see Decisions (Share links) | Done |
 | M6a | Edit mode (`features/dashboard/edit`): Edit with the `edit` permission (desktop, not embedded, not under View As), grids editable, layout saved on Save (`layoutToSave`: each grid's unplaced widgets placed, z-index from 0), rename the dashboard, Adding (text, image by URL, tab, filter panel, paste), widget menus (edit title, edit text, replace image, copy, duplicate, delete), copy/paste through the clipboard, leave guard. Server writes in `DashboardService` (`widgets/create`, `widgets/{id}/edit`, `DELETE widgets/{id}`, `PUT dashboards/{id}` for the setting), cache updates in `useDashboardEditor`, new widget JSON in `core/dashboard/widgetJson`. `ChartBuilderBridge` adds Add chart / Config chart once ChartBuilder exists | Done |
 | M6b | Tabs and filter panels (`edit/tabEdit.utils`): add, rename, delete and sort tabs, move widgets into a tab and back out, add and remove a filter panel's filters, header style (Config tab), now also rendered by `TabWidgetView` | Done |
 | M6c | Dashboard settings in one dialog (`edit/settings`, split again in M7d): theme (with v1's border and background defaults), overlap, auto refresh, the date filter in the header and its default range, size, background, border, widget defaults (padding, card, title, subtitle) | Done |
@@ -269,13 +271,28 @@ Decisions (M5b):
 - **Embedded** (`/embedded/dashboard/:name`): the page without the app layout, header filter bar, Back and Options;
   the title, Reset Filters and the main date stay (v1). Its name is rewritten to the embedded path; an unknown
   dashboard says "Dashboard not found" in place instead of leaving the iframe.
-- **Share token**: a directory token (M7b) gets 200 on `GET dashboards/{id}`, `get_directory_id` and
-  `directories/{id}` (checked 2026-10-27); what follows applies to dashboard tokens only. Checked 2026-10-26: with `Token-Id`, `chart/query` and
-  `permission_tokens/{token}/action_permitted` answer, but `GET dashboards/{id}`, `dashboards/{id}/get_directory_id`
-  and `directories/{id}` return 401. `DashboardPermissionFilter.requireTokenPermission` builds
-  `directory:view:<directoryId>`, while the token holds `dashboard:view:<dashboardId>`. To open token links, the client
-  still needs: the route guards to let a token through without a session, no `check_session` without a session
-  (its 401 sends the viewer to login), and permissions from `permission_tokens/{token}/action_permitted`.
+- **Share token**: built later, see Decisions (Share links).
+
+Decisions (Share links, 2026-12-29, checked in a browser on the local stack):
+
+- **Which links**: the ones the Share dialog creates carry a directory token and open without a login: a dashboard
+  (`/dashboard/:name`), its embed code (`/embedded/dashboard/:name`) and a folder (`/shared/:name`). Every other page
+  needs a login, with or without a token. Saved query links need a login; old dashboard tokens
+  (`dashboard:view:<id>`) are not supported.
+- **Server**: the change needs the matching `server/`. A request is attached to the anonymous user only when the token
+  exists. A folder's token covers everything below it, for view and download only. `query/sql` and charts with a
+  `raw_query_setting` need a login (such a chart shows its error in place for a visitor); so does creating items at the
+  root.
+- **View only in web-v2, unlike v1**: a visitor views, and downloads when the link allows it, with an Edit link too
+  (v1 let them edit). No drill down from a chart's menus or drill button (the Drilldown chart types still work), no
+  drill through, Share, Relationship or View As. Editing in web-v2 needs a login. A dashboard with a password still asks
+  for it.
+- **Sign in** is in the visitor's header and comes back to the same link. The embedded page has no header.
+- **A link that no longer works** says so in place instead of going to login. A session that expires on a share link
+  reloads the page as a visitor.
+- **A logged-in user** on a share link stays themselves; on a dashboard they get their own permissions plus the token's.
+- **Checked**: dashboard link, embed on another origin, folder link with a subfolder and an inner dashboard, revoked and
+  unknown token, expired session, sign in from the link, CSV download.
 
 Decisions (M6):
 
@@ -446,10 +463,10 @@ Plan, decisions and steps (DW0 to DW12) in [`DATA_WAREHOUSE.md`](DATA_WAREHOUSE.
 
 | Feature | v1 location | Size | Status |
 |---|---|---|---|
-| Databases (all, trash) | `screens/data-management` (`/data-warehouse/databases`) | 49 | Not started |
-| Schema explorer | `/data-warehouse/schema`, `di-core/schema` | – | Not started |
+| Databases (all, trash) | `screens/data-management` (`/data-warehouse/databases`) | 49 | Done (DW2 to DW5: listing, create, delete, share). No Trash: the server has none, so `/data-warehouse/databases/trash` goes to the listing |
+| Schema explorer | `/data-warehouse/schema`, `di-core/schema` | – | Done (DW6 to DW8: database tree, table view and data, create and edit tables, calculated fields, RLS policies; the server doesn't apply the policies on MySQL, DW0) |
 | Query editor (Monaco) | `/data-warehouse/query-editor` | – | Done (DW10 to DW12; Add Chart To Dashboard dropped) |
-| Relationships | `/data-warehouse/relationship`, `di-core/data-relationship` | – | Not started |
+| Relationships | `/data-warehouse/relationship`, `di-core/data-relationship` | – | Done (DW9) |
 
 ### Phase 6: Organization settings
 
@@ -470,7 +487,11 @@ Plan, decisions and steps (DC0 to DC9) in [`DATA_COOK.md`](DATA_COOK.md).
 
 | Feature | v1 location | Size | Status |
 |---|---|---|---|
-| My ETL, shared, history, trash, ETL editor | `screens/data-cook` (`/data-warehouse/data-cook`), `di-core/data-cook` | 70 | MVP done: DC0 to DC9 (listings, history, share, editor with preview, SQL Query, Join, Manage Fields, Transform, Pivot, Save To Data Warehouse, Save dialog); Save To Database, Send To Email, Python Query after the MVP |
+| My ETL, shared, history, trash, ETL editor | `screens/data-cook` (`/data-warehouse/data-cook`), `di-core/data-cook` | 70 | MVP done: DC0 to DC9 (listings, history, share, editor with preview, SQL Query, Join, Manage Fields, Transform, Pivot, Save To Data Warehouse, Save dialog); the rest postponed, see below |
+
+**The rest of Data Cook is postponed** (2026-12-29): `server/` has no `datacook` module any more (removed 2024-11-19; the
+last version with it is at commit `b8a67467`, under `rocket-bi-server/`). When work resumes: Send To Email and Save To
+Database (5 database types), with SSL / JKS later. Python Query is dropped ([`DATA_COOK.md`](DATA_COOK.md)).
 
 ### Phase 8: Data ingestion
 

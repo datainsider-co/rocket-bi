@@ -49,7 +49,7 @@ describe('useDrillThrough', () => {
   it('lists dashboards on the carried fields and opens one with the filters', async () => {
     const { service, wrapper } = setup(async () => ({ total: 1, dashboards: [new DashboardSummary({ id: 2, name: 'v2 Filters' })] }));
     const open = vi.fn<(url: string) => void>();
-    const { result } = renderHook(() => useDrillThrough(series, 'Asia', 1, open), { wrapper });
+    const { result } = renderHook(() => useDrillThrough(series, 'Asia', 1, { open }), { wrapper });
 
     await waitFor(() => expect(result.current.choices?.dashboards).toHaveLength(1));
     expect(service.listDrillThrough).toHaveBeenCalledWith(
@@ -68,12 +68,14 @@ describe('useDrillThrough', () => {
     ]);
   });
 
-  it('asks nothing while no point is clicked, and hides the item for tab filters', () => {
+  it('asks nothing while no point is clicked, and hides the item for tab filters and when it is off', () => {
     const { service, wrapper } = setup(async () => ({ total: 0, dashboards: [] }));
     const closed = renderHook(() => useDrillThrough(series, undefined, 1), { wrapper });
     expect(closed.result.current.choices).toBeUndefined();
     const tab = renderHook(() => useDrillThrough({ class_name: 'tab_filter_chart_setting' }, 'Asia', 1), { wrapper });
     expect(tab.result.current.choices).toBeUndefined();
+    const off = renderHook(() => useDrillThrough(series, 'Asia', 1, { enabled: false }), { wrapper });
+    expect(off.result.current.choices).toBeUndefined();
     expect(service.listDrillThrough).not.toHaveBeenCalled();
   });
 });

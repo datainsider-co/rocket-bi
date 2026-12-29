@@ -6,9 +6,9 @@ import { AppProviders } from '@/app/AppProviders';
 import { appModules } from '@/app/di/appModules';
 import { createQueryClient } from '@/app/queryClient';
 import { createAppRouter } from '@/app/router';
-import { createSessionExpiredHandler } from '@/app/sessionExpiredHandler';
+import { createSessionExpiredHandler, isOnShareLink, wasLoggedIn } from '@/app/sessionExpiredHandler';
 import { createContainer } from '@/core/di/Container';
-import { clearSession } from '@/core/session/session';
+import { clearSession, getSession } from '@/core/session/session';
 import { subscribeSessionExpired } from '@/core/session/sessionExpired';
 
 const queryClient = createQueryClient();
@@ -19,8 +19,11 @@ subscribeSessionExpired(
   createSessionExpiredHandler({
     queryClient,
     clearSession,
+    hasSession: () => wasLoggedIn(queryClient, getSession()),
+    isShareLink: () => isOnShareLink(window.location),
     currentPath: () => `${window.location.pathname}${window.location.search}${window.location.hash}`,
-    redirect: href => window.location.assign(href)
+    redirect: href => window.location.assign(href),
+    reload: () => window.location.reload()
   })
 );
 

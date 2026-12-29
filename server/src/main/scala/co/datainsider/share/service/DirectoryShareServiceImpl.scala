@@ -378,8 +378,61 @@ case class DirectoryShareServiceImpl @Inject() (
           //usersNotSharing <- removeUsersShared(organizationId, resourceType, resourceId, usersNotContainsOwner)
           results <- share(organizationId, resourceId, userActions, tokenFullInfo.creator)
         } yield results
+      case Some(tokenFullInfo) if (isDirectory(resourceType) && isDirectory(tokenFullInfo.objectType)) =>
+        inviteFromParent(organizationId, resourceId, usernames, tokenFullInfo)
       case ex => Future.value(Map.empty[String, Boolean])
     }
+  }
+
+  private def isDirectory(resourceType: String): Boolean = resourceType.equals(DirectoryType.Directory.toString)
+
+  /**
+    * The token is on a directory above the requested one: share the directory of the token, as opening its own link
+    * does, with the users who don't have what it gives on the requested directory yet.
+    */
+  private def inviteFromParent(
+      organizationId: Long,
+      directoryId: String,
+      usernames: Seq[String],
+      tokenFullInfo: TokenFullInfo
+  ): Future[Map[String, Boolean]] = {
+    val actions = getActions(tokenFullInfo.permissions)
+    val permissions = actions.toPermissions(organizationId, DirectoryType.Directory.toString, directoryId)
+
+    def isSharedWith(username: String): Future[Boolean] =
+      isShared(organizationId, DirectoryType.Directory.toString, Seq(directoryId), username)
+        .map(_.getOrElse(directoryId, false))
+
+    // the actions alone are not enough: a user can have them from a role, and then nothing is listed as shared
+    def isInvited(username: String): Future[Boolean] = {
+      orgAuthorizationClientService.isPermittedAll(organizationId, username, permissions: _*).flatMap {
+        case true =>
+          isSharedWith(username).flatMap {
+            case true  => Future.True
+            case false => directoryService.isExistingOwner(organizationId, directoryId.toLong, username)
+          }
+        case false => Future.False
+      }
+    }
+
+    def listUsersToInvite(): Future[Seq[String]] = {
+      val fn = usernames
+        .filterNot(_.equals(tokenFullInfo.creator))
+        .map(username => isInvited(username).map(username -> _))
+      Future.collect(fn).map(_.filterNot(_._2).map(_._1))
+    }
+
+    for {
+      parentIds <- directoryService.listParentIds(organizationId, directoryId.toLong)
+      isBelowToken = parentIds.map(_.toString).contains(tokenFullInfo.objectId)
+      users <- if (isBelowToken) listUsersToInvite() else Future.value(Seq.empty[String])
+      results <-
+        if (users.isEmpty) {
+          Future.value(Map.empty[String, Boolean])
+        } else {
+          share(organizationId, tokenFullInfo.objectId, users.map(_ -> actions).toMap, tokenFullInfo.creator)
+        }
+    } yield results
   }
 
   override def isShared(

@@ -4,6 +4,7 @@ import {
   clearSession,
   getSession,
   getShareToken,
+  isShareVisitor,
   readCookie,
   saveSession,
   toCookieMaxAge
@@ -48,6 +49,20 @@ describe('getShareToken', () => {
   it('returns undefined when absent or empty', () => {
     expect(getShareToken('?x=2')).toBeUndefined();
     expect(getShareToken('?token=')).toBeUndefined();
+  });
+});
+
+describe('isShareVisitor', () => {
+  it('is true for a token without a session', () => {
+    expect(isShareVisitor('?token=abc', undefined)).toBe(true);
+  });
+
+  it.each(['?token=', '?x=2', ''])('is false without a token: "%s"', search => {
+    expect(isShareVisitor(search, undefined)).toBe(false);
+  });
+
+  it('is false with a session, whatever the URL', () => {
+    expect(isShareVisitor('?token=abc', 's1')).toBe(false);
   });
 });
 

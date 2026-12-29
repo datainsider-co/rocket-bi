@@ -7,7 +7,7 @@ import { RouteErrorPage } from '@/app/error/RouteErrorPage';
 import { AppLayout, type AppRouteHandle } from '@/app/layout/AppLayout';
 import { PageLoading } from '@/app/layout/PageLoading';
 import { CONNECTED_APPS_PATH, ORGANIZATION_SETTINGS_PATH } from '@/app/layout/header/header.utils';
-import { redirectIfLoggedIn, requireSession } from '@/app/routeGuards';
+import { redirectIfLoggedIn, requireSession, requireSessionOrShareToken } from '@/app/routeGuards';
 import { AuthLayout } from '@/features/auth/AuthLayout';
 import { DataCookSection, getDataCookSection } from '@/features/data-cook/dataCook.utils';
 import { DATABASES_PATH, WAREHOUSE_PATH } from '@/features/data-warehouse/warehouse.utils';
@@ -144,6 +144,17 @@ const organizationRoute: RouteObject = {
   ]
 };
 
+/** Directory listings in the directory shell. */
+function directoryRoute(paths: readonly string[]): RouteObject {
+  return {
+    ...lazyPage(() => import('@/features/directory/layout/DirectoryLayout'), m => m.DirectoryLayout),
+    children: paths.map(path => ({
+      path,
+      ...lazyPage(() => import('@/features/directory/listing/DirectoryListingPage'), m => m.DirectoryListingPage)
+    }))
+  };
+}
+
 /** Every route of the app. Add a feature's page here; keep the page component in its feature folder. */
 export const appRoutes: RouteObject[] = [
   {
@@ -152,7 +163,7 @@ export const appRoutes: RouteObject[] = [
     hydrateFallbackElement: <PageLoading />,
     children: [
       {
-        loader: () => redirectIfLoggedIn(),
+        loader: args => redirectIfLoggedIn(args),
         element: (
           <AuthLayout>
             <Outlet />
@@ -170,9 +181,9 @@ export const appRoutes: RouteObject[] = [
         ]
       },
       {
-        // For an iframe on the same domain: the session cookie is shared, the app around the dashboard is not.
+        // For an iframe. On the same domain the session cookie is shared; elsewhere the URL carries a share token.
         path: '/embedded/dashboard/:name',
-        loader: args => requireSession(args),
+        loader: args => requireSessionOrShareToken(args),
         errorElement: <RouteErrorPage />,
         ...lazyPage(() => import('@/features/dashboard/detail/DashboardPage'), m => m.EmbeddedDashboardPage)
       },
@@ -194,35 +205,46 @@ export const appRoutes: RouteObject[] = [
         ]
       },
       {
-        loader: args => requireSession(args),
+        // No guard here: each group below has its own.
         element: <AppLayout />,
         children: [
           {
             // A page that crashes renders its error inside the app shell, so the header stays usable.
             errorElement: <RouteErrorPage />,
             children: [
-              { index: true, loader: () => redirect('/mydata') },
               {
-                ...lazyPage(() => import('@/features/directory/layout/DirectoryLayout'), m => m.DirectoryLayout),
-                children: ['/mydata/:name?', '/shared/:name?', '/recent/:name?', '/starred/:name?', '/trash'].map(path => ({
-                  path,
-                  ...lazyPage(() => import('@/features/directory/listing/DirectoryListingPage'), m => m.DirectoryListingPage)
-                }))
+                // Only the pages a share link opens (`isShareLinkPath`).
+                loader: args => requireSessionOrShareToken(args),
+                children: [
+                  {
+                    // Above the directory shell: a visitor gets a read-only page in its place.
+                    ...lazyPage(() => import('@/features/directory/shared-link/SharedFolderRoute'), m => m.SharedFolderRoute),
+                    children: [directoryRoute(['/shared/:name'])]
+                  },
+                  {
+                    path: '/dashboard/:name',
+                    handle: { fullBleed: true } satisfies AppRouteHandle,
+                    // The dashboard with ChartBuilder for edit mode (the embedded page has no edit mode).
+                    ...lazyPage(() => import('@/features/chart-builder/DashboardBuilderPage'), m => m.DashboardBuilderPage)
+                  }
+                ]
               },
               {
-                path: '/dashboard/:name',
-                handle: { fullBleed: true } satisfies AppRouteHandle,
-                // The dashboard with ChartBuilder for edit mode (the embedded page has no edit mode).
-                ...lazyPage(() => import('@/features/chart-builder/DashboardBuilderPage'), m => m.DashboardBuilderPage)
-              },
-              ...warehouseRoutes,
-              ...ingestionRoutes,
-              organizationRoute,
-              {
-                path: CONNECTED_APPS_PATH,
-                ...lazyPage(() => import('@/features/oauth/connected-apps/ConnectedAppsPage'), m => m.ConnectedAppsPage)
-              },
-              { path: '*', element: <NotFoundPage /> }
+                // Every other page needs a session. New pages go here.
+                loader: args => requireSession(args),
+                children: [
+                  { index: true, loader: () => redirect('/mydata') },
+                  directoryRoute(['/mydata/:name?', '/shared', '/recent/:name?', '/starred/:name?', '/trash']),
+                  ...warehouseRoutes,
+                  ...ingestionRoutes,
+                  organizationRoute,
+                  {
+                    path: CONNECTED_APPS_PATH,
+                    ...lazyPage(() => import('@/features/oauth/connected-apps/ConnectedAppsPage'), m => m.ConnectedAppsPage)
+                  },
+                  { path: '*', element: <NotFoundPage /> }
+                ]
+              }
             ]
           }
         ]

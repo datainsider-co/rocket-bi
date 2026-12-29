@@ -9,6 +9,7 @@ import com.twitter.util.Future
 import com.twitter.util.logging.Logging
 import co.datainsider.caas.user_profile.domain.org.Organization
 import co.datainsider.caas.user_profile.domain.user.{LoginResponse, SessionInfo, UserInfo, UserProfile}
+import co.datainsider.share.service.PermissionTokenService
 
 import javax.inject.{Inject, Named}
 import scala.concurrent.ExecutionContext.Implicits.global
@@ -16,10 +17,11 @@ import scala.concurrent.ExecutionContext.Implicits.global
 /** *
   * Tạo user từ token
   * Nếu đã có user rồi, thì không cần parser
-  * Nếu không token thì bỏ qua
+  * Nếu không token, hoặc token không tồn tại thì bỏ qua
   */
 class ShareTokenParser @Inject() (
     orgClientService: OrgClientService,
+    permissionTokenService: PermissionTokenService,
     @Named("token_header_key") tokenKey: String
 ) extends SimpleFilter[Request, Response]
     with Logging {
@@ -40,10 +42,14 @@ class ShareTokenParser @Inject() (
     val token: Option[String] = request.headerMap.get(tokenKey)
     if (token.isDefined && request.ctx(UserAuthField).isEmpty) {
       logger.debug("injectShareUser:: need to inject share user")
-      for {
-        organization <- orgClientService.getWithDomain(domain)
-        loginResponse = ShareTokenParser.getLoginResponse(token.get, organization)
-      } yield request.ctx.update(UserAuthField, Option(loginResponse))
+      permissionTokenService.getFullInfo(token.get).flatMap {
+        case Some(_) =>
+          for {
+            organization <- orgClientService.getWithDomain(domain)
+            loginResponse = ShareTokenParser.getLoginResponse(token.get, organization)
+          } yield request.ctx.update(UserAuthField, Option(loginResponse))
+        case None => Future.Unit
+      }
     } else {
       logger.debug("injectShareUser:: don't need to inject share user")
       Future.Unit
@@ -52,6 +58,10 @@ class ShareTokenParser @Inject() (
 }
 
 object ShareTokenParser {
+
+  /** True for the shared user that a share token logs a request in as. */
+  def isAnonymous(username: String): Boolean = username == getAnonymousUserProfile().username
+
   def getAnonymousSession(tokenId: String): SessionInfo =
     SessionInfo(
       key = "ssid",

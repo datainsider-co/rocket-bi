@@ -5,6 +5,7 @@ import type { Dashboard } from '@/core/dashboard/Dashboard';
 import { DashboardService } from '@/core/dashboard/DashboardService';
 import { DirectoryService } from '@/core/directory/DirectoryService';
 import { useCurrentUser } from '@/features/auth/current-user/useCurrentUser';
+import { useShareVisitor } from '@/shared/session/ShareVisitorContext';
 import { dashboardDirectoryQueryOptions } from './dashboardDirectoryQuery';
 import { needsPassword, passwordError } from './access.utils';
 
@@ -19,7 +20,9 @@ export type DashboardLock = 'checking' | 'locked' | 'open';
 export function useDashboardPassword(dashboard: Dashboard | undefined) {
   const dashboards = useDi(DashboardService);
   const directories = useDi(DirectoryService);
-  const username = useCurrentUser().data?.userInfo.username;
+  const user = useCurrentUser().data;
+  // A visitor has no username to wait for, and owns nothing.
+  const username = useShareVisitor() ? '' : user?.userInfo.username;
   const [unlockedId, setUnlockedId] = useState<number>();
   const id = dashboard?.id ?? 0;
   const directory = useQuery({ ...dashboardDirectoryQueryOptions(dashboards, directories, id), enabled: dashboard !== undefined });

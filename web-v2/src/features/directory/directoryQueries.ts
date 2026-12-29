@@ -9,7 +9,10 @@ export const directoryKeys = {
   all: ['directory'] as const,
   listing: (section: DirectorySection, id: number, sort: DirectorySort) =>
     ['directory', 'listing', section, id, sort.field, sort.order] as const,
-  parents: (id: number) => ['directory', 'parents', id] as const
+  parents: (id: number) => ['directory', 'parents', id] as const,
+  /** What a visitor sees of a shared folder, apart from the Shared With Me listing of the same folder. */
+  sharedLink: (id: number) => ['directory', 'shared-link', id] as const,
+  sharedLinkItems: (id: number, sort: DirectorySort) => ['directory', 'shared-link', id, sort] as const
 };
 
 /**
@@ -57,5 +60,18 @@ export function parentsQueryOptions(service: DirectoryService, id: number) {
     queryKey: directoryKeys.parents(id),
     queryFn: () => service.getParents(id),
     enabled: id >= 0
+  });
+}
+
+/** The folder a share link opens, for its name. A visitor must not ask for its parents. */
+export function sharedFolderQueryOptions(service: DirectoryService, id: number) {
+  return queryOptions({ queryKey: directoryKeys.sharedLink(id), queryFn: () => service.get(id) });
+}
+
+/** What is in it. `listSharedWithMe` has nothing for a visitor. */
+export function sharedFolderItemsQueryOptions(service: DirectoryService, id: number, sort: DirectorySort) {
+  return queryOptions({
+    queryKey: directoryKeys.sharedLinkItems(id, sort),
+    queryFn: () => service.list(id, buildSorts(id, sort))
   });
 }
