@@ -18,7 +18,6 @@ import co.datainsider.caas.user_profile.domain.user.UserProfile
 import co.datainsider.common.client.exception.{BadRequestError, InternalError, NotFoundError}
 import education.x.commons.SsdbKVS
 
-import scala.collection.mutable.ArrayBuffer
 import scala.concurrent.ExecutionContext.Implicits.global
 
 trait DirectoryService {
@@ -216,7 +215,7 @@ class DirectoryServiceImpl @Inject() (
     for {
       rootId <- getOrCreateRootDir(request.currentOrganizationId.get, userId)
       rootDir <- get(orgId, rootId)
-      parents = getParentDirectories(orgId, request.id, Some(maxDepth))
+      parents <- getParentDirectories(orgId, request.id, Some(maxDepth))
       isAll = parents.contains(rootDir)
     } yield ParentDirectoriesResponse(rootDir, isAll, parents)
   }
@@ -430,29 +429,28 @@ class DirectoryServiceImpl @Inject() (
     } yield newDashboardId
   }
 
-  // return order: [root, child1, child2]
-  private def getParentDirectories(orgId: Long, id: DirectoryId, maxDepth: Option[Int] = None): Array[Directory] = {
-    val directories = ArrayBuffer[Directory]()
-    var curId = id
-    var count = 0
-    var isFinish = false
-
-    while (!isFinish) {
-      directoryRepository.get(orgId, curId).map {
-        case Some(x) =>
-          directories += x
-          count += 1
-          curId = x.parentId
-          if (curId == -1) isFinish = true
-          maxDepth match {
-            case Some(x) => if (count > x) isFinish = true
-            case None    =>
-          }
-        case _ => isFinish = true
+  /**
+    * return order: [root, child1, child2]. The walk up ends at the root, at a missing directory,
+    * at a directory that was already visited, or with the error of the repository.
+    */
+  private def getParentDirectories(
+      orgId: Long,
+      id: DirectoryId,
+      maxDepth: Option[Int] = None
+  ): Future[Array[Directory]] = {
+    def walkUp(curId: DirectoryId, visited: List[Directory]): Future[List[Directory]] = {
+      val isFinish = curId == -1 || visited.exists(_.id == curId) || maxDepth.exists(visited.size > _)
+      if (isFinish) {
+        Future.value(visited)
+      } else {
+        directoryRepository.get(orgId, curId).flatMap {
+          case Some(directory) => walkUp(directory.parentId, directory :: visited)
+          case None            => Future.value(visited)
+        }
       }
     }
 
-    directories.toArray.reverse
+    walkUp(id, List.empty).map(_.toArray)
   }
 
   /*
@@ -536,9 +534,7 @@ class DirectoryServiceImpl @Inject() (
 
   // NOTE: [root, child1, child2]
   override def listParentIds(orgId: Long, id: DirectoryId): Future[Array[DirectoryId]] =
-    Future {
-      getParentDirectories(orgId, id, None).map(_.id)
-    }
+    getParentDirectories(orgId, id, None).map(_.map(_.id))
 
   override def listChildrenIds(orgId: Long, id: DirectoryId): Future[Seq[DirectoryId]] = {
     for {
