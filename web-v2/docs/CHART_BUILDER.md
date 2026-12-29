@@ -584,9 +584,12 @@ Collapse Table (v1 `ChartType.Table`, type `table`). Spec lấy từ v1 và ki�
 - **Conditional formatting đi theo cột** (`state/formattingSync.utils.ts`), cho cả ba loại table:
   - Đổi hàm của cột: formatting trên chính field của cột, với Summarization là hàm cũ, chuyển sang hàm mới. Summarization
     chọn khác hàm của cột thì giữ.
-  - Đổi field mà tên cột đổi theo: xoá formatting của tên cũ khi không còn cột nào mang tên đó. Tên giữ nguyên (đã tự
-    đặt): formatting trên field cũ chuyển sang field và hàm mới nếu cùng loại field, khác loại thì xoá; formatting trên
-    field khác thì giữ.
+  - Đổi field thì cột luôn lấy tên của field mới. Tên khác đi: xoá formatting của tên cũ khi không còn cột nào mang tên
+    đó, và formatting còn sót dưới tên mới (do đổi tên cột trước đó) khi trước đó không cột nào mang tên này. Field mới
+    cùng tên (ở bảng khác): formatting trên field cũ chuyển sang field và hàm mới nếu cùng loại field, khác loại thì xoá;
+    formatting trên field khác thì giữ.
+  - Hai cột cùng tên dùng chung một formatting, vì formatting lưu theo tên cột. Đổi hàm hay field của một cột thì
+    formatting đứng yên khi cột kia vẫn trên field cũ (với đổi hàm: cả hàm cũ).
   - Mở một chart đã lưu thì không đổi gì.
 - **Renderer** (`charts/table/CollapseTable.tsx`, `collapseTable.utils.ts`):
   - `CollapseTable` bọc `FlattenTableView` với prop `collapse`: tree rows của antd, expanded keys do `useRowExpansion`
