@@ -18,6 +18,8 @@ export type FormatterType = 'backgroundColor' | 'color' | 'icon';
 /** How v1 ends the `formatter_key` of each formatting. */
 const KEY_SUFFIXES: Readonly<Record<FormatterType, string>> = { backgroundColor: 'background', color: 'color', icon: 'icon' };
 
+export const FORMATTER_TYPES = Object.keys(KEY_SUFFIXES) as FormatterType[];
+
 /** The `formatter_key` by which the server hands a column's formatter back. */
 export function formatterKeyOf(columnName: string, type: FormatterType): string {
   return `${vizKey(columnName)}_${KEY_SUFFIXES[type]}`;
@@ -87,7 +89,7 @@ export function formatterColumnsOf(options: JsonObject, columns: readonly JsonOb
   for (const column of columns) {
     const name = asString(column['name']);
     const formatting = asRecord(formattings[vizKey(name)]);
-    for (const type of Object.keys(KEY_SUFFIXES) as FormatterType[]) {
+    for (const type of FORMATTER_TYPES) {
       const config = asRecord(formatting[type]);
       const key = formatterKeyOf(name, type);
       if (config['enabled'] !== true || fieldKeyOf(config['baseOnField']) === '' || readsOwnCell(config, column['function']) || formatters.has(key)) continue;

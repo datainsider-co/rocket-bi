@@ -7,18 +7,31 @@ import { applyVizChanges, vizOptionsOf, type VizChanges } from './vizChanges';
 
 type Configs = Readonly<Record<string, readonly FunctionData[]>>;
 
+/** The zones whose columns own formatting, by chart type. The pivot table's Columns zone names no column of its own. */
+const FORMATTED_ZONES: Readonly<Partial<Record<string, readonly string[]>>> = {
+  [ChartType.Table]: ['columns'],
+  [ChartType.CollapseTable]: ['columns'],
+  [ChartType.PivotTable]: ['rows', 'values']
+};
+
+export function isFormattedZone(chartType: string, zone: string): boolean {
+  return FORMATTED_ZONES[chartType]?.includes(zone) ?? false;
+}
+
+/** The items whose formatting the chart shows. */
+export function formattedItemsOf(chartType: string, configs: Configs): readonly FunctionData[] {
+  return (FORMATTED_ZONES[chartType] ?? []).flatMap(zone => configs[zone] ?? []);
+}
+
 /** What a chart type's viz options lose when its columns change (v1 `ChartOptionResolver`, `ChartOptionHandler`). */
 interface OptionCleanup {
-  /** The zones whose columns own formatting. */
-  readonly zones: readonly string[];
   /** Whether the whole conditional formatting goes when the columns switch between grouping and listing rows. */
   readonly clearOnConvert: boolean;
 }
 
 const CLEANUPS: Readonly<Partial<Record<string, OptionCleanup>>> = {
-  [ChartType.CollapseTable]: { zones: ['columns'], clearOnConvert: true },
-  /** The pivot table formats its rows and values; its Columns zone names no column of its own. */
-  [ChartType.PivotTable]: { zones: ['rows', 'values'], clearOnConvert: false }
+  [ChartType.CollapseTable]: { clearOnConvert: true },
+  [ChartType.PivotTable]: { clearOnConvert: false }
 };
 
 /** The changes whose path exists, so options without them stay as they are. */
@@ -32,6 +45,13 @@ function withChanges(options: JsonObject, changes: VizChanges): JsonObject {
   return Object.keys(applied).length > 0 ? applyVizChanges(options, applied) : options;
 }
 
+/** The options without the field formatting and conditional formatting of `name`, unless one of `items` has that name. */
+export function withoutUnusedFormatting(options: JsonObject, name: string, items: readonly FunctionData[]): JsonObject {
+  const key = vizKey(name);
+  if (items.some(item => vizKey(item.name) === key)) return options;
+  return withChanges(options, { [`fieldFormatting.${key}`]: undefined, [`conditionalFormatting.${key}`]: undefined });
+}
+
 /**
  * The options once `removed` left `zone` (v1 `TableChartOptionHandler` / `PivotTableChartOptionHandler`
  * `.handleFunctionRemoved`): its field formatting and conditional formatting go, unless another column of those zones
@@ -39,11 +59,8 @@ function withChanges(options: JsonObject, changes: VizChanges): JsonObject {
  * of a column still shown.
  */
 export function optionsAfterRemove(chartType: string, zone: string, options: JsonObject, removed: FunctionData, configs: Configs): JsonObject {
-  const cleanup = CLEANUPS[chartType];
-  if (!cleanup?.zones.includes(zone)) return options;
-  const key = vizKey(removed.name);
-  if (cleanup.zones.some(owner => (configs[owner] ?? []).some(item => vizKey(item.name) === key))) return options;
-  return withChanges(options, { [`fieldFormatting.${key}`]: undefined, [`conditionalFormatting.${key}`]: undefined });
+  if (!CLEANUPS[chartType] || !isFormattedZone(chartType, zone)) return options;
+  return withoutUnusedFormatting(options, removed.name, formattedItemsOf(chartType, configs));
 }
 
 /**

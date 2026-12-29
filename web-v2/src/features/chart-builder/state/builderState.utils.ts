@@ -13,6 +13,7 @@ import { buildSetting } from '@/core/chart-builder/querySetting';
 import { applyVizChanges, type VizChanges } from '@/core/chart-builder/vizChanges';
 import type { TableSchema } from '@/core/schema/SchemaService';
 import { applyDrop, type DropAction } from '@/shared/field-dnd/fieldDnd.utils';
+import { formattingsAfterFieldChange, formattingsAfterFunctionChange } from './formattingSync.utils';
 import { syncTableFields, type TableRef } from './tableSync.utils';
 
 type Configs = Readonly<Record<string, readonly FunctionData[]>>;
@@ -161,7 +162,16 @@ function drop(state: BuilderState, action: DropAction, field: DroppedField | und
   });
   if (dropped === lists) return state;
   const changed = Object.fromEntries(Object.entries(dropped).filter(([key, items]) => items !== lists[key]));
-  return withConfigs(state, { ...configs, ...changed });
+  const next = { ...configs, ...changed };
+  return withConfigs(action.type === 'replace' ? withFieldChange(state, zone.key, action.index, next) : state, next);
+}
+
+/** The state with its options following the item at `index` of `zone`, now on another field; `configs` are the new zones. */
+function withFieldChange(state: BuilderState, zone: string, index: number, configs: Configs): BuilderState {
+  const previous = state.data.configs[zone]?.[index];
+  const changed = configs[zone]?.[index];
+  if (!previous || !changed) return state;
+  return { ...state, options: formattingsAfterFieldChange(state.data.chartType, zone, state.options, { previous, changed, configs }) };
 }
 
 function updateItem(state: BuilderState, zone: string, item: FunctionData): BuilderState {
@@ -172,7 +182,7 @@ function updateItem(state: BuilderState, zone: string, item: FunctionData): Buil
   const updated = { ...configs, [zone]: items.map(current => (current.id === item.id ? item : current)) };
   const converted = convertFunctions(chartType, zone, updated, item, previous);
   const options = converted === updated ? state.options : optionsAfterConvert(chartType, state.options);
-  return withConfigs({ ...state, options }, converted);
+  return withConfigs({ ...state, options: formattingsAfterFunctionChange(chartType, options, configs, converted) }, converted);
 }
 
 /** The item leaves its zone, and the options what belonged to it (v1 `ConfigBuilderStore.onFunctionRemoved`). */
@@ -207,7 +217,8 @@ function changeItemField(state: BuilderState, zone: string, id: number, dropped:
     functionType: type,
     ...(dropped.dynamicFunction && { dynamicFunction: dropped.dynamicFunction })
   };
-  return withConfigs(state, { ...state.data.configs, [zone]: items.map(current => (current.id === id ? changed : current)) });
+  const configs = { ...state.data.configs, [zone]: items.map(current => (current.id === id ? changed : current)) };
+  return withConfigs(withFieldChange(state, zone, items.indexOf(item), configs), configs);
 }
 
 function withFilters(state: BuilderState, filters: BuilderData['filters']): BuilderState {
