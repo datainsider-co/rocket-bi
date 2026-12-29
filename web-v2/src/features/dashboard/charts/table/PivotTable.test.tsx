@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { useState, type ReactNode } from 'react';
 import { StyleProvider } from '@ant-design/cssinjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
@@ -30,10 +31,20 @@ const setting = {
 /** The rows under Asia, as the server answers the sub row query. */
 const asiaRows: VisualizationResponse = { ...response, records: [{ '960db2': 'Japan', e1015b: '1000' }] };
 
+/** As in the app: antd's styles in a layer, which the table's own win over (jsdom leaves layers out). */
+function Providers({ children }: { children: ReactNode }) {
+  const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+  return (
+    <QueryClientProvider client={client}>
+      <StyleProvider layer>{children}</StyleProvider>
+    </QueryClientProvider>
+  );
+}
+
 function renderTable(subRows?: SubRowQuery, decorate?: DecorateColumn, onCellMenu?: OnCellMenu) {
   const onSortChange = vi.fn<(sort: TableSort | undefined) => void>();
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <Providers>
       <PivotTable
         response={response}
         setting={setting}
@@ -48,7 +59,7 @@ function renderTable(subRows?: SubRowQuery, decorate?: DecorateColumn, onCellMen
         cellColumnOf={cellColumnOf(setting)}
         onCellMenu={onCellMenu}
       />
-    </QueryClientProvider>
+    </Providers>
   );
   return onSortChange;
 }
@@ -115,24 +126,22 @@ describe('PivotTable', () => {
     const regionHeader = () => screen.getByRole('columnheader', { name: /region/ });
     const pinnedCells = () => [...document.querySelectorAll<HTMLElement>(`.${PINNED}`)];
 
-    function renderPivot({ shown = setting, decorate }: { shown?: JsonObject; decorate?: DecorateColumn } = {}) {
+    function renderPivot({ shown = setting, answer = response, decorate }: { shown?: JsonObject; answer?: JsonTableResponse; decorate?: DecorateColumn } = {}) {
       return render(
-        <QueryClientProvider client={new QueryClient()}>
-          {/* As in the app: antd's styles in a layer, which the table's own win over (jsdom leaves layers out). */}
-          <StyleProvider layer>
-            <PivotTable
-              response={response}
-              setting={shown}
-              options={{} as VizOptions}
-              paging={{ from: 0, size: 20 }}
-              onPageChange={vi.fn<(paging: Paging) => void>()}
-              onSortChange={vi.fn<(sort: TableSort | undefined) => void>()}
-              numberFormat={tableNumberFormat({})}
-              look={tableLookOf({})}
-              decorate={decorate}
-            />
-          </StyleProvider>
-        </QueryClientProvider>
+        <Providers>
+          <PivotTable
+            response={answer}
+            setting={shown}
+            options={{} as VizOptions}
+            subRows={path => ({ queryKey: ['rows', ...path], queryFn: async () => asiaRows })}
+            paging={{ from: 0, size: 20 }}
+            onPageChange={vi.fn<(paging: Paging) => void>()}
+            onSortChange={vi.fn<(sort: TableSort | undefined) => void>()}
+            numberFormat={tableNumberFormat({})}
+            look={tableLookOf({})}
+            decorate={decorate}
+          />
+        </Providers>
       );
     }
 
@@ -153,12 +162,26 @@ describe('PivotTable', () => {
       expect(pinnedCells()).toEqual([]);
     });
 
+    it("does not pin a table's only column, which keeps its color and its text beside the toggle", () => {
+      renderPivot({
+        shown: { ...setting, columns: [], values: [] },
+        answer: { ...response, headers: response.headers.slice(0, 1) },
+        decorate: () => ({ format: tableNumberFormat({}), cellStyle: () => ({ backgroundColor: 'rgb(255, 0, 0)' }) })
+      });
+      expect(pinnedCells()).toEqual([]);
+      expect(cellOf('Asia').style.backgroundColor).toBe('rgb(255, 0, 0)');
+      expect(within(cellOf('Asia')).getByRole('button', { name: 'Expand' })).toBeInTheDocument();
+      expect(document.querySelector('.ant-table-cell-content')).toBeNull();
+    });
+
     it('stays in place under the header and the total row, over the other cells', () => {
       withTableCss();
       renderPivot();
       const level = (element: Element | null) => Number(getComputedStyle(element as Element).zIndex);
       for (const cell of pinnedCells()) expect(getComputedStyle(cell)).toMatchObject({ position: 'sticky', textAlign: 'left', overflow: 'hidden' });
       expect(getComputedStyle(cellOf('17,238,363.32')).position).toBe('relative');
+      // antd's box around the text; as a block it would go under the toggle.
+      expect(getComputedStyle(cellOf('Asia').querySelector('.ant-table-cell-content') as Element).display).toBe('contents');
       expect(level(cellOf('Asia'))).toBeGreaterThan(0);
       expect(level(document.querySelector('thead'))).toBeGreaterThan(level(cellOf('Asia')));
       expect(level(document.querySelector('tfoot'))).toBeGreaterThan(level(cellOf('Asia')));

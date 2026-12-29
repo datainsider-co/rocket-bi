@@ -38,6 +38,7 @@ export function PivotTable({ setting, options, subRows, sort, onSortChange, ...t
       ),
     [setting, options, response.headers, decorate, numberFormat]
   );
+  const hasRows = isPivotPaged(setting);
   return (
     <FlattenTableView
       {...table}
@@ -47,9 +48,9 @@ export function PivotTable({ setting, options, subRows, sort, onSortChange, ...t
       collapse={collapse}
       sortable={sortable}
       totals={totals}
-      paged={isPivotPaged(setting)}
+      paged={hasRows}
       wide
-      pinFirst={isPivotPaged(setting)}
+      pinFirst={hasRows}
     />
   );
 }

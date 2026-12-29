@@ -9,6 +9,7 @@ import { collapseRowClassName, shownRowIndexes } from './collapseTable.utils';
 import type { DecorateColumn } from './columnDecorations';
 import { CollapseToggle } from './CollapseToggle';
 import { PageEdgeItem } from './PageEdgeItem';
+import { leafHeaders } from './pivotTable.utils';
 import { TABLE_COMPONENTS } from './tableComponents';
 import type { TableLook } from './tableStyle.utils';
 import { TableTooltipContext } from './TableTooltipContext';
@@ -53,7 +54,7 @@ export interface FlattenTableViewProps {
   paged?: boolean;
   /** Columns as wide as their content, scrolling across (a pivot table's many columns), instead of fitting the card. */
   wide?: boolean;
-  /** Keeps the first column in place while the others scroll, when it groups the rows (a pivot table's row groups). */
+  /** Keeps the first of several columns in place while the others scroll, when it groups the rows (a pivot table's row groups). */
   pinFirst?: boolean;
 }
 
@@ -140,9 +141,11 @@ export function FlattenTableView(props: FlattenTableViewProps) {
   const { title, subtitle, response, paging, loading, onPageChange, sort, onSortChange, numberFormat, look, decorate, collapse, sortable, cellColumnOf, onCellMenu, totals, paged = true, wide = false, pinFirst = false } = props;
   const { widths, resizing, onStart, onResize, onEnd } = useColumnWidths(response.headers);
   const resized = widths.size > 0;
+  // Nothing scrolls under an only column, and antd half pins a table whose columns are all pinned.
+  const pinned = pinFirst && leafHeaders(response.headers).length > 1;
   const columns = useMemo(
-    () => toColumns({ headers: response.headers, sort, format: numberFormat, decorate, sortable, cellColumnOf, onCellMenu, resized, pinFirst, resize: { onStart, onResize, onEnd } }),
-    [response.headers, sort, numberFormat, decorate, sortable, cellColumnOf, onCellMenu, resized, pinFirst, onStart, onResize, onEnd]
+    () => toColumns({ headers: response.headers, sort, format: numberFormat, decorate, sortable, cellColumnOf, onCellMenu, resized, pinFirst: pinned, resize: { onStart, onResize, onEnd } }),
+    [response.headers, sort, numberFormat, decorate, sortable, cellColumnOf, onCellMenu, resized, pinned, onStart, onResize, onEnd]
   );
   const scroll = useMemo(() => tableScroll(response.headers, wide, resized), [response.headers, wide, resized]);
   const flatRows = useMemo(() => toRows(response.records, paging.from), [response.records, paging.from]);
