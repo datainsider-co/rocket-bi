@@ -42,6 +42,19 @@ describe('applyVizChanges', () => {
     expect(next).toEqual({ options: { plot_options: { series: { response: { total_profit: { y_axis: 1 } } } } } });
   });
 
+  it('keys a series or column named by a number, without an entry for every number before it', () => {
+    const next = applyVizChanges({ options: {} }, { 'plotOptions.series.response.2019.type': 'line', 'conditionalFormatting.2019.color.enabled': true });
+    expect(next).toEqual({ options: { plot_options: { series: { response: { 2019: { type: 'line' } } } }, conditional_formatting: { 2019: { color: { enabled: true } } } } });
+  });
+
+  it('keeps an axis list, and makes one', () => {
+    expect(applyVizChanges({ options: {} }, { 'yAxis[1].visible': true })['options']).toEqual({ y_axis: [undefined, { visible: true }] });
+  });
+
+  it('puts an object in place of a text along the path', () => {
+    expect(applyVizChanges({ options: { title: 'Sales' } }, { 'title.text': 'Profit' })).toEqual({ options: { title: { text: 'Profit' } } });
+  });
+
   it('removes a key set to undefined', () => {
     const next = applyVizChanges(stored, { 'title.style.fontSize': undefined });
     expect(next['options']).toMatchObject({ title: { text: 'Sales', style: {} } });
