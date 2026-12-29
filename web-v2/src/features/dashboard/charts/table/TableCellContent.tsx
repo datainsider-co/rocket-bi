@@ -18,6 +18,8 @@ export function TableCellContent({ text, bar, icon }: { text: string; bar?: Data
       {icon.icon}
     </span>
   );
+  // An icon alone stands for the value, so it is named by it.
+  const onlyIcon = icon?.layout === 'only_icon';
   return (
     <>
       {bar && (
@@ -33,9 +35,9 @@ export function TableCellContent({ text, bar, icon }: { text: string; bar?: Data
         </span>
       )}
       {icon ? (
-        <span className={`table-cell__icon-bar ${icon.layout === 'right' ? 'flex-row-reverse' : ''}`}>
+        <span className={`table-cell__icon-bar ${icon.layout === 'right' ? 'flex-row-reverse' : ''}`} {...(onlyIcon && { role: 'img', 'aria-label': text })}>
           {iconView}
-          {icon.layout !== 'only_icon' && <span className="truncate">{text}</span>}
+          {!onlyIcon && <span className="truncate">{text}</span>}
         </span>
       ) : (
         <span className="table-cell__text">{text}</span>
