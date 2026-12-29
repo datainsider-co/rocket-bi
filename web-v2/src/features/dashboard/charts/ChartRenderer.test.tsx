@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ChartWidget } from '@/core/dashboard/Widget';
@@ -7,7 +7,7 @@ import type { JsonObject } from '@/core/json/json';
 import { visualizationResponseFromJson, type JsonTableResponse } from '@/core/query/VisualizationResponse';
 import { vizFromSetting } from '@/core/query/vizOptions';
 import type { SubRowQuery } from '../chart-data/useSubRowQuery';
-import { ChartRenderer } from './ChartRenderer';
+import { ChartRenderer, type CrossFilter, type TablePaging } from './ChartRenderer';
 import responses from './table/formatterResponses.fixture.json';
 
 /** What v1 saved with the formatters of the fixture: a scale by total_profit, a font color by the first region. */
@@ -38,7 +38,7 @@ const VIZ = {
   }
 };
 
-function renderTable(recorded: { request: JsonObject; response: unknown }, subRows?: SubRowQuery) {
+function renderTable(recorded: { request: JsonObject; response: unknown }, subRows?: SubRowQuery, onCellMenu?: CrossFilter['onCellMenu'], queried?: TablePaging['setting']) {
   const setting = { ...recorded.request, options: VIZ };
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -47,8 +47,8 @@ function renderTable(recorded: { request: JsonObject; response: unknown }, subRo
         viz={vizFromSetting(setting)}
         response={visualizationResponseFromJson(recorded.response)}
         themeColors={[]}
-        table={{ paging: { from: 0, size: 20 }, onPageChange: vi.fn<() => void>(), onSortChange: vi.fn<() => void>(), subRows }}
-        crossFilter={{ selected: [], onSelect: vi.fn<() => void>(), onPointMenu: vi.fn<() => void>() }}
+        table={{ paging: { from: 0, size: 20 }, onPageChange: vi.fn<() => void>(), onSortChange: vi.fn<() => void>(), subRows, setting: queried }}
+        crossFilter={{ selected: [], onSelect: vi.fn<() => void>(), onPointMenu: vi.fn<() => void>(), onCellMenu }}
       />
     </QueryClientProvider>
   );
@@ -82,5 +82,24 @@ describe("ChartRenderer on tables with v1's formatter columns", () => {
     renderTable({ ...responses.pivot, request: { ...responses.pivot.request, rows: [region, { ...region, name: 'country' }] } }, subRows);
     await userEvent.click(screen.getAllByRole('button', { name: 'Expand' })[0]!);
     expect((await screen.findByText('1,000.00')).closest('td')).toHaveStyle({ backgroundColor: 'rgb(255, 255, 255)' });
+  });
+});
+
+describe("ChartRenderer's table cell menu", () => {
+  const [region, revenue] = responses.group_table.request.columns;
+
+  it("opens with the cell's raw value and its column", () => {
+    const onCellMenu = vi.fn<NonNullable<CrossFilter['onCellMenu']>>();
+    renderTable(responses.group_table, undefined, onCellMenu);
+    fireEvent.contextMenu(screen.getByText('16,688,434.69'));
+    expect(onCellMenu).toHaveBeenLastCalledWith({ value: '1.668843469E7', column: revenue }, expect.anything());
+  });
+
+  it('takes the column from the setting that was queried, where a tab control picked another one', () => {
+    const picked = { ...region!, name: 'region', function: { class_name: 'group', field: { ...region!.function.field, field_name: 'area' } } };
+    const onCellMenu = vi.fn<NonNullable<CrossFilter['onCellMenu']>>();
+    renderTable(responses.group_table, undefined, onCellMenu, { ...responses.group_table.request, columns: [picked, revenue] });
+    fireEvent.contextMenu(screen.getByText('Australia and Oceania'));
+    expect(onCellMenu).toHaveBeenLastCalledWith({ value: 'Australia and Oceania', column: picked }, expect.anything());
   });
 });

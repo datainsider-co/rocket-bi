@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import responses from '@/core/query/queryResponses.fixture.json';
@@ -10,7 +10,7 @@ import type { VizOptions } from '@/core/query/vizOptions';
 import type { SubRowQuery } from '../../chart-data/useSubRowQuery';
 import type { DecorateColumn } from './columnDecorations';
 import { PivotTable } from './PivotTable';
-import { tableNumberFormat } from './table.utils';
+import { cellColumnOf, tableNumberFormat, type OnCellMenu } from './table.utils';
 import { tableLookOf } from './tableStyle.utils';
 
 /** A real response: region down, sales channel across, total_revenue and units_sold in each cell (3 regions kept). */
@@ -27,7 +27,7 @@ const setting = {
 /** The rows under Asia, as the server answers the sub row query. */
 const asiaRows: VisualizationResponse = { ...response, records: [{ '960db2': 'Japan', e1015b: '1000' }] };
 
-function renderTable(subRows?: SubRowQuery, decorate?: DecorateColumn) {
+function renderTable(subRows?: SubRowQuery, decorate?: DecorateColumn, onCellMenu?: OnCellMenu) {
   const onSortChange = vi.fn<(sort: TableSort | undefined) => void>();
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -42,6 +42,8 @@ function renderTable(subRows?: SubRowQuery, decorate?: DecorateColumn) {
         numberFormat={tableNumberFormat({})}
         look={tableLookOf({})}
         decorate={decorate}
+        cellColumnOf={cellColumnOf(setting)}
+        onCellMenu={onCellMenu}
       />
     </QueryClientProvider>
   );
@@ -75,6 +77,24 @@ describe('PivotTable', () => {
     await userEvent.click(expandAsia);
     expect(await screen.findByText('Japan')).toBeInTheDocument();
     expect(subRows).toHaveBeenCalledWith(['Asia']);
+  });
+
+  it("opens a cell's menu on the row group at its depth or on its value, not on the total row", async () => {
+    const onCellMenu = vi.fn<OnCellMenu>();
+    renderTable(path => ({ queryKey: ['rows', ...path], queryFn: async () => asiaRows }), undefined, onCellMenu);
+    fireEvent.contextMenu(screen.getByText('Asia'));
+    expect(onCellMenu).toHaveBeenLastCalledWith({ value: 'Asia', column: setting.rows[0] }, expect.anything());
+    await userEvent.click(screen.getAllByRole('button', { name: 'Expand' })[0]!);
+    fireEvent.contextMenu(await screen.findByText('Japan'));
+    expect(onCellMenu).toHaveBeenLastCalledWith({ value: 'Japan', column: setting.rows[1] }, expect.anything());
+    fireEvent.contextMenu(screen.getByText('1,000.00'));
+    expect(onCellMenu).toHaveBeenLastCalledWith({ value: '1000', column: setting.values[0] }, expect.anything());
+
+    onCellMenu.mockClear();
+    fireEvent.contextMenu(screen.getByText('Total'));
+    fireEvent.contextMenu(screen.getByText('127,922,581.89'));
+    fireEvent.contextMenu(screen.getByText('Offline'));
+    expect(onCellMenu).not.toHaveBeenCalled();
   });
 
   it('sorts by the row group only', async () => {

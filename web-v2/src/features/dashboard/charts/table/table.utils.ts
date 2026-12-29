@@ -1,13 +1,13 @@
-import type { HTMLAttributes } from 'react';
+import type { HTMLAttributes, MouseEvent } from 'react';
 import type { TableColumnsType } from 'antd';
 import type { SorterResult } from 'antd/es/table/interface';
-import { asArray, asRecord, asString, type JsonObject } from '@/core/json/json';
+import { asArray, asRecord, asString, getPath, isRecord, type JsonObject } from '@/core/json/json';
 import type { TableSort } from '@/core/query/tableSort';
 import type { JsonTableResponse, TableHeader } from '@/core/query/VisualizationResponse';
 import type { VizOptions } from '@/core/query/vizOptions';
 import type { DecorateColumn } from './columnDecorations';
 import { createNumberFormat, DisplayUnit } from '../numberFormat';
-import { isPivotTableSetting } from '@/core/query/pivotQuery';
+import { isPivotTableSetting, pivotColumnsOf } from '@/core/query/pivotQuery';
 import { columnOfLabel, isCollapseTableSetting } from './collapseTable.utils';
 import { pivotHeaderColumnOf } from './pivotTable.utils';
 
@@ -47,7 +47,19 @@ export interface TableRow {
   children?: TableRow[];
   /** A pivot table row's value and its parents' (from the top), which query the rows under it. */
   path?: readonly string[];
+  /** How many rows a collapse or pivot table's row is under. */
+  depth?: number;
 }
+
+/** The table cell a menu opens on. */
+export interface TableCellTarget {
+  /** As the server sent it, without the column's formatting. */
+  readonly value: string;
+  /** The query column it is a value of; empty when none is known. */
+  readonly column: JsonObject;
+}
+
+export type OnCellMenu = (cell: TableCellTarget, position: { x: number; y: number }) => void;
 
 /** Gives a cell its full text, for its tooltip (`TooltipCell`). */
 function titled(title: string): HTMLAttributes<HTMLElement> {
@@ -59,12 +71,25 @@ export type SortableHeader = (header: TableHeader) => boolean;
 
 const ALL_SORTABLE: SortableHeader = () => true;
 
+/** Opens the cell's menu in place of the card's, which takes the right clicks nothing inside it took. */
+function cellMenuHandler(cell: TableCellTarget, onCellMenu: OnCellMenu) {
+  return (event: MouseEvent<HTMLElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    onCellMenu(cell, { x: event.clientX, y: event.clientY });
+  };
+}
+
 export interface ColumnsInput {
   readonly headers: readonly TableHeader[];
   readonly sort?: TableSort;
   readonly format?: CellNumberFormat;
   readonly decorate?: DecorateColumn;
   readonly sortable?: SortableHeader;
+  /** The query column of each cell, for `onCellMenu`. */
+  readonly cellColumnOf?: CellColumnOf;
+  /** A right click on a cell with a value; without it, and on a cell without one, the event goes on to the card. */
+  readonly onCellMenu?: OnCellMenu;
   /** What the keys of groups without one start with. */
   readonly groupKey?: string;
 }
@@ -76,7 +101,7 @@ export interface ColumnsInput {
  * keyed by their place.
  */
 export function toColumns(input: ColumnsInput): TableColumnsType<TableRow> {
-  const { headers, sort, format = String, decorate, sortable = ALL_SORTABLE, groupKey = 'group' } = input;
+  const { headers, sort, format = String, decorate, sortable = ALL_SORTABLE, cellColumnOf: columnOf, onCellMenu, groupKey = 'group' } = input;
   return headers.map((header, index) => {
     if (header.children.length > 0) {
       const key = header.key || `${groupKey}-${index}`;
@@ -94,7 +119,12 @@ export function toColumns(input: ColumnsInput): TableColumnsType<TableRow> {
       onHeaderCell: () => ({ ...titled(header.label), style: decoration?.headerStyle }),
       onCell: (row: TableRow) => {
         const value = row.record[header.key];
-        return { ...titled(tableCellText(value, header, cellFormat)), style: decoration?.cellStyle?.(value, row.record) };
+        const hasMenu = onCellMenu && value !== null && value !== undefined;
+        return {
+          ...titled(tableCellText(value, header, cellFormat)),
+          style: decoration?.cellStyle?.(value, row.record),
+          ...(hasMenu && { onContextMenu: cellMenuHandler({ value: String(value), column: columnOf?.(header, row.depth ?? 0) ?? {} }, onCellMenu) })
+        };
       },
       sorter,
       sortOrder: sorter && sort?.column === header.label ? (sort.direction === 'ASC' ? 'ascend' : 'descend') : null,
@@ -139,6 +169,25 @@ export function headerColumnOf(setting: JsonObject): HeaderColumnOf {
     const column = columnOfLabel(columns, header.label);
     return column ? { name: asString(column['name']), column } : { name: header.label, column: {} };
   };
+}
+
+/** The query column a cell's value is of, by its header and its row's depth. */
+export type CellColumnOf = (header: TableHeader, depth: number) => JsonObject;
+
+/** The row groups, from the top, that a collapse or pivot table shows under its one group header. */
+function rowGroupsOf(setting: JsonObject): JsonObject[] | undefined {
+  if (isPivotTableSetting(setting)) return pivotColumnsOf(setting, 'rows');
+  if (!isCollapseTableSetting(setting)) return undefined;
+  return asArray(setting['columns'])
+    .filter(isRecord)
+    .filter(column => getPath(column, ['function', 'class_name']) === 'group');
+}
+
+/** The header's column (`headerColumnOf`), or under a collapse or pivot table's group header the row group at the row's depth. */
+export function cellColumnOf(setting: JsonObject): CellColumnOf {
+  const columnOf = headerColumnOf(setting);
+  const rowGroups = rowGroupsOf(setting);
+  return (header, depth) => (rowGroups && header.isGroupBy ? (rowGroups[depth] ?? {}) : columnOf(header).column);
 }
 
 /** v1 `enablePagination`: no footer for a table that shows all of its 20 rows or less. */

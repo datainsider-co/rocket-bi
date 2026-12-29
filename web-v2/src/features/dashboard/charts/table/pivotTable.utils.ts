@@ -70,9 +70,10 @@ interface LazyRowsInput {
 export function toLazyPivotRows({ records, from, groupKey, levels, childrenOf }: LazyRowsInput): TableRow[] {
   const visit = (record: JsonObject, key: string, parent: readonly string[]): TableRow => {
     const path = [...parent, String(record[groupKey] ?? '')];
-    if (path.length >= levels) return { key, record, path };
+    const depth = parent.length;
+    if (path.length >= levels) return { key, record, path, depth };
     const children = (childrenOf(key) ?? []).map((child, index) => visit(child, `${key}-${index}`, path));
-    return { key, record, path, children };
+    return { key, record, path, depth, children };
   };
   return records.map((record, index) => visit(record, String(from + index), []));
 }

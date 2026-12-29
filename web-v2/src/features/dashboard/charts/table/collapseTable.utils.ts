@@ -18,9 +18,9 @@ function childRecordsOf(record: JsonObject): JsonObject[] {
   return asArray(record['children']).filter(isRecord);
 }
 
-function treeRow(record: JsonObject, key: string): TableRow {
-  const children = childRecordsOf(record).map((child, index) => treeRow(child, `${key}-${index}`));
-  return children.length > 0 ? { key, record, children } : { key, record };
+function treeRow(record: JsonObject, key: string, depth = 0): TableRow {
+  const children = childRecordsOf(record).map((child, index) => treeRow(child, `${key}-${index}`, depth + 1));
+  return children.length > 0 ? { key, record, depth, children } : { key, record, depth };
 }
 
 /** The page's rows with their groups below them; a row without a next level has no `children`, so it can't expand. */

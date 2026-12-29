@@ -13,7 +13,7 @@ import { TABLE_COMPONENTS } from './tableComponents';
 import type { TableLook } from './tableStyle.utils';
 import { TableTooltipContext } from './TableTooltipContext';
 import { TableTotalRow, type TableTotals } from './TableTotalRow';
-import { hasPages, isPageListed, lastPageStart, toColumns, toRows, toTableSort, type CellNumberFormat, type SortableHeader, type TableRow } from './table.utils';
+import { hasPages, isPageListed, lastPageStart, toColumns, toRows, toTableSort, type CellColumnOf, type CellNumberFormat, type OnCellMenu, type SortableHeader, type TableRow } from './table.utils';
 import './FlattenTable.css';
 
 /** A collapse or pivot table's rows with their groups below them, and the ones expanded (`useRowExpansion`). */
@@ -42,6 +42,10 @@ export interface FlattenTableViewProps {
   collapse?: RowCollapse;
   /** The headers that sort the table; every one by default. */
   sortable?: SortableHeader;
+  /** The query column of each cell, for `onCellMenu`. */
+  cellColumnOf?: CellColumnOf;
+  /** Opens a cell's menu; without it a right click goes on to the card. */
+  onCellMenu?: OnCellMenu;
   /** A pivot table's total row. */
   totals?: TableTotals;
   /** False for a table of one row, which has no pages. */
@@ -139,10 +143,10 @@ function paginationOf(paging: Paging, total: number, onPageChange: (paging: Pagi
  * total row.
  */
 export function FlattenTableView(props: FlattenTableViewProps) {
-  const { title, subtitle, response, paging, loading, onPageChange, sort, onSortChange, numberFormat, look, decorate, collapse, sortable, totals, paged = true, wide = false } = props;
+  const { title, subtitle, response, paging, loading, onPageChange, sort, onSortChange, numberFormat, look, decorate, collapse, sortable, cellColumnOf, onCellMenu, totals, paged = true, wide = false } = props;
   const columns = useMemo(
-    () => toColumns({ headers: response.headers, sort, format: numberFormat, decorate, sortable }),
-    [response.headers, sort, numberFormat, decorate, sortable]
+    () => toColumns({ headers: response.headers, sort, format: numberFormat, decorate, sortable, cellColumnOf, onCellMenu }),
+    [response.headers, sort, numberFormat, decorate, sortable, cellColumnOf, onCellMenu]
   );
   const scroll = useMemo(() => (wide ? WIDE : { x: countLeaves(response.headers) * MIN_COLUMN_WIDTH }), [wide, response.headers]);
   const flatRows = useMemo(() => toRows(response.records, paging.from), [response.records, paging.from]);

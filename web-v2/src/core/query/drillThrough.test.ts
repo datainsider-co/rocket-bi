@@ -49,6 +49,35 @@ describe('drillThroughFilters', () => {
     expect(drillThroughFilters(setting, '[10]')).toEqual([]);
   });
 
+  describe('from a table cell', () => {
+    const cell = (className: string, type = 'string', extra = {}) => ({ name: 'region', function: { class_name: className, field: field('region', type), ...extra } });
+    const setting = { class_name: 'table_chart_setting', columns: [cell('select')] };
+
+    it.each(['group', 'select', 'select_distinct'])("filters the cell's own column (%s)", className => {
+      expect(drillThroughFilters(setting, 'Asia', cell(className))).toEqual([
+        { id: 0, name: 'region', field: field('region', 'string'), condition: FilterCondition.In, values: ['Asia'], enabled: true, nested: false }
+      ]);
+    });
+
+    it('filters numbers with equal', () => {
+      expect(drillThroughFilters(setting, '5', cell('group', 'int32'))).toMatchObject([{ condition: FilterCondition.Equal, values: ['5'] }]);
+    });
+
+    it.each([
+      ['an aggregate', cell('sum', 'double')],
+      ['the first value of a group', cell('first')],
+      ['a date', cell('group', 'datetime', { scalar_function: { class_name: 'to_year' } })],
+      ['a date function on a number', cell('group', 'int64', { scalar_function: { class_name: 'to_year' } })],
+      ['an unknown column', {}]
+    ])('has none for %s', (_name, cellColumn) => {
+      expect(drillThroughFilters(setting, '5', cellColumn)).toEqual([]);
+    });
+
+    it("does not fall back to the chart's dimension", () => {
+      expect(drillThroughFilters({ class_name: 'pie_chart_setting', legend: column('region', 'string') }, '5', cell('sum', 'double'))).toEqual([]);
+    });
+  });
+
   it('has none for bubbles and charts without a dimension', () => {
     expect(drillThroughFilters({ class_name: 'bubble_chart_setting', x_axis: column('region', 'string') }, 'Asia')).toEqual([]);
     expect(drillThroughFilters({ class_name: 'number_chart_setting' }, '1')).toEqual([]);

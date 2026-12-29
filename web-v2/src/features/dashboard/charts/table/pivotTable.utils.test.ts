@@ -81,11 +81,11 @@ describe('toLazyPivotRows', () => {
   it('puts the loaded rows under theirs, the last row group without a toggle', () => {
     const japan = { [groupKey]: 'Japan' };
     const rows = toLazyPivotRows({ records, from: 0, groupKey, levels: 2, childrenOf: key => (key === '0' ? [japan] : undefined) });
-    expect(rows[0]?.children).toEqual([{ key: '0-0', record: japan, path: ['Asia', 'Japan'] }]);
+    expect(rows[0]?.children).toEqual([{ key: '0-0', record: japan, path: ['Asia', 'Japan'], depth: 1 }]);
   });
 
   it('reads a missing value as empty, like v1', () => {
-    expect(toLazyPivotRows({ records: [{}], from: 0, groupKey, levels: 1, childrenOf: () => undefined })).toEqual([{ key: '0', record: {}, path: [''] }]);
+    expect(toLazyPivotRows({ records: [{}], from: 0, groupKey, levels: 1, childrenOf: () => undefined })).toEqual([{ key: '0', record: {}, path: [''], depth: 0 }]);
   });
 });
 

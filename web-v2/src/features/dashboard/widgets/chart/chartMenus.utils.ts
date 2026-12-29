@@ -36,6 +36,8 @@ export function staysOpen(key: string): boolean {
 export interface ChartMenuInput {
   /** The clicked point's value; absent for a right click on the card. */
   value?: string;
+  /** Whether the chart's values can filter others, true by default; off for table cells, which no filter can point to. */
+  canFilter?: boolean;
   /** The current date function when the chart can change it. */
   zoomLevel?: string;
   canDrill: boolean;
@@ -87,12 +89,12 @@ export function zoomMenuItems(zoomLevel: string, onZoom: (level: string) => void
  * filter" and "Drill through" first ask for one of the chart's values (`dimensionMenuItems`).
  */
 export function chartMenuItems(input: ChartMenuInput, handlers: ChartMenuHandlers): MenuItems {
-  const { value, zoomLevel, canDrill, drillThrough, pickFor = [], canResetFilter, canResetDrill, canExport } = input;
+  const { value, canFilter = true, zoomLevel, canDrill, drillThrough, pickFor = [], canResetFilter, canResetDrill, canExport } = input;
   const pick = (purpose: ValuePick, label: string) =>
     value === undefined && pickFor.includes(purpose) ? [{ key: `${PICK_KEY_PREFIX}${purpose}`, label, onClick: () => handlers.pickValue(purpose) }] : [];
   return [
-    ...(value !== undefined ? [{ key: 'filter', label: `Use "${value}" as a filter`, onClick: () => handlers.useAsFilter(value) }] : []),
-    ...pick('filter', 'Use as a filter'),
+    ...(value !== undefined && canFilter ? [{ key: 'filter', label: `Use "${value}" as a filter`, onClick: () => handlers.useAsFilter(value) }] : []),
+    ...(canFilter ? pick('filter', 'Use as a filter') : []),
     ...(zoomLevel ? [{ key: 'zoom', label: 'Change date function', children: zoomMenuItems(zoomLevel, handlers.zoom) }] : []),
     ...(canDrill ? [{ key: 'drill', label: 'Drill down', onClick: handlers.openDrill }] : []),
     ...(value !== undefined && drillThrough

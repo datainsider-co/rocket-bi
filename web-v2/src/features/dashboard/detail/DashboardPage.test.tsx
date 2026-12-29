@@ -197,6 +197,19 @@ describe('dashboard page', () => {
     await waitFor(() => expect(saved).toHaveBeenCalled(), SLOW);
   });
 
+  it("opens a table cell's menu on a right click, to drill through from its value", { timeout: 15_000 }, async () => {
+    stubResizeObserver();
+    const dashboards = fakeDashboardService({ get: vi.fn<DashboardService['get']>(async () => dashboardFromJson(fixture)) });
+    renderAppAt('/dashboard/v2-sample-1', fakeAuthenticationService(), [di => di.bindValue(DashboardService, dashboards)]);
+
+    await userEvent.pointer({ keys: '[MouseRight]', target: await screen.findByRole('cell', { name: 'Liberia' }, SLOW) });
+    expect(await screen.findByText('Drill through')).toBeInTheDocument();
+    expect(screen.getAllByText('Download CSV')).toHaveLength(1);
+    expect(screen.queryByText(/as a filter/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Drill down')).not.toBeInTheDocument();
+    await waitFor(() => expect(dashboards.listDrillThrough).toHaveBeenCalledWith(expect.objectContaining({ fields: [expect.objectContaining({ field_name: 'country' })] }), expect.anything()), SLOW);
+  });
+
   it('applies the filters of the URL to every chart, and turns one off from the header', { timeout: 15_000 }, async () => {
     const queries = fakeQueryService();
     // What v1's drill through put in `?filters=`.
@@ -390,6 +403,16 @@ describe('dashboard page', () => {
       expect(json).toMatchObject({ class_name: 'text_widget', id: -1, content: 'Quarterly notes', is_html_render: false });
       expect(position).toEqual({ row: -1, column: -1, width: 8, height: 3, zIndex: 1 });
       expect(await screen.findByText('Quarterly notes', {}, SLOW)).toBeInTheDocument();
+    });
+
+    it('opens no menu on a table cell', { timeout: 15_000 }, async () => {
+      stubResizeObserver();
+      const { dashboards } = renderEditable();
+      await startEditing();
+      await userEvent.pointer({ keys: '[MouseRight]', target: await screen.findByRole('cell', { name: 'Liberia' }, SLOW) });
+      expect(screen.queryByText('Drill through')).not.toBeInTheDocument();
+      expect(screen.queryByText('Download CSV')).not.toBeInTheDocument();
+      expect(dashboards.listDrillThrough).not.toHaveBeenCalled();
     });
 
     it('deletes a widget after asking', { timeout: 15_000 }, async () => {

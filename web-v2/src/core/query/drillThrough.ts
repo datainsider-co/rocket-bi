@@ -59,8 +59,20 @@ function binFilters(column: unknown, value: string): InternalFilter[] {
   return min && max ? [min, max] : [];
 }
 
-/** Filters for a clicked value; ids are left at 0 for the caller to number. */
-export function drillThroughFilters(setting: JsonObject, value: string): InternalFilter[] {
+/** The functions whose result is the column's own value, not one computed from it. */
+const OWN_VALUE_FUNCTIONS = new Set(['group', 'select', 'select_distinct']);
+
+/** Whether a table's cells hold values of the column itself: not an aggregate, nor a date function's result. */
+function hasOwnValues(column: JsonObject): boolean {
+  return OWN_VALUE_FUNCTIONS.has(asString(getPath(column, ['function', 'class_name']))) && !isRecord(getPath(column, ['function', 'scalar_function']));
+}
+
+/**
+ * Filters for a clicked value; ids are left at 0 for the caller to number. The value is one of the chart's dimension
+ * or, in a table, of the clicked cell's `column`.
+ */
+export function drillThroughFilters(setting: JsonObject, value: string, column?: JsonObject): InternalFilter[] {
+  if (column) return hasOwnValues(column) ? valueFilter(column, value) : [];
   switch (setting['class_name']) {
     case 'bubble_chart_setting':
       return [];

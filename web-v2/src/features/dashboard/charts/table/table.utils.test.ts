@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import type { HTMLAttributes, MouseEvent } from 'react';
+import { describe, expect, it, vi } from 'vitest';
 import responses from '@/core/query/queryResponses.fixture.json';
 import { visualizationResponseFromJson, type JsonTableResponse, type TableHeader } from '@/core/query/VisualizationResponse';
 import type { VizOptions } from '@/core/query/vizOptions';
-import { hasPages, headerColumnOf, tableCellText, tableNumberFormat, toColumns, toRows, toTableSort, lastPageStart, isPageListed } from './table.utils';
+import { cellColumnOf, hasPages, headerColumnOf, tableCellText, tableNumberFormat, toColumns, toRows, toTableSort, lastPageStart, isPageListed, type OnCellMenu, type TableRow } from './table.utils';
 
 const response = visualizationResponseFromJson(responses.table_chart_setting) as JsonTableResponse;
 
@@ -36,6 +37,41 @@ describe('toColumns', () => {
     const columns = toColumns({ headers: [group('Offline', [group('C', [leaf('a')])]), group('Online', [leaf('b')])] });
     expect(columns.map(column => column.key)).toEqual(['group-0', 'group-1']);
     expect(columns[0]).toMatchObject({ children: [{ key: 'group-0-0', children: [{ key: 'a' }] }] });
+  });
+});
+
+describe('toColumns cell menu', () => {
+  const header: TableHeader = { key: '0', label: 'region', isGroupBy: false, isTextLeft: true, formatterKey: '', children: [] };
+  const region = { name: 'region', function: { class_name: 'select' } };
+  const rightClick = () => ({ clientX: 10, clientY: 20, preventDefault: vi.fn<() => void>(), stopPropagation: vi.fn<() => void>() });
+
+  function cellOf(record: TableRow['record'], onCellMenu?: OnCellMenu, format?: (value: number) => string) {
+    const [column] = toColumns({ headers: [{ ...header, isTextLeft: false }], format, cellColumnOf: () => region, onCellMenu });
+    const onCell = column && 'onCell' in column ? column.onCell : undefined;
+    return onCell?.({ key: '0', record }) as HTMLAttributes<HTMLElement>;
+  }
+
+  it.each([
+    ['Asia', 'Asia'],
+    [1234.5, '1234.5'],
+    [0, '0'],
+    [false, 'false'],
+    ['', '']
+  ])('opens on a cell of %j with its raw value and its column, and keeps the event from the card', (value, raw) => {
+    const onCellMenu = vi.fn<OnCellMenu>();
+    const event = rightClick();
+    cellOf({ '0': value }, onCellMenu, number => `$${number}`).onContextMenu?.(event as unknown as MouseEvent<HTMLElement>);
+    expect(onCellMenu).toHaveBeenCalledExactlyOnceWith({ value: raw, column: region }, { x: 10, y: 20 });
+    expect(event.preventDefault).toHaveBeenCalledOnce();
+    expect(event.stopPropagation).toHaveBeenCalledOnce();
+  });
+
+  it.each([[{ '0': null }], [{}]])('leaves a cell without a value (%j) to the card', record => {
+    expect(cellOf(record, vi.fn<OnCellMenu>()).onContextMenu).toBeUndefined();
+  });
+
+  it('takes no right click without a menu to open', () => {
+    expect(cellOf({ '0': 'Asia' }).onContextMenu).toBeUndefined();
   });
 });
 
@@ -128,6 +164,37 @@ describe('headerColumnOf', () => {
 
   it('copes with a setting without columns', () => {
     expect(headerColumnOf({})(header('0', 'region'))).toEqual({ name: 'region', column: {} });
+  });
+});
+
+describe('cellColumnOf', () => {
+  const header = (key: string, label: string, isGroupBy = false): TableHeader => ({ key, label, isGroupBy, isTextLeft: false, formatterKey: '', children: [] });
+  const region = { name: 'region', function: { class_name: 'group' } };
+  const country = { name: 'country', function: { class_name: 'group' } };
+  const revenue = { name: 'total_revenue', function: { class_name: 'sum' } };
+
+  it("is a flatten table's column at the header's position, for group by columns too", () => {
+    const columnOf = cellColumnOf({ class_name: 'table_chart_setting', columns: [region, country, revenue] });
+    expect(columnOf(header('1', 'country', true), 0)).toBe(country);
+    expect(columnOf(header('2', 'total_revenue'), 0)).toBe(revenue);
+  });
+
+  it("is the group at the row's depth under the one group header of a collapse table", () => {
+    const columnOf = cellColumnOf({ class_name: 'group_table_chart_setting', columns: [region, revenue, country] });
+    expect(columnOf(header('a', 'region', true), 0)).toBe(region);
+    expect(columnOf(header('a', 'region', true), 1)).toBe(country);
+    expect(columnOf(header('b', 'total_revenue by region'), 1)).toBe(revenue);
+  });
+
+  it("is the row group at the row's depth in a pivot table", () => {
+    const columnOf = cellColumnOf({ class_name: 'pivot_table_chart_setting', rows: [region, country], columns: [{ name: 'sales_channel' }], values: [revenue] });
+    expect(columnOf(header('a', 'region', true), 1)).toBe(country);
+    expect(columnOf(header('b', 'Offline'), 1)).toBe(revenue);
+  });
+
+  it('is empty for a cell no column is known for', () => {
+    expect(cellColumnOf({ class_name: 'pivot_table_chart_setting', rows: [region] })(header('a', 'region', true), 1)).toEqual({});
+    expect(cellColumnOf({})(header('0', 'region'), 0)).toEqual({});
   });
 });
 
