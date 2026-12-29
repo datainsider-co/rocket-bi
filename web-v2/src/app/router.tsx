@@ -216,7 +216,11 @@ export const appRoutes: RouteObject[] = [
                 // Only the pages a share link opens (`isShareLinkPath`).
                 loader: args => requireSessionOrShareToken(args),
                 children: [
-                  directoryRoute(['/shared/:name']),
+                  {
+                    // Above the directory shell: a visitor gets a read-only page in its place.
+                    ...lazyPage(() => import('@/features/directory/shared-link/SharedFolderRoute'), m => m.SharedFolderRoute),
+                    children: [directoryRoute(['/shared/:name'])]
+                  },
                   {
                     path: '/dashboard/:name',
                     handle: { fullBleed: true } satisfies AppRouteHandle,

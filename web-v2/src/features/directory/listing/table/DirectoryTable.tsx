@@ -18,7 +18,12 @@ interface DirectoryTableProps {
   onToggleNameSort: () => void;
   /** Missing when rows can't be opened (Trash). */
   onOpen: ((directory: Directory) => void) | undefined;
-  renderActions: (directory: Directory) => ReactNode;
+  /** Which rows `onOpen` is for; all of them by default. */
+  canOpen?: (directory: Directory) => boolean;
+  /** Without it there is no Action column. */
+  renderActions?: (directory: Directory) => ReactNode;
+  /** Replaces the hint shown when there are no rows. */
+  emptyText?: ReactNode;
 }
 
 /**
@@ -47,11 +52,20 @@ const HEADER_CLASSES = [
  * v1 `MyData.vue` table: Name, Owner, Last Modified, Action. Owner hides below `sm`, the rest below `md`. It fills the
  * height it is given: the header stays and the rows scroll. With no rows the empty state takes its place, as in v1.
  */
-export function DirectoryTable({ items, isLoading, nameOrder, onToggleNameSort, onOpen, renderActions }: DirectoryTableProps) {
+export function DirectoryTable({
+  items,
+  isLoading,
+  nameOrder,
+  onToggleNameSort,
+  onOpen,
+  canOpen = () => true,
+  renderActions,
+  emptyText
+}: DirectoryTableProps) {
   const { ref: boxRef, height: boxHeight } = useElementHeight<HTMLDivElement>();
   const scrollY = bodyScrollHeight(boxHeight);
 
-  if (!isLoading && items.length === 0) return <EmptyListing />;
+  if (!isLoading && items.length === 0) return <EmptyListing text={emptyText} />;
 
   const columns: TableColumnsType<Directory> = [
     {
@@ -75,9 +89,17 @@ export function DirectoryTable({ items, isLoading, nameOrder, onToggleNameSort, 
       responsive: ['md'],
       className: 'whitespace-nowrap',
       render: (_, directory) => formatDateTime(directory.updatedDate)
-    },
-    { key: 'action', title: 'Action', width: 120, responsive: ['md'], render: (_, directory) => renderActions(directory) }
+    }
   ];
+  if (renderActions) {
+    columns.push({
+      key: 'action',
+      title: 'Action',
+      width: 120,
+      responsive: ['md'],
+      render: (_, directory) => renderActions(directory)
+    });
+  }
 
   return (
     <div ref={boxRef} className="min-h-0 flex-1 overflow-hidden rounded bg-[color:var(--secondary)]">
@@ -94,10 +116,9 @@ export function DirectoryTable({ items, isLoading, nameOrder, onToggleNameSort, 
         onChange={(_pagination, _filters, _sorter, { action }) => {
           if (action === 'sort') onToggleNameSort();
         }}
-        onRow={directory => ({
-          onClick: onOpen ? () => onOpen(directory) : undefined,
-          className: onOpen ? 'cursor-pointer' : undefined
-        })}
+        onRow={directory =>
+          onOpen && canOpen(directory) ? { onClick: () => onOpen(directory), className: 'cursor-pointer' } : {}
+        }
       />
     </div>
   );
