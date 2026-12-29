@@ -37,3 +37,8 @@ export function clearSession(): void {
 export function getShareToken(search: string = window.location.search): string | undefined {
   return new URLSearchParams(search).get(SHARE_TOKEN_PARAM) || undefined;
 }
+
+/** Someone who opened a shared link without logging in. Both inputs are required, so a caller can't fall back to the cookie. */
+export function isShareVisitor(search: string, session: string | undefined): boolean {
+  return !session && !!getShareToken(search);
+}
