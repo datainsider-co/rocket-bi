@@ -20,6 +20,7 @@ import { KpiView } from './kpi/KpiView';
 import { headerColumnOf, tableNumberFormat } from './table/table.utils';
 import { tableLookOf } from './table/tableStyle.utils';
 import { columnDecorationsOf } from './table/columnDecorations';
+import { splitFormatterHeaders } from './table/formatterHeaders.utils';
 import { isCollapseTableSetting } from './table/collapseTable.utils';
 import { CollapseTable } from './table/CollapseTable';
 import { PivotTable } from './table/PivotTable';
@@ -133,10 +134,21 @@ export function ChartRenderer({ widget, viz, response, themeColors, table, cross
   }, [viz, response, themeColors, widget.setting, selected, onSelect, onPointMenu]);
   const tableFormat = useMemo(() => tableNumberFormat(viz.options), [viz.options]);
   const tableLook = useMemo(() => tableLookOf(viz.options), [viz.options]);
-  const minMaxValues = response.kind === 'json_table' ? response.minMaxValues : undefined;
+  const tableData = useMemo(() => {
+    if (response.kind !== 'json_table') return undefined;
+    const { headers, formatterOf } = splitFormatterHeaders(response.headers);
+    return { response: { ...response, headers }, formatterOf };
+  }, [response]);
   const decorate = useMemo(
-    () => columnDecorationsOf({ options: viz.options, columnOf: headerColumnOf(widget.setting), minMaxValues }),
-    [viz.options, widget.setting, minMaxValues]
+    () =>
+      columnDecorationsOf({
+        options: viz.options,
+        columnOf: headerColumnOf(widget.setting),
+        minMaxValues: tableData?.response.minMaxValues,
+        formatters: asArray(widget.setting['formatters']),
+        formatterOf: tableData?.formatterOf
+      }),
+    [viz.options, widget.setting, tableData]
   );
   const tableColumns = useMemo(() => asArray(widget.setting['columns']), [widget.setting]);
 
@@ -172,11 +184,11 @@ export function ChartRenderer({ widget, viz, response, themeColors, table, cross
     const dateRange = kpi?.dateRange && <KpiDateRange {...kpi.dateRange} />;
     return <KpiView kpi={buildKpi(viz.options, response, kpi?.trend)} dateRange={dateRange} />;
   }
-  if (response.kind === 'json_table') {
+  if (tableData) {
     const tableProps = {
       title: titleText(viz.options.title),
       subtitle: titleText(viz.options.subtitle),
-      response,
+      response: tableData.response,
       paging: table.paging,
       onPageChange: table.onPageChange,
       sort: table.sort,

@@ -90,13 +90,13 @@ export function toColumns(
       onHeaderCell: () => ({ ...titled(header.label), style: decoration?.headerStyle }),
       onCell: (row: TableRow) => {
         const value = row.record[header.key];
-        return { ...titled(tableCellText(value, header, cellFormat)), style: decoration?.cellStyle?.(value) };
+        return { ...titled(tableCellText(value, header, cellFormat)), style: decoration?.cellStyle?.(value, row.record) };
       },
       sorter,
       sortOrder: sorter && sort?.column === header.label ? (sort.direction === 'ASC' ? 'ascend' : 'descend') : null,
-      render: (value: unknown) => {
+      render: (value: unknown, row: TableRow) => {
         const text = tableCellText(value, header, cellFormat);
-        return decoration?.render ? decoration.render(value, text) : text;
+        return decoration?.render ? decoration.render(value, text, row.record) : text;
       }
     };
   });

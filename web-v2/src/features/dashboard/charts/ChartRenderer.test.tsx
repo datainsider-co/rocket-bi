@@ -1,0 +1,86 @@
+import { describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ChartWidget } from '@/core/dashboard/Widget';
+import type { JsonObject } from '@/core/json/json';
+import { visualizationResponseFromJson, type JsonTableResponse } from '@/core/query/VisualizationResponse';
+import { vizFromSetting } from '@/core/query/vizOptions';
+import type { SubRowQuery } from '../chart-data/useSubRowQuery';
+import { ChartRenderer } from './ChartRenderer';
+import responses from './table/formatterResponses.fixture.json';
+
+/** What v1 saved with the formatters of the fixture: a scale by total_profit, a font color by the first region. */
+const VIZ = {
+  class_name: 'table_chart_setting',
+  options: {
+    conditional_formatting: {
+      total_revenue: {
+        label: 'total_revenue',
+        background_color: {
+          enabled: true,
+          format_type: 'scale',
+          apply_to: 'values_only',
+          summarization: 'sum',
+          base_on_field: { class_name: 'table_field', db_name: 'sample_v2', tbl_name: 'sales', field_name: 'total_profit' },
+          scale: { min: { type: 'default', color: '#000000' }, max: { type: 'default', color: '#ffffff' } }
+        },
+        color: {
+          enabled: true,
+          format_type: 'rules',
+          apply_to: 'values_only',
+          summarization: 'first',
+          base_on_field: { class_name: 'table_field', db_name: 'sample_v2', tbl_name: 'sales', field_name: 'region' },
+          rules: { color_rules: [{ first_condition: { condition_type: 'blank' }, value: '#ff0000' }] }
+        }
+      }
+    }
+  }
+};
+
+function renderTable(recorded: { request: JsonObject; response: unknown }, subRows?: SubRowQuery) {
+  const setting = { ...recorded.request, options: VIZ };
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <ChartRenderer
+        widget={{ setting } as unknown as ChartWidget}
+        viz={vizFromSetting(setting)}
+        response={visualizationResponseFromJson(recorded.response)}
+        themeColors={[]}
+        table={{ paging: { from: 0, size: 20 }, onPageChange: vi.fn<() => void>(), onSortChange: vi.fn<() => void>(), subRows }}
+        crossFilter={{ selected: [], onSelect: vi.fn<() => void>(), onPointMenu: vi.fn<() => void>() }}
+      />
+    </QueryClientProvider>
+  );
+}
+
+const headerNames = () => screen.getAllByRole('columnheader').map(header => header.textContent);
+
+describe("ChartRenderer on tables with v1's formatter columns", () => {
+  it("does not show v1's formatter columns in a collapse table, and colors its cells by them", () => {
+    renderTable(responses.group_table);
+    expect(headerNames()).toEqual(['region', 'total_revenue', 'units_sold']);
+    // The cell's own value would give rgb(31, 31, 31).
+    expect(screen.getByText('16,688,434.69').closest('td')).toHaveStyle({ backgroundColor: 'rgb(35, 35, 35)', color: '#ff0000' });
+    expect(screen.getByText('67,840.00').closest('td')?.style.backgroundColor).toBe('');
+  });
+
+  it("does not show v1's formatter columns in a pivot table, and colors its cells by the ones of their column value", () => {
+    renderTable(responses.pivot);
+    expect(headerNames()).toEqual(['region', 'Offline', 'Online']);
+    expect(screen.getByText('17,238,363.32').closest('td')).toHaveStyle({ backgroundColor: 'rgb(77, 77, 77)', color: '#ff0000' });
+    // The cell's own value would give rgb(76, 76, 76).
+    expect(screen.getByText('17,091,879.93').closest('td')).toHaveStyle({ backgroundColor: 'rgb(80, 80, 80)' });
+    expect(screen.getByText('127,922,581.89')).toBeInTheDocument();
+  });
+
+  it('colors the rows loaded under a pivot row', async () => {
+    const [region] = responses.pivot.request.rows;
+    const loaded = visualizationResponseFromJson(responses.pivot.response) as JsonTableResponse;
+    const records = [{ '960db2': 'Japan', e1015b: '1000', '7fa1f9': '14701641.599999998' }];
+    const subRows: SubRowQuery = path => ({ queryKey: ['rows', ...path], queryFn: async () => ({ ...loaded, records }) });
+    renderTable({ ...responses.pivot, request: { ...responses.pivot.request, rows: [region, { ...region, name: 'country' }] } }, subRows);
+    await userEvent.click(screen.getAllByRole('button', { name: 'Expand' })[0]!);
+    expect((await screen.findByText('1,000.00')).closest('td')).toHaveStyle({ backgroundColor: 'rgb(255, 255, 255)' });
+  });
+});

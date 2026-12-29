@@ -67,16 +67,23 @@ function sameField(first: unknown, second: unknown): boolean {
   return isRecord(first) && isRecord(second) && key(first) === key(second);
 }
 
-/**
- * A background, font color or icon formatting v2 can compute from the cell itself: on, on the column's own field, by a
- * scale or rules, applied to values. v1 asked the server for extra columns, which a flatten table never returns, so v1
- * drew none of them.
- */
-export function ownCellFormatting(formatting: JsonObject | undefined, type: 'backgroundColor' | 'color' | 'icon', columnField: unknown): JsonObject | undefined {
+/** The formattings that can take another column's values; data bars always draw the column's own. */
+export type CellFormattingType = 'backgroundColor' | 'color' | 'icon';
+
+/** A formatting that is on and applies to the values, not to the totals only. */
+export function valueFormattingOf(formatting: JsonObject | undefined, type: CellFormattingType): JsonObject | undefined {
   const config = formatting?.[type];
-  if (!isRecord(config) || config['enabled'] !== true) return undefined;
-  if (config['applyTo'] === 'totals_only' || config['formatType'] === 'fieldValue') return undefined;
-  return sameField(config['baseOnField'], columnField) ? config : undefined;
+  return isRecord(config) && config['enabled'] === true && config['applyTo'] !== 'totals_only' ? config : undefined;
+}
+
+/**
+ * A formatting v2 computes from the cell itself: by a scale or rules, on the column's own field and function. The others
+ * read a hidden column of the query (`formatterHeaders.utils.ts`).
+ */
+export function ownCellFormatting(formatting: JsonObject | undefined, type: CellFormattingType, columnFunction: JsonObject): JsonObject | undefined {
+  const config = valueFormattingOf(formatting, type);
+  if (!config || config['formatType'] === 'fieldValue' || config['summarization'] !== columnFunction['class_name']) return undefined;
+  return sameField(config['baseOnField'], columnFunction['field']) ? config : undefined;
 }
 
 /** v1 `lodash.toNumber`: empty and null count as 0, text as NaN. */
@@ -186,6 +193,12 @@ export function rulesOf(config: JsonObject, type: 'color' | 'icon'): readonly un
 /** The color a background or font color formatting gives the cell. */
 export function cellColor(value: unknown, config: JsonObject, range: ColumnRange | undefined): string | undefined {
   return config['formatType'] === 'rules' ? matchRule(value, rulesOf(config, 'color'), range) : scaleColor(value, asRecord(config['scale']), range);
+}
+
+/** The color or icon a formatting gives a cell from its formatter column's value: by its scale or rules, or the value itself. */
+export function formatterCell(config: JsonObject, type: 'color' | 'icon', value: unknown, range: ColumnRange | undefined): string | undefined {
+  if (config['formatType'] === 'fieldValue') return value === null || value === undefined || value === '' ? undefined : String(value);
+  return type === 'icon' ? matchRule(value, rulesOf(config, 'icon'), range) : cellColor(value, config, range);
 }
 
 /** Bars as percents of the cell; the axis sits on the left of the positive bar (right of the negative one when mirrored). */

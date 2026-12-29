@@ -8,10 +8,12 @@ import {
   fieldCellStyle,
   fieldFormattingOf,
   fieldNumberFormat,
+  formatterCell,
   matchRule,
   mixColor,
   ownCellFormatting,
-  scaleColor
+  scaleColor,
+  valueFormattingOf
 } from './tableFormatting.utils';
 
 const viz = (options: object) => options as VizOptions;
@@ -51,21 +53,54 @@ describe('columnRangeOf', () => {
   });
 });
 
-describe('ownCellFormatting', () => {
-  const formatting = conditionalFormattingOf(
-    viz({ conditionalFormatting: { totalRevenue: { backgroundColor: { enabled: true, formatType: 'scale', applyTo: 'values_only', baseOnField: field }, color: { enabled: false } } } }),
-    'total_revenue'
-  );
+describe('valueFormattingOf', () => {
+  it('takes what is on and applies to the values', () => {
+    const color = { enabled: true, applyTo: 'value_and_total' };
+    expect(valueFormattingOf({ color }, 'color')).toBe(color);
+    expect(valueFormattingOf({ color: { ...color, applyTo: 'totals_only' } }, 'color')).toBeUndefined();
+    expect(valueFormattingOf({ color: { ...color, enabled: false } }, 'color')).toBeUndefined();
+    expect(valueFormattingOf({ color }, 'icon')).toBeUndefined();
+    expect(valueFormattingOf(undefined, 'color')).toBeUndefined();
+  });
+});
 
-  it("takes a formatting on the column's own field", () => {
-    expect(ownCellFormatting(formatting, 'backgroundColor', storedField)).toMatchObject({ formatType: 'scale' });
+describe('ownCellFormatting', () => {
+  const sum = { class_name: 'sum', field: storedField };
+  const backgroundColor = { enabled: true, formatType: 'scale', applyTo: 'values_only', summarization: 'sum', baseOnField: field };
+  const formatting = conditionalFormattingOf(viz({ conditionalFormatting: { totalRevenue: { backgroundColor, color: { enabled: false } } } }), 'total_revenue');
+
+  it("takes a formatting on the column's own field and function", () => {
+    expect(ownCellFormatting(formatting, 'backgroundColor', sum)).toMatchObject({ formatType: 'scale' });
   });
 
-  it('skips what is off, on another field, by field value or on totals only', () => {
-    expect(ownCellFormatting(formatting, 'color', storedField)).toBeUndefined();
-    expect(ownCellFormatting(formatting, 'backgroundColor', { ...storedField, field_name: 'units_sold' })).toBeUndefined();
-    expect(ownCellFormatting({ icon: { enabled: true, formatType: 'fieldValue', baseOnField: field } }, 'icon', storedField)).toBeUndefined();
-    expect(ownCellFormatting({ icon: { enabled: true, applyTo: 'totals_only', baseOnField: field } }, 'icon', storedField)).toBeUndefined();
+  it('skips what is off, on another field or function, by field value or on totals only', () => {
+    expect(ownCellFormatting(formatting, 'color', sum)).toBeUndefined();
+    expect(ownCellFormatting(formatting, 'backgroundColor', { ...sum, field: { ...storedField, field_name: 'units_sold' } })).toBeUndefined();
+    expect(ownCellFormatting(formatting, 'backgroundColor', { ...sum, class_name: 'avg' })).toBeUndefined();
+    expect(ownCellFormatting(formatting, 'backgroundColor', {})).toBeUndefined();
+    expect(ownCellFormatting({ icon: { ...backgroundColor, formatType: 'fieldValue' } }, 'icon', sum)).toBeUndefined();
+    expect(ownCellFormatting({ icon: { ...backgroundColor, applyTo: 'totals_only' } }, 'icon', sum)).toBeUndefined();
+  });
+});
+
+describe('formatterCell', () => {
+  const rules = [{ firstCondition: { conditionType: 'is', value: '5' }, value: 'matched' }];
+
+  it('gives the color of the scale or the rules', () => {
+    expect(formatterCell({ formatType: 'scale', scale: { min: { color: '#000000' }, max: { color: '#ffffff' } } }, 'color', '50', range)).toBe('rgb(128, 128, 128)');
+    expect(formatterCell({ formatType: 'rules', rules: { colorRules: rules } }, 'color', '5', undefined)).toBe('matched');
+  });
+
+  it('gives the icon of the rules', () => {
+    expect(formatterCell({ formatType: 'rules', rules: { iconRules: rules } }, 'icon', '5', undefined)).toBe('matched');
+    expect(formatterCell({ formatType: 'rules', rules: { iconRules: rules } }, 'icon', '6', undefined)).toBeUndefined();
+  });
+
+  it.each(['color', 'icon'] as const)('gives the field value itself as the %s', type => {
+    expect(formatterCell({ formatType: 'fieldValue' }, type, '#ff0000', undefined)).toBe('#ff0000');
+    expect(formatterCell({ formatType: 'fieldValue' }, type, '', undefined)).toBeUndefined();
+    expect(formatterCell({ formatType: 'fieldValue' }, type, null, undefined)).toBeUndefined();
+    expect(formatterCell({ formatType: 'fieldValue' }, type, undefined, undefined)).toBeUndefined();
   });
 });
 

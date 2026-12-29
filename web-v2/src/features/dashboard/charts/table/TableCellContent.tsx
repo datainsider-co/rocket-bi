@@ -1,7 +1,8 @@
+import type { ReactNode } from 'react';
 import type { DataBar } from './tableFormatting.utils';
 
 export interface CellIcon {
-  icon: string;
+  icon: ReactNode;
   /** v1 icon layout: `left`, `right` of the text, or `only_icon`. */
   layout: string;
   /** v1 icon alignment: `top`, `center`, `bottom`. */
