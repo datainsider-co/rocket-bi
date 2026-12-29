@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { ControlValues } from '@/core/query/controlValues';
 import { slicerRangeOf, slicerToControl, type SlicerKind, type SlicerRange } from './slicerFilter.utils';
 import { SlicerFilterView } from './SlicerFilterView';
@@ -72,5 +73,15 @@ describe('SlicerFilterView', () => {
     expect(values()).toEqual({ min_value: ['11'], max_value: ['20'] });
     move('to', 'left');
     expect(values()).toEqual({ min_value: ['11'], max_value: ['19'] });
+  });
+
+  it('applies a number typed in its boxes on Enter', async () => {
+    render(<Slicer kind="number" bounds={[0, 100]} picked={{ min_value: ['10'], max_value: ['20'] }} />);
+    await userEvent.clear(screen.getByRole('spinbutton', { name: 'From' }));
+    await userEvent.type(screen.getByRole('spinbutton', { name: 'From' }), '15{Enter}');
+    expect(values()).toEqual({ min_value: ['15'], max_value: ['20'] });
+    await userEvent.clear(screen.getByRole('spinbutton', { name: 'To' }));
+    await userEvent.type(screen.getByRole('spinbutton', { name: 'To' }), '30{Enter}');
+    expect(values()).toEqual({ min_value: ['15'], max_value: ['30'] });
   });
 });

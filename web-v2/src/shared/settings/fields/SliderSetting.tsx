@@ -33,7 +33,8 @@ export function SliderSetting({ label, value, min, max, disabled, onChange }: Sl
           max={max}
           disabled={disabled}
           onBlur={event => commit(event.target.value)}
-          onPressEnter={event => commit(event.currentTarget.value)}
+          // antd listens on the box around the input, so `currentTarget` is not the input.
+          onPressEnter={event => commit((event.target as HTMLInputElement).value)}
         />
         <Slider defaultValue={value} min={min} max={max} disabled={disabled} onChangeComplete={next => onChange(next)} />
       </div>

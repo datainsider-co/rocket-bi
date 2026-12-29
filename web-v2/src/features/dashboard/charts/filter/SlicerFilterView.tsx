@@ -62,7 +62,8 @@ export function SlicerFilterView({ title, titleStyle, kind, bounds, range, step,
               key={`from-${from}`}
               defaultValue={from}
               onBlur={event => commit([toNumber(parseInput(event.target.value), from), to])}
-              onPressEnter={event => event.currentTarget.blur()}
+              // antd listens on the box around the input, so `currentTarget` is not the input.
+              onPressEnter={event => (event.target as HTMLInputElement).blur()}
             />
             <InputNumber
               aria-label="To"
@@ -72,7 +73,8 @@ export function SlicerFilterView({ title, titleStyle, kind, bounds, range, step,
               key={`to-${to}`}
               defaultValue={to}
               onBlur={event => commit([from, toNumber(parseInput(event.target.value), to)])}
-              onPressEnter={event => event.currentTarget.blur()}
+              // antd listens on the box around the input, so `currentTarget` is not the input.
+              onPressEnter={event => (event.target as HTMLInputElement).blur()}
             />
           </>
         )}
