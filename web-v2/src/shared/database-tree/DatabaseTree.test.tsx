@@ -24,7 +24,7 @@ const shop: DatabaseSchema = {
   ]
 };
 
-function setup(props: { selection?: TreeSelection; handlers?: TreeHandlers } = {}) {
+function setup(props: { selection?: TreeSelection; handlers?: TreeHandlers; canCreate?: boolean } = {}) {
   const schema = fakeSchemaService({
     listDatabases: vi.fn<SchemaService['listDatabases']>(async () => [
       { name: 'hr', displayName: 'hr' },
@@ -129,6 +129,13 @@ describe('DatabaseTree', () => {
 
     await waitFor(() => expect(onSelectDatabase).toHaveBeenCalledWith('don_hang'));
     expect(databases.create).toHaveBeenCalledWith('don_hang', 'Đơn hàng');
+  });
+
+  it('has no Create Database when the page does not want it', async () => {
+    setup({ canCreate: false });
+
+    expect(await screen.findByRole('button', { name: 'Search databases' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create database' })).not.toBeInTheDocument();
   });
 
   it('refuses a database name that exists', async () => {

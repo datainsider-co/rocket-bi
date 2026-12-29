@@ -6,7 +6,8 @@ interface TreeHeaderViewProps {
   total: number;
   isRefreshing: boolean;
   onRefresh: () => void;
-  onCreate: () => void;
+  /** Create Database; without it there is no button. */
+  onCreate: (() => void) | undefined;
   search: TreeSearch;
 }
 
@@ -19,9 +20,11 @@ export function TreeHeaderView({ total, isRefreshing, onRefresh, onCreate, searc
         <Tooltip title="Refresh">
           <Button type="text" size="small" icon={<ReloadOutlined spin={isRefreshing} />} aria-label="Refresh databases" onClick={onRefresh} />
         </Tooltip>
-        <Tooltip title="Create database">
-          <Button type="text" size="small" icon={<PlusOutlined />} aria-label="Create database" onClick={onCreate} />
-        </Tooltip>
+        {onCreate && (
+          <Tooltip title="Create database">
+            <Button type="text" size="small" icon={<PlusOutlined />} aria-label="Create database" onClick={onCreate} />
+          </Tooltip>
+        )}
         <Tooltip title="Search">
           <Button
             type="text"
