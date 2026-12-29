@@ -210,6 +210,25 @@ describe('dashboard page', () => {
     await waitFor(() => expect(dashboards.listDrillThrough).toHaveBeenCalledWith(expect.objectContaining({ fields: [expect.objectContaining({ field_name: 'country' })] }), expect.anything()), SLOW);
   });
 
+  it("drills through a table cell on the column a tab control put in its place", { timeout: 15_000 }, async () => {
+    stubResizeObserver();
+    const column = (name: string) => ({
+      name,
+      function: { class_name: 'select', field: { class_name: 'table_field', db_name: 'sample_v2', tbl_name: 'sales', field_name: name, field_type: 'string' } }
+    });
+    // Tab filter 8 picks the Sales table's (7) second column: country at first, in place of the stored one.
+    const settings: Record<number, object> = {
+      7: { class_name: 'table_chart_setting', columns: [column('region'), { ...column('order_priority'), dynamic_function_id: 8 }, column('item_type')] },
+      8: { class_name: 'tab_control_chart_setting', values: [column('country'), column('order_priority')] }
+    };
+    const widgets = fixture.widgets.map(widget => ({ ...widget, setting: { ...widget.setting, ...settings[widget.id] } }));
+    const dashboards = fakeDashboardService({ get: vi.fn<DashboardService['get']>(async () => dashboardFromJson({ ...fixture, widgets })) });
+    renderAppAt('/dashboard/v2-sample-1', fakeAuthenticationService(), [di => di.bindValue(DashboardService, dashboards)]);
+
+    await userEvent.pointer({ keys: '[MouseRight]', target: await screen.findByRole('cell', { name: 'Liberia' }, SLOW) });
+    await waitFor(() => expect(dashboards.listDrillThrough).toHaveBeenCalledWith(expect.objectContaining({ fields: [expect.objectContaining({ field_name: 'country' })] }), expect.anything()), SLOW);
+  });
+
   it('applies the filters of the URL to every chart, and turns one off from the header', { timeout: 15_000 }, async () => {
     const queries = fakeQueryService();
     // What v1's drill through put in `?filters=`.
