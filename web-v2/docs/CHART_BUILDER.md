@@ -56,6 +56,8 @@ Code v1 cần đọc:
   - Add Calculated Field, Add Measure và Update Table By Query trong cây field. Làm sau khi ChartBuilder xong, đã làm
     ở CB8.
   - Matching location của Map: không port, vì đây là anti-pattern của v1. Map sẽ có thiết kế riêng.
+  - AI prompt (dựng chart từ mô tả bằng lời) và trợ lý (Copy to assistant, Summarize, Forecast): để cho một dự án
+    riêng.
 
 ## Phát hiện ở CB0 (2026-10-27)
 
@@ -193,9 +195,10 @@ Test so với **fixture thứ hai**. Lý do là server chuẩn hoá lại settin
   `FieldDndProvider`.
   - Zone id là key đã lưu (`x_axis`, `sorting`, ...). Zone Filters có id `filters`, thả vào đó thì tạo nhóm OR mới.
     Mỗi nhóm AND là một zone `filters:<groupId>` nằm trong zone Filters, và được ưu tiên vì là zone trong cùng.
-  - Zone config nhận cột, item và condition. Trong các chart control, nó chỉ nhận function controller (v1
+  - Zone config nhận cột, item và condition đã có field. Trong các chart control, nó chỉ nhận function controller (v1
     `disabledDropConfig`).
-  - Zone Filters nhận cột, item và condition, nhưng không nhận measure và chart control.
+  - Zone Filters nhận cột, item và condition, nhưng không nhận measure. Chart control kéo từ cây thì nhận nếu nó có giá
+    trị để lọc (number và table không có).
   - Item chuyển giữa hai zone config thì move. Kéo vào / ra Sorting, và giữa zone config với Filters thì copy.
     Condition kéo sang nhóm khác thì move, giữ id; nhóm bị rỗng thì xoá.
   - `builderActionOf` đổi `DropAction` thành action của reducer: condition kéo vào zone config thành item mới, item
@@ -226,8 +229,13 @@ Test so với **fixture thứ hai**. Lý do là server chuẩn hoá lại settin
     date select, slicer và main date filter. Number và table không làm control được (v1 `isEnableControl`).
   - Đổi chế độ hoặc đổi control thì xoá giá trị đã chọn. v1 nhớ lại giá trị của chế độ trước.
   - Condition không nhận giá trị (`is null`, ...) không có chế độ Chart Control.
-- **Không mang sang:** thả chart control vào zone Filters. v1 tạo condition chưa có field rồi hỏi field; v2 làm việc
-  này bằng chế độ Chart Control của trình sửa.
+  - Condition đang theo control mà dashboard không còn control nào thì mở ở Manual Input; Apply bỏ `control_id`.
+- **Thả chart control vào zone Filters** (v1 `FilterDraggable`) tạo một condition chưa có field, hiện là "Select field":
+  - Menu chọn field mở ngay sau khi thả, rồi trình sửa mở ở chế độ Chart Control với control đó. Condition chưa có field
+    trong chart đã lưu thì chỉ mở menu khi bấm vào.
+  - Khi chưa có field, condition không vào `setting` và query, chỉ nằm trong `extra_data` với `field: {}`. v1 lưu thiếu
+    hẳn key `field`, rồi chính nó không mở lại được chart đó; v2 đọc được cả hai dạng.
+  - Đổi sang cột khác loại thì condition về mặc định nhưng vẫn giữ control.
 - **Chưa làm ở bước này:**
   - Chọn field bằng menu bảng / cột (v1 `SelectFieldContext`): link "click here" của zone và click tên item hoặc
     condition để đổi field. Đã làm ở CB5.
@@ -269,17 +277,19 @@ Test so với **fixture thứ hai**. Lý do là server chuẩn hoá lại settin
   - **Khác v1:** tham số lấy theo giá trị đã lưu của chart. v1 lấy giá trị hiện tại của các input.
 - **Preview** dùng `ChartRenderer` / `FilterRenderer` và `useWidgetData` (thêm cờ `enabled`) của dashboard:
   - Id là id của widget đang sửa (chart mới là -1), để inner filter và selection của chính nó vẫn có tác dụng.
-  - Filter widget giữ selection riêng của preview.
+  - Filter widget giữ selection riêng của preview; slicer bỏ selection khi đổi giữa số và ngày.
   - Không query dưới quyền View As (host bọc `ViewAsProvider` không có user).
-  - Sort của table trong preview chưa làm.
+  - Bấm header của table để sort như trên dashboard. Sort và trang chỉ để xem, không lưu vào chart (muốn lưu thì dùng
+    zone Sorting): giữ khi sửa ở tab Settings, mất khi sửa zone. Ở v1 (theo code) sort này bị lưu vào setting mà zone
+    Sorting không hiện.
 - **Modal render tại chỗ** (`getContainer={false}`), không qua portal, để biến CSS theme của dashboard áp được lên
   preview.
 - **Chọn field bằng menu** (v1 `SelectFieldContext`, `config-panel/FieldMenuView`):
   - "click here" của mỗi zone thêm field vào cuối zone; ở zone Filters thì tạo nhóm mới.
   - Click tên item hoặc tên condition để đổi field: cùng loại cột thì giữ function / condition, khác loại thì về mặc
     định (`changeItemField`, `changeConditionField`).
-  - Menu của Filters không có measure. Item là chart control thì không đổi field được: v1 mở danh sách control, v2
-    chưa làm.
+  - Menu của Filters không có measure. Item là chart control thì click tên mở danh sách control để đổi, chỉ gồm các
+    function controller mà zone nhận; v1 liệt kê mọi control.
   - Bảng lấy từ `useFieldTree` qua `FieldChoicesContext`.
 - **Donut:** renderer của dashboard vẽ `donut_chart_setting` bằng code của pie. v1 `DonutChart` chỉ khác `PieChart`
   ở `innerSize` trong options. Trước bước này Donut đã build được nhưng hiện "not supported".
@@ -305,8 +315,9 @@ Test so với **fixture thứ hai**. Lý do là server chuẩn hoá lại settin
 - **Bố cục:** các tab là panel thu gọn được theo thứ tự của v1, mở sẵn Title & Subtitle. Tab Settings chiếm chỗ của
   cây field và config panel, preview giữ nguyên kích thước. Nền của preview lấy theo `background` của options.
 - **Màu là biến theme** (`var(--text-color)`, ...): ô màu hiện "Theme" với màu hiện tại; chọn màu thì lưu hex.
-- **Display:** chọn từng series theo response của preview (key `vizKey`, sắp theo tên như v1). Chưa có data thì báo
-  là series sẽ hiện khi chart có data.
+- **Display:** chọn từng series theo response của preview (key `vizKey`, sắp theo tên như v1), rồi đổi tên, Type (Column
+  hoặc Bar, Line, Area, Lollipop), marker, dash, line width và trục. Chưa có data thì báo là series sẽ hiện khi chart có
+  data.
 - **Dual Y Axis:** bật thì chuyển series thứ hai sang trục phải, tắt thì đưa mọi series về trục chính và bỏ min /
   max của trục phải, như v1. Series nào dùng trục phải thì chọn ở Display.
 - **Khác v1:**
@@ -314,15 +325,15 @@ Test so với **fixture thứ hai**. Lý do là server chuẩn hoá lại settin
     `tooltip.style.fontFamily`. Revert về màu của theme, không về tooltip tối `#333645`.
   - Background: v1 luôn hiện trắng (truyền nhầm prop); v2 hiện màu của chart.
   - Gridlines: v1 coi `'0'` (đã tắt) là vẫn bật; v2 đọc theo số.
-  - Display: bỏ hai ô Type và Line width vì v1 luôn disable chúng. Revert bỏ `type` riêng của series thay vì ghi chart
-    type, vì `line_inverted` không phải type của Highcharts. Marker và dash theo type Highcharts của series, nên Spline
-    cũng có dash.
+  - Display: Revert bỏ `type` riêng của series thay vì ghi chart type, vì `line_inverted` không phải type của
+    Highcharts. Marker, dash và line width theo type Highcharts của series, nên Spline cũng có dash. Danh sách Type của chart Spline
+    bắt đầu bằng Spline; v1 không có mục này.
   - Data label condition: bật Min / Max thì lưu luôn giá trị đang hiện. v1 ghi `condition.min = 0` (số, không phải
     object), và khi bật Max lại ghi nhầm vào Min.
   - Display unit của Donut lưu dưới `plot_options.pie`, nơi renderer đọc. v1 ghi vào `series`.
   - Không ghi default lúc mở tab. Các tab trục của v1 tự revert khi trục chưa có setting (`created`).
-- **Lưu nhưng v2 chưa dùng:** `is_enable_drilldown` (menu của v2 chưa đọc cờ này) và `legend.max_height`. Các key này
-  vẫn được lưu để v1 dùng.
+- **Hai cờ của tab Other**, có ở những loại chart mà v1 `VisualHeaderConfigs` liệt kê: `is_enable_drilldown` hiện nút
+  drilldown trên card (mục Drill down trong menu không cần cờ), `is_enable_zoom` cho menu có Change date function.
 - **Data label của pie** (label format, distance) và các tab của pie, number, table: CB6b.
 
 ## Quyết định ở CB6b (2026-10-28)
@@ -336,15 +347,16 @@ Test so với **fixture thứ hai**. Lý do là server chuẩn hoá lại settin
     preset ở `settings/number/kpiThemes.json`. Chọn theme thì thay nguyên từng key của theme, giữ text của title,
     subtitle, prefix, postfix, icon đang chọn và lựa chọn trend line (v1 `ThemeTab`).
   - Icon: lưới icon `setting-icon-*` của v1 theo nhóm (`kpiIcons.json`), lọc theo tên, cùng màu icon, màu nền và
-    hình dạng (bo góc). v1 có nhóm Recent lưu trong local storage; v2 chưa làm.
+    hình dạng (bo góc). Các icon vừa chọn nằm ở nhóm Recent đứng đầu, lưu trong local storage dưới key của v1
+    (`recent_icons`).
   - **Khác v1:** chart chưa có icon mà tắt Show icon thì v1 lại bật icon của theme; v2 giữ đúng lựa chọn. Revert của
-    Data Label không ghi `displayUnit` ở gốc options (key mà không ai đọc).
-  - **Chưa làm:** tab Comparison, vì renderer KPI của v2 chưa vẽ phần so sánh và trend line. Tab Tooltip giữ như v1
-    nhưng KPI không có tooltip để áp.
+    Data Label không ghi `displayUnit` ở gốc options (key mà không ai đọc). Recent xếp icon mới nhất trước, tối đa 16;
+    v1 xếp cũ nhất trước và không giới hạn.
+  - Tab Comparison (nay là Date Range) làm ở CB7a. Tab Tooltip giữ như v1 nhưng KPI không có tooltip để áp.
 - **Table** (theo lựa chọn 2026-10-28): chỉ các tab mà renderer table của v2 đọc: Title & Subtitle (có toggle bật /
   tắt như v1), Background và Other (display unit mặc định None, precision, dấu thập phân, dấu phân cách hàng nghìn).
   Style, Grid, Header, Values, Field formatting, Conditional formatting và Tooltip của v1 làm cùng renderer table vẽ
-  được các style đó (CB7). Font, màu và căn lề của title trong table hiện chưa được renderer áp.
+  được các style đó (CB7b1, CB7b2), cùng lúc với font, màu và căn lề của title trong table.
 
 ## Quyết định ở CB6c (2026-10-28)
 
@@ -355,6 +367,8 @@ Test so với **fixture thứ hai**. Lý do là server chuẩn hoá lại settin
     Dropdown không có các mục này; inner filter không có Position. Choice dùng `choice_active_color` /
     `choice_de_active_color` như v1. Ô màu hiện màu mà renderer đang vẽ (`tabFilterColors`).
   - Slicer: Step (trừ slicer theo ngày), giá trị mặc định, so sánh From / To (`from.equal`, `to.equal`).
+  - Slicer không có cột (v1 `DynamicSettingTab`), chỉ để làm control cho chart khác: Step, giá trị mặc định, "Use with
+    date", rồi Min / Max hoặc khoảng ngày (`from.value`, `to.value`). Min lớn hơn Max thì đầu kia đi theo.
   - Date select, Input: chỉ giá trị mặc định.
   - Tree: màu active / inactive, giá trị mặc định.
 - **Giá trị mặc định** (`settings/filter/filterDefault.utils.ts`, v1 `DefaultValueSetting`):
@@ -376,8 +390,9 @@ Test so với **fixture thứ hai**. Lý do là server chuẩn hoá lại settin
   - Ô placeholder bị disable khi tắt search box (v1 viết sai tên prop nên ô này không bao giờ bị disable).
   - Slicer lưu giá trị mặc định là cặp `[from, to]`. Slicer thường của v1 lưu object range, trong khi chính dashboard
     v1 lại đọc theo cặp.
-- **Chưa làm:** setting của slicer không có cột (v1 `DynamicSettingTab`: min / max, dùng với ngày), vì builder v2 chưa
-  tạo được slicer không cột.
+  - Slicer không có cột: chọn khoảng ngày thì ngày cuối được lưu tới hết ngày, để slicer không thiếu ngày đó. Khoảng có
+    sẵn khi bật "Use with date" (đầu năm tới lúc bật, như v1) thì không. Đổi "Use with date" thì xoá giá trị mặc định đã
+    lưu, vì nó thuộc loại kia; v1 giữ lại.
 
 ## Quyết định ở CB7a (2026-10-28)
 
@@ -458,8 +473,10 @@ formatting và Conditional formatting; **CB7b3** Collapse Table; **CB7b4** Pivot
   wrap của header; màu và nền của dòng chẵn / lẻ, font, cỡ, text wrap của dòng; đường grid dọc (header, body), ngang
   (body), row padding; nền card; title và subtitle (font, màu, cỡ, căn lề, trước đây chưa áp).
   - Header căn lề theo option như v1, không theo kiểu cột; ô số trong body vẫn căn phải.
-  - Header dính có màu trong suốt thì vẽ đè lên nền card, để dòng cuộn bên dưới không lộ ra. v1 trộn màu
-    (`combineColor`).
+  - Header và dòng total dính có màu trong suốt thì vẽ đè lên một nền đục (nền card, nền dashboard, rồi màu trang), để
+    dòng cuộn bên dưới không lộ ra. v1 trộn màu (`combineColor`).
+  - Kéo mép phải của header để đổi độ rộng cột, ở cả ba loại table (`useColumnWidths`, `ColumnResizer`), tối thiểu 50px.
+    Độ rộng chỉ nằm trong view, không lưu vào chart; bỏ khi table có cột khác.
   - Phân trang lấy màu chữ của header như v1.
 - **Tooltip của ô** (v1 `TableTooltipUtils`): mọi ô header và body có chữ hiện toàn bộ nội dung sau 1 giây, màu và
   font theo `tooltip.*`. Tooltip mở trong `.dashboard-theme`, nên màu là biến theme vẫn có tác dụng.
@@ -477,17 +494,30 @@ formatting và Conditional formatting; **CB7b3** Collapse Table; **CB7b4** Pivot
   - Revert của Grid và Tooltip về giá trị của table mới. v1 về grid của theme tối và màu chữ khác.
   - Danh sách theme không phụ thuộc theme sáng / tối của dashboard (v1 lấy theo base theme; với custom thì rỗng). Hai
     bản chỉ khác grid của Default.
+  - Độ rộng cột đã kéo được giữ khi sang trang và khi sort; v1 mất ở mỗi lần vẽ lại.
 
 ## Quyết định ở CB7b2 (2026-10-28)
 
-Field formatting và Conditional formatting của table phẳng.
+Field formatting và Conditional formatting của table phẳng; collapse table và pivot table dùng chung.
 
 - **Phát hiện:** trên table phẳng, v1 không bao giờ vẽ Background, Font color và Icon. v1 xin server các cột phụ
   (`formatters`), nhưng `table_chart_setting` bỏ qua chúng (đã thử trên backend local). Chỉ Data bar chạy, vì nó chỉ
   cần min / max của cột (`min_max_values`, theo tên cột, tính trên toàn bộ kết quả). v2 nay đọc `min_max_values`.
-- **Lựa chọn (2026-10-28):** v2 tính Background, Font color và Icon ở client, từ giá trị của chính ô và min / max của
-  cột, khi formatting bật, trên field của chính cột, theo color scale hoặc rules, và áp cho values. Formatting theo
-  field khác hoặc theo Field value vẫn không vẽ được.
+- **Lựa chọn:** formatting trên giá trị của chính ô thì v2 tính ở client, từ giá trị đó và min / max của cột. Formatting
+  đọc field khác, hoặc cùng field với hàm khác, thì đọc một cột ẩn của query. Cột group by chữ, ngày hoặc boolean cũng
+  vậy, trên chính field của nó: color scale và rules đọc cột ẩn theo Summarization (mặc định `count`), như v1, vì giá trị
+  của ô không có chỗ trên thang màu; chỉ Field value đọc thẳng ô. Table liệt kê dòng thì luôn đọc thẳng ô.
+- **Cột ẩn** (`core/chart-builder/formatterColumns.ts`, v1 `buildTableColumns`), lưu trong `formatters` của setting:
+  - Dựng từ options khi build setting, và khi conditional formatting đổi dù chưa sửa zone nào.
+  - Tên là `__formatter_<n>__`, và v2 tìm cột theo `formatter_key`. Server so nhãn của pivot bằng `contains`, nên tên
+    của v1 (chứa tên cột được tô) lẫn với cột thật.
+  - Table phẳng: `toQueryRequestJson` nối chúng vào cuối `columns` với alias riêng, chỉ trong request, nên không cần sửa
+    server và setting vẫn như v1. Nhờ vậy màu theo field khác, thứ v1 lưu nhưng không bao giờ vẽ, nay hiện ra. Cột ẩn mà
+    query không chạy được với nó thì không gửi, ví dụ field của bảng mà chart không dùng.
+  - Table có group thì đọc field qua Summarization; table chỉ liệt kê dòng thì đọc thẳng field, vì aggregate không có
+    GROUP BY làm hỏng query. Collapse table không có cột group by hay aggregate cũng là table liệt kê dòng.
+  - Color scale và rule phần trăm dùng min / max của field được đọc, không phải của cột được tô.
+  - Renderer tách cột ẩn khỏi header (`splitFormatterHeaders`), kể cả cột do v1 lưu. File tải về không có chúng.
 - **Renderer** (`charts/table/tableFormatting.utils.ts`, `columnDecorations.tsx`):
   - Formatting tìm theo `vizKey(tên cột)`, đúng key v1 ghi. v1 còn khớp theo tiền tố, nên cột "sales" lấy formatting
     của "salesAmount"; v2 chỉ khớp đúng tên.
@@ -496,24 +526,27 @@ Field formatting và Conditional formatting của table phẳng.
   - Color scale: trộn RGB tuyến tính giữa min, center (nếu bật) và max, với giá trị custom; ô trống theo Default
     formatting. Màu không phải hex (biến theme) thì lấy màu gần hơn.
   - Rules: rule đầu tiên khớp thắng; `>` / `>=` cần thêm `<` / `<=`; `=` so một giá trị; percent so vị trí trong
-    min / max; `blank` khớp chữ, còn ô trống tính là 0 như v1.
+    min / max; `blank` khớp chữ và ô null (server bỏ hẳn key của ô đó), còn chuỗi rỗng tính là 0 như v1.
+  - Field value: giá trị đọc được chính là màu CSS, hoặc địa chỉ ảnh với icon.
   - Data bar: thanh âm và dương hai phía trục, theo min / max (hoặc custom), trái sang phải hoặc ngược lại; trục chỉ vẽ
     khi màu không trong suốt. Icon: theo rules, bên trái, phải hoặc chỉ icon, căn trên / giữa / dưới.
 - **Tab Settings** (sau Values, như v1):
   - Field formatting: chọn cột, màu chữ, nền, căn lề, Apply to header / values (bật thì lưu luôn màu và căn lề đang
     hiện, như v1), display unit, precision.
-  - Conditional formatting: chọn cột số; bật / tắt Background color, Font color, Data bars, Icons; "Advanced controls"
-    mở dialog: color scale hoặc rules, data bar, icon (6 style của v1 đặt sẵn rules). Lưu khi các số hợp lệ.
-  - Bật một formatting chưa có thì dùng default trên field của chính cột (v1 làm vậy với cột số / aggregate).
+  - Conditional formatting: chọn cột; bật / tắt Background color, Font color, Data bars (chỉ cột số hoặc aggregate),
+    Icons; "Advanced controls" mở dialog: Format by (color scale, rules, Field value), Based on field, Summarization,
+    data bar, icon (6 style của v1 đặt sẵn rules; icon của rule chọn trong lưới 225 icon của v1). Lưu khi các số hợp lệ
+    và chart đọc được field.
+  - Bật một formatting chưa có thì dùng default trên field của chính cột (v1 làm vậy với cột số / aggregate). Cột khác
+    thì mở dialog trước, Save mới bật. Formatting đã lưu mà chart không đọc được field của nó cũng vậy.
 - **Khác v1:**
-  - Chỉ cột số (số hoặc aggregate) có conditional formatting, vì chỉ chúng có min / max. Bỏ "Format by field value" và
-    "Based on field" khác: không vẽ được trên table phẳng.
-  - Bỏ Apply to total của Field formatting: table phẳng không có dòng total.
+  - Based on field của table phẳng chỉ liệt kê field của các bảng mà cột của chart đang dùng. Field đã lưu mà chart
+    không đọc được thì dialog báo và không cho lưu; v1 cho chọn mọi bảng.
+  - Bỏ Apply to total của Field formatting và Apply to của Conditional formatting: chỉ pivot table có dòng total.
   - Revert của Field formatting xoá display unit và precision của cột để theo table; v1 ghi None và 2.
   - Bật lại Data bar giữ setting cũ; v1 reset về default.
   - Renderer kiểm `enabled`; v1 dựa vào việc formatter tắt không được gửi.
   - Icon là chữ trong React; v1 chèn emoji bằng HTML (có thể bị XSS từ setting).
-  - Danh sách icon cho rule gồm icon của 6 style; v1 có khoảng 300 emoji.
 
 ## Quyết định ở CB7b3 (2026-10-28)
 
@@ -521,7 +554,7 @@ Collapse Table (v1 `ChartType.Table`, type `table`). Spec lấy từ v1 và ki�
 
 - **Phát hiện:**
   - Query setting là `group_table_chart_setting`, viz options là `table_chart_setting`. Handler giống table phẳng: cột
-    số / aggregate có `is_calc_min_max`, `formatters: []` (v1 `TableQuerySettingHandler`).
+    số / aggregate có `is_calc_min_max`, `formatters` theo conditional formatting (v1 `TableQuerySettingHandler`).
   - Zone Columns như Table, nhưng field mới mặc định group by text, Sum số, Year ngày (v1 `COLLAPSE_TABLE_CONFIGS`).
   - Viz options mặc định khác table phẳng ở hai chỗ: title `Untitled chart`, header dùng secondary font (weight 400). v1
     đang chạy gửi đúng như source.
@@ -530,7 +563,7 @@ Collapse Table (v1 `ChartType.Table`, type `table`). Spec lấy từ v1 và ki�
     `children: []`. Có từ 2 cột group by thì label cột aggregate là `<name> by <cột group đầu>`. Giá trị là chuỗi
     (`"3.433024325E7"`).
   - Server phân trang và đếm `total` theo dòng cấp trên cùng; sort áp ở mọi cấp. `min_max_values` tính ở cấp cuối,
-    nên giá trị của dòng cha có thể vượt max.
+    nên giá trị của dòng cha có thể vượt max, và color scale thường cho nó màu của max (v1 cũng vậy).
   - Không có dòng total: `isShowFooter` của v1 `DefaultTable` luôn false. Toggle Total và Header của đường ngang ở tab
     Grid vì vậy vẫn không có tác dụng (một dòng header), nên không thêm.
 - **Fixture:**
@@ -548,6 +581,16 @@ Collapse Table (v1 `ChartType.Table`, type `table`). Spec lấy từ v1 và ki�
   - Xoá một cột khỏi Columns thì xoá `field_formatting` và `conditional_formatting` của cột đó (key `vizKey(name)`).
   - Cột chuyển giữa nhóm và không nhóm thì xoá toàn bộ conditional formatting.
   - Hiện chỉ Collapse Table có; Pivot Table thêm ở CB7b4.
+- **Conditional formatting đi theo cột** (`state/formattingSync.utils.ts`), cho cả ba loại table:
+  - Đổi hàm của cột: formatting trên chính field của cột, với Summarization là hàm cũ, chuyển sang hàm mới. Summarization
+    chọn khác hàm của cột thì giữ.
+  - Đổi field thì cột luôn lấy tên của field mới. Tên khác đi: xoá formatting của tên cũ khi không còn cột nào mang tên
+    đó, và formatting còn sót dưới tên mới (do đổi tên cột trước đó) khi trước đó không cột nào mang tên này. Field mới
+    cùng tên (ở bảng khác): formatting trên field cũ chuyển sang field và hàm mới nếu cùng loại field, khác loại thì xoá;
+    formatting trên field khác thì giữ.
+  - Hai cột cùng tên dùng chung một formatting, vì formatting lưu theo tên cột. Đổi hàm hay field của một cột thì
+    formatting đứng yên khi cột kia vẫn trên field cũ (với đổi hàm: cả hàm cũ).
+  - Mở một chart đã lưu thì không đổi gì.
 - **Renderer** (`charts/table/CollapseTable.tsx`, `collapseTable.utils.ts`):
   - `CollapseTable` bọc `FlattenTableView` với prop `collapse`: tree rows của antd, expanded keys do `useRowExpansion`
     giữ. Dữ liệu mới (trang khác, sort, refresh) thì đóng hết, như v1 dựng lại dòng.
@@ -569,15 +612,18 @@ Collapse Table (v1 `ChartType.Table`, type `table`). Spec lấy từ v1 và ki�
     formatting của cột vẫn đang hiện.
   - Thụt lề chỉ ở cột đầu; v1 thêm padding trái cho mọi ô của dòng con.
   - Footer (số dòng, trang) luôn hiện như table phẳng của v2. v1 ẩn khi đã có đủ dòng và không quá 20.
-- **Chưa làm:** menu chuột phải trên ô (v1 `ClickDataPoint`, table phẳng cũng chưa có), Forecast / Summarize của
-  assistant.
+- **Menu chuột phải trên ô** (v1 `ClickDataPoint`), cho cả ba loại table, khi xem dashboard:
+  - Có Drill through và các mục của menu trên card. Ô trống (`--`), header và dòng total mở menu của card.
+  - Drill through mang giá trị gốc của ô trên cột của nó; ô của cột group lấy group ở cấp của dòng. Ô ngày và ô
+    aggregate không mang gì, chỉ có filter trên header của dashboard. v1 không mang giá trị nào từ table.
+  - Không có "Use as a filter": v1 hiện mục này ở collapse table nhưng không lọc gì, vì table không làm control được.
 
 ## Quyết định ở CB7b4 (2026-10-28)
 
 Pivot Table (v1 `ChartType.PivotTable`, type `pivot_table`). Spec lấy từ v1 và kiểm bằng backend local.
 
 - **Phát hiện:**
-  - Query setting là `pivot_table_chart_setting` gồm `columns`, `rows`, `values`, `formatters: []`; viz options cùng tên
+  - Query setting là `pivot_table_chart_setting` gồm `columns`, `rows`, `values`, `formatters`; viz options cùng tên
     class. Handler (v1 `PivotQuerySettingHandler`): dựng được khi có một zone bất kỳ; rows có
     `is_calc_group_total: false`, values có `is_calc_min_max: true` với mọi kiểu.
   - Zone theo v1 `PIVOT_TABLE_CONFIGS`: Columns và Rows (group by / date histogram, mặc định group by, ngày theo Year),
@@ -608,7 +654,9 @@ Pivot Table (v1 `ChartType.PivotTable`, type `pivot_table`). Spec lấy từ v1 
   kế tiếp là Area Range). Dọn options mở rộng cho nhiều zone: pivot dọn khi xoá khỏi Rows hoặc Values, trừ khi zone còn
   lại có cột cùng tên.
 - **Query** (`core/query/pivotQuery.ts`):
-  - `toQueryRequestJson` chỉ gửi row đầu khi có columns, nên dashboard, preview và export đều đi qua.
+  - `toQueryRequestJson` chỉ gửi row đầu khi có columns, nên dashboard và preview đều đi qua.
+  - File tải về có đủ rows: `exportSetting` đổi class thành `flatten_pivot_table_chart_setting` như v1. File ở dạng dài,
+    mỗi dòng một tổ hợp row và column, và server đặt tên cột aggregate bằng biểu thức SQL.
   - `pivotSubRowSetting` dựng query cho dòng con. `useSubRowQuery` (chart-data) gắn filter request, tham số và View As
     của chart; `useChartWidget` và preview truyền nó qua `TablePaging.subRows`.
   - `applyTableSort` tìm cột cả trong `rows` và `values`.
@@ -617,17 +665,22 @@ Pivot Table (v1 `ChartType.PivotTable`, type `pivot_table`). Spec lấy từ v1 
   - Dòng: không có columns thì lồng sẵn như collapse table; có columns thì dòng (trừ row cuối) có toggle, mở ra thì
     query dòng con bằng `useQueries` (cache theo path). `useRowExpansion` nay giữ path của mỗi dòng mở.
   - Dòng total (antd `summary`, dính đáy): khi có rows, `total.enabled` khác false và có cột có total. Nhãn dưới header
-    row, total dưới cột của nó, định dạng như cột.
+    row, total dưới cột của nó, định dạng như cột; dài hơn cột thì cắt bằng "…" và hiện đủ trong tooltip, trừ khi cột bật
+    text wrap. Conditional formatting có Apply to gồm totals thì tô cả ô total (màu và icon, không có data bar) theo giá
+    trị của total, đè lên màu của Field formatting; ô nhãn thì không.
   - Formatting theo tên cột: header row → row đầu; có columns với một value → value đó; có columns → tên value; không có
     columns → `<value> by ...`. Min / max theo tên value.
   - Sort: không có columns thì mọi header (row và value, theo tên cột như collapse table); có columns thì chỉ header row.
   - Cột rộng theo nội dung, cuộn ngang (`scroll.x`), vì pivot có thể nhiều cột. Không có rows thì không phân trang.
+  - Cột đầu (row group) được ghim khi cuộn ngang, chữ luôn căn trái (v1 `pinned`). Không ghim khi pivot không có rows
+    hoặc chỉ có một cột; table phẳng và collapse table không bao giờ ghim, như v1. Cột ghim rộng tối đa một nửa card và
+    không quá 300px, để nhãn dài không che các giá trị; kéo một cột thì bỏ giới hạn này.
   - Style thêm: đường ngang giữa các tầng header, đường dọc / ngang của dòng total, màu / font / cỡ / nền của total.
     Dòng cuối của body giữ đường kẻ khi có dòng total (v1 `hide-footer`).
 - **Tab Settings** (v1 `PivotSetting`): bộ tab của table, thêm Total (bật / tắt, nhãn, font, màu, cỡ, căn lề, nền,
   Revert) sau Collapsed And Expanded. Collapsed And Expanded hiện khi có từ 2 rows. Grid có thêm Header (ngang) và
-  Total (dọc, ngang). Field formatting liệt kê row đầu và các value; Conditional formatting như vậy khi không có
-  columns, chỉ các value khi có columns.
+  Total (dọc, ngang). Field formatting liệt kê row đầu và các value, có thêm Apply to total; Conditional formatting như
+  vậy khi không có columns, chỉ các value khi có columns, có thêm Apply to (values, values và totals, chỉ totals).
 - **Khác v1:**
   - Dòng con: v1 thêm điều kiện thành một nhóm OR mới trong `filters` (server OR các nhóm), nên chart có filter lấy cả
     dòng của cha khác. v2 `and` điều kiện với filter của chart.
@@ -638,11 +691,11 @@ Pivot Table (v1 `ChartType.PivotTable`, type `pivot_table`). Spec lấy từ v1 
   - Không hiện dòng total khi không cột nào có total (ví dụ không có values); v1 hiện dòng chỉ có nhãn.
   - Style ghi `total.*` của theme chỉ cho pivot, và không ghi `total.enabled` (style không bật / tắt total). v1 ghi cho
     mọi table.
-  - Conditional formatting tính ở client từ giá trị ô và min / max theo value, như CB7b2; không gửi `formatters`, nên
-    "Format by field value" và "Based on field" khác vẫn không có.
+  - Total rỗng (server ghi chữ `"null"`) hiện và được tô như ô trống: `--`, rule `blank`, Default formatting của color
+    scale; v1 có thể tính nó là 0. Cột mà server không gửi total thì ô để trống và không tô.
+    Total thường vượt max của các ô, nên color scale hay cho nó màu của max, như v1.
   - Footer (số dòng, trang) luôn hiện khi có rows, như table phẳng.
-- **Chưa làm:** ghim cột đầu khi cuộn ngang (v1 `pinned`), menu chuột phải trên ô, Forecast / Summarize, Flatten
-  Pivot Table (v1 ẩn khỏi picker), conditional formatting cho dòng total (`applyTo` values and totals).
+- **Chưa làm:** loại chart Flatten Pivot Table (v1 ẩn khỏi picker).
 
 ## Quyết định ở CB7c (2026-10-28)
 
@@ -736,11 +789,16 @@ của item. Spec lấy từ v1 (`DatabaseListing`, `CalculatedFieldModal`, `Upda
   chunk của builder không chứa Monaco. Một tokenizer Monarch chung cho mọi connector: tô hàm, cột, `[...]`, chuỗi,
   số, comment. Gợi ý: hàm, rồi cột (`[Display Name]` cho calculated, tên cột cho measure); Update Table By Query gợi
   ý thêm bảng `db.table` và cột của database.
+- **Dialog Update Table By Query** (`useUpdateTableQueryForm`): cây database bên trái, editor và bảng kết quả bên phải.
+  Bấm bảng thì chèn `db.table`, bấm cột thì chèn tên cột, tại con trỏ. Query của view tự chạy một lần khi mở, rồi chạy
+  lại bằng Execute hoặc Ctrl/Cmd+Enter (phần đang chọn, không chọn thì tất cả).
 - **Sau mỗi action** (`useTableRefresh`): tải lại database bằng query `schemaKeys.database(db)` (cây field và mọi nơi
   đọc schema cập nhật), mở bảng vừa sửa, rồi đồng bộ builder với bảng mới (`state/tableSync.utils.ts`, action
   `syncTable`):
   - Item và condition dùng cột không còn trong bảng (measure / calculated bị xoá, cột mất sau Update Table By Query,
     bảng bị xoá) bị bỏ khỏi builder, nhóm filter rỗng cũng bỏ; báo số field đã bỏ.
+  - Conditional formatting dựa trên một cột như vậy thì bị tắt, vì cột ẩn của nó làm hỏng query của cả chart; field được
+    giữ để dialog nêu tên, và cũng tính vào số field đã bỏ.
   - Item dùng cột còn lại nhận `field_type`, `expression` và display name mới; tên item đổi theo nếu người dùng chưa
     đổi tên. Builder thành `touched`, nên setting dựng lại với formula mới khi lưu.
   - Chart đã lưu khác trên dashboard dùng cột đó không bị sửa (như v1).
@@ -749,9 +807,8 @@ của item. Spec lấy từ v1 (`DatabaseListing`, `CalculatedFieldModal`, `Upda
 - **Khác v1:**
   - Sửa calculated field cũng cập nhật item đang dùng nó; v1 chỉ làm với measure, item calculated giữ expression cũ.
   - Update Table By Query tạo lại các measure và calculated column của view (kiểm lại kiểu); cái nào không chạy được
-    với query mới thì báo tên. Gửi `display_name` của bảng; v1 gửi `name`. Không có cây database và phần chạy thử
-    query + bảng kết quả (`QueryComponent`) của v1: chỉ có editor, lỗi của server hiện dưới editor (v1 chỉ báo "Can
-    not update table with this query").
+    với query mới thì báo tên. Gửi `display_name` của bảng; v1 gửi `name`. Lỗi của server hiện dưới editor (v1 chỉ báo
+    "Can not update table with this query"). Không có ô nhập tham số: view có tham số chạy thử không kèm giá trị.
   - Menu của bảng mở bằng nút "..." (hiện khi hover) hoặc chuột phải; menu của measure / calculated field cũng có cả
     hai. v1 chỉ có chuột phải cho cột. Nhãn: "Edit / Delete Calculated Field" thay "Edit / Delete Column".
   - Lỗi của calculated field hiện message của database; v1 chỉ báo "Formula invalid". Câu confirm xoá cột nêu display
@@ -905,7 +962,7 @@ còn comment ba loại trong picker và default options của chúng rỗng.
 | CB4 | **Config panel.** Zone theo loại chart (luật của `shared/field-dnd`). Menu của item (function family và type, sorting, display name, top N, display as column). Zone Sorting. Zone Filter có nhóm AND/OR và trình sửa condition (giá trị cột lấy từ server, chế độ Manual Input hoặc Chart Control). Display as column để lại CB7 | Xong |
 | CB5 | **Ghép lại.** `ChartBuilderModal` (Cancel / Add / Update, tab Builder và Settings), picker loại chart, preview (`ChartRenderer` / `FilterRenderer`). Lưu: tạo mới đặt ở -1/-1 như M6, cập nhật, cache qua `useDashboardEditor`. Hỏi xác nhận khi rời. Truyền `ChartBuilderBridge` cho route dashboard. Inner filter thêm / sửa / xoá trong menu của chart. Chọn field bằng menu bảng / cột ("click here", click tên để đổi field). So với v1 bằng screenshot Playwright | Xong |
 | CB6 | **Tab Settings**, ghi vào `setting.options` qua `vizOptions`. (a) Các tab chung (Title, Background, Tooltip, Visual header, Color) và series (General, Display, Legend, trục X / Y, dual axis, Data label). (b) Pie, number, table. (c) Filter widget và giá trị mặc định của chúng | Xong. Tab style của table và tab Comparison của Number làm ở CB7a / CB7b |
-| CB7 | **Các loại chart khác.** Mỗi loại gồm renderer, builder handler và settings, làm cùng các loại chart của Phase 3. Chia theo thứ tự của `MIGRATION.md` (chọn 2026-10-28): **CB7a** Number: comparison, trend line (tab Comparison), dropdown date range cho người xem, cột ngày nested, xong. **CB7b** Tab style của table (Style, Grid, Header, Values, Field formatting, Conditional formatting, Tooltip) cùng renderer, Collapse Table, Pivot Table: CB7b1 (style), CB7b2 (field và conditional formatting), CB7b3 (Collapse Table), CB7b4 (Pivot Table) xong. **CB7c** Stacked Column / Bar, Circular Bar, Lollipop, xong. **CB7d** Area Range, Column Range (CB7d1, xong 2026-11-12: generic setting gồm X-Axis, Min Value, Max Value; renderer `charts/range`; không có tab Settings như v1), Scatter, Bubble (CB7d2, xong 2026-11-12: `scatter_chart_setting` / `bubble_chart_setting`, response `series_two` giữ nguyên điểm `[x, y(, size)]`; renderer `charts/point`; query `from 0` với `size` = Maximum data point (`pagingOf`); Legend của Scatter đổi giữa None và group thì hai trục đổi theo (`convertScatterAxes`), convertor của Bubble ở v1 không bao giờ chạy nên bỏ; tab Settings: Title, General, Legend, X / Y Axis, Data Color, Background, Tooltip, Other. Server trên MySQL trả 400 "need 3 numeric columns" khi Bubble dùng Sum / Average, là hàm mặc định cho cột số; Maximum, Count và None chạy). **CB7e** Funnel, Pyramid, Variable Pie, Parliament (CB7e1, xong), Word Cloud (CB7e2, xong 2026-11-13: `word_cloud_chart_setting` gồm Legend và Value, response `word_cloud_response`; renderer `charts/word-cloud`, màu chữ theo Data Color, v1 đặt nhầm vào `chart.colors` nên tab đó không có tác dụng; tab Settings: Title, Data Color, Background, Tooltip, Other. Chưa có drilldown và cross filter như v1. Server trên MySQL trả 400 khi Value là Sum / Average, như Bubble), Tree map, Heat map, Gauges, Bullet. **CB7f** Wind rose (CB7f1, xong 2026-11-13: dùng lại setting, zone và renderer của stacked, options `wind_rose_setting` với `chart.polar`; tab Settings như stacked nhưng không có Display, trục X / Y không có title, trục Y không có min / max, như `WindRoseSetting` của v1), Pareto, Bell curve, Histogram, Spider web, Sankey, Line stock. **CB7g** Drilldown Column / Bar / Pie (xong 2026-11-17: `drilldown_chart_setting` gồm Legends (nhiều legend, mỗi legend một level) và Values, response `drilldown_response`; renderer `charts/drilldown`, level đang xem là state của React thay cho module drilldown của Highcharts, đường dẫn quay lại ở subtitle; default options theo source GitLab; tab Settings: Title, Data Color, Data Label, Background, Tooltip, Other. Server lặp điểm ở các level giữa khi có sort và từ 3 legend, v2 bỏ điểm lặp). Map có thiết kế riêng | Đang làm: xong CB7a, CB7b, CB7c, CB7d, CB7e1, CB7e2, CB7f1, CB7g |
+| CB7 | **Các loại chart khác.** Mỗi loại gồm renderer, builder handler và settings, làm cùng các loại chart của Phase 3. Chia theo thứ tự của `MIGRATION.md` (chọn 2026-10-28): **CB7a** Number: comparison, trend line (tab Comparison), dropdown date range cho người xem, cột ngày nested, xong. **CB7b** Tab style của table (Style, Grid, Header, Values, Field formatting, Conditional formatting, Tooltip) cùng renderer, Collapse Table, Pivot Table: CB7b1 (style), CB7b2 (field và conditional formatting), CB7b3 (Collapse Table), CB7b4 (Pivot Table) xong. **CB7c** Stacked Column / Bar, Circular Bar, Lollipop, xong. **CB7d** Area Range, Column Range (CB7d1, xong 2026-11-12: generic setting gồm X-Axis, Min Value, Max Value; renderer `charts/range`; không có tab Settings như v1), Scatter, Bubble (CB7d2, xong 2026-11-12: `scatter_chart_setting` / `bubble_chart_setting`, response `series_two` giữ nguyên điểm `[x, y(, size)]`; renderer `charts/point`; query `from 0` với `size` = Maximum data point (`pagingOf`); Legend của Scatter đổi giữa None và group thì hai trục đổi theo (`convertScatterAxes`), convertor của Bubble ở v1 không bao giờ chạy nên bỏ; tab Settings: Title, General, Legend, X / Y Axis, Data Color, Background, Tooltip, Other (Scatter có zoom). Server trên MySQL trả 400 "need 3 numeric columns" khi Bubble dùng Sum / Average, là hàm mặc định cho cột số; Maximum, Count và None chạy). **CB7e** Funnel, Pyramid, Variable Pie, Parliament (CB7e1, xong), Word Cloud (CB7e2, xong 2026-11-13: `word_cloud_chart_setting` gồm Legend và Value, response `word_cloud_response`; renderer `charts/word-cloud`, màu chữ theo Data Color, v1 đặt nhầm vào `chart.colors` nên tab đó không có tác dụng; tab Settings: Title, Data Color, Background, Tooltip, Other (có drilldown). Không có cross filter, như v1. Server trên MySQL trả 400 khi Value là Sum / Average, như Bubble), Tree map, Heat map, Gauges, Bullet. **CB7f** Wind rose (CB7f1, xong 2026-11-13: dùng lại setting, zone và renderer của stacked, options `wind_rose_setting` với `chart.polar`; tab Settings như stacked nhưng không có Display, trục X / Y không có title, trục Y không có min / max, như `WindRoseSetting` của v1), Pareto, Bell curve, Histogram, Spider web, Sankey, Line stock. **CB7g** Drilldown Column / Bar / Pie (xong 2026-11-17: `drilldown_chart_setting` gồm Legends (nhiều legend, mỗi legend một level) và Values, response `drilldown_response`; renderer `charts/drilldown`, level đang xem là state của React thay cho module drilldown của Highcharts, đường dẫn quay lại ở subtitle; default options theo source GitLab; tab Settings: Title, Data Color, Data Label, Background, Tooltip, Other. Server lặp điểm ở các level giữa khi có sort và từ 3 legend, v2 bỏ điểm lặp). Map có thiết kế riêng | Đang làm: xong CB7a, CB7b, CB7c, CB7d, CB7e1, CB7e2, CB7f1, CB7g |
 | CB8 | **Action trên cây field.** Calculated field và measure (Monaco formula editor, gợi ý hàm theo connector), Update Table By Query. Delete table thuộc Data Management, như v1 | Xong |
 
 ## Ghi chú về field drag and drop

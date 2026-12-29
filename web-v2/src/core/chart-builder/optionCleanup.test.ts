@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { asRecord, type JsonObject } from '@/core/json/json';
 import { ChartType } from './chartType';
 import { functionDataFromJson } from './FunctionData';
-import { optionsAfterConvert, optionsAfterRemove } from './optionCleanup';
+import { formattedItemsOf, isFormattedZone, optionsAfterConvert, optionsAfterRemove, withoutUnusedFormatting } from './optionCleanup';
 
 const item = (id: number, name: string) => functionDataFromJson({ id, name, function_family: 'Aggregation', function_type: 'Sum', field: {}, sorting: 'Unsorted', is_nested: false });
 
@@ -16,6 +16,27 @@ const options: JsonObject = {
 };
 
 const stored = (result: JsonObject) => asRecord(result['options']);
+
+describe('isFormattedZone and formattedItemsOf', () => {
+  const [region, channel, revenue] = [item(1, 'region'), item(2, 'channel'), item(3, 'total_revenue')];
+
+  it("tell a table's formatted columns from its other zones", () => {
+    expect(isFormattedZone(ChartType.Table, 'columns')).toBe(true);
+    expect(isFormattedZone(ChartType.PivotTable, 'columns')).toBe(false);
+    expect(isFormattedZone(ChartType.Pie, 'value')).toBe(false);
+    expect(formattedItemsOf(ChartType.PivotTable, { rows: [region], columns: [channel], values: [revenue], sorting: [revenue] })).toEqual([region, revenue]);
+    expect(formattedItemsOf(ChartType.CollapseTable, {})).toEqual([]);
+    expect(formattedItemsOf(ChartType.Pie, { value: [revenue] })).toEqual([]);
+  });
+});
+
+describe('withoutUnusedFormatting', () => {
+  it('drops the formatting of a name no item has, and gives the options back otherwise', () => {
+    expect(stored(withoutUnusedFormatting(options, 'Total Revenue', [item(1, 'region')]))).not.toHaveProperty('conditional_formatting.total_revenue');
+    expect(withoutUnusedFormatting(options, 'Total Revenue', [item(1, 'total_revenue')])).toBe(options);
+    expect(withoutUnusedFormatting(options, 'units_sold', [])).toBe(options);
+  });
+});
 
 describe('optionsAfterRemove', () => {
   const revenue = item(2, 'Total Revenue');

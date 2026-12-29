@@ -1,0 +1,379 @@
+{
+ "group_table": {
+  "request": {
+   "class_name": "group_table_chart_setting",
+   "columns": [
+    {
+     "name": "region",
+     "function": {
+      "class_name": "group",
+      "field": {
+       "class_name": "table_field",
+       "db_name": "sample_v2",
+       "tbl_name": "sales",
+       "field_name": "region",
+       "field_type": "string"
+      }
+     },
+     "is_horizontal_view": false,
+     "is_collapse": false,
+     "is_calc_group_total": true,
+     "is_calc_min_max": false
+    },
+    {
+     "name": "total_revenue",
+     "function": {
+      "class_name": "sum",
+      "field": {
+       "class_name": "table_field",
+       "db_name": "sample_v2",
+       "tbl_name": "sales",
+       "field_name": "total_revenue",
+       "field_type": "double"
+      }
+     },
+     "is_horizontal_view": false,
+     "is_collapse": false,
+     "is_calc_group_total": true,
+     "is_calc_min_max": true
+    },
+    {
+     "name": "units_sold",
+     "function": {
+      "class_name": "sum",
+      "field": {
+       "class_name": "table_field",
+       "db_name": "sample_v2",
+       "tbl_name": "sales",
+       "field_name": "units_sold",
+       "field_type": "double"
+      }
+     },
+     "is_horizontal_view": false,
+     "is_collapse": false,
+     "is_calc_group_total": true,
+     "is_calc_min_max": true
+    }
+   ],
+   "formatters": [
+    {
+     "name": "totalRevenueBackground",
+     "function": {
+      "class_name": "sum",
+      "field": {
+       "class_name": "table_field",
+       "db_name": "sample_v2",
+       "tbl_name": "sales",
+       "field_name": "total_profit",
+       "field_type": "double"
+      }
+     },
+     "is_horizontal_view": false,
+     "is_collapse": false,
+     "is_calc_group_total": true,
+     "is_calc_min_max": true,
+     "formatter_key": "totalRevenue_background"
+    },
+    {
+     "name": "totalRevenueColor",
+     "function": {
+      "class_name": "first",
+      "field": {
+       "class_name": "table_field",
+       "db_name": "sample_v2",
+       "tbl_name": "sales",
+       "field_name": "region",
+       "field_type": "string"
+      }
+     },
+     "is_horizontal_view": false,
+     "is_collapse": false,
+     "is_calc_group_total": false,
+     "is_calc_min_max": false,
+     "formatter_key": "totalRevenue_color"
+    }
+   ],
+   "filters": [],
+   "sorts": [],
+   "options": {}
+  },
+  "response": {
+   "class_name": "json_table_response",
+   "headers": [
+    {
+     "key": "960db2",
+     "label": "region",
+     "is_group_by": true,
+     "is_text_left": true
+    },
+    {
+     "key": "d5069c",
+     "label": "total_revenue",
+     "is_group_by": false,
+     "is_text_left": false
+    },
+    {
+     "key": "9bae80",
+     "label": "units_sold",
+     "is_group_by": false,
+     "is_text_left": false
+    },
+    {
+     "key": "d3a326",
+     "label": "totalRevenueBackground",
+     "is_group_by": false,
+     "is_text_left": false,
+     "formatter_key": "totalRevenue_background"
+    },
+    {
+     "key": "38cb87",
+     "label": "totalRevenueColor",
+     "is_group_by": false,
+     "is_text_left": true,
+     "formatter_key": "totalRevenue_color"
+    }
+   ],
+   "records": [
+    {
+     "children": [],
+     "960db2": "Asia",
+     "d5069c": "3.433024325E7",
+     "9bae80": "161761",
+     "d3a326": "9863193.35",
+     "38cb87": "Asia"
+    },
+    {
+     "children": [],
+     "960db2": "Australia and Oceania",
+     "d5069c": "1.668843469E7",
+     "9bae80": "67840",
+     "d3a326": "5009526.569999999",
+     "38cb87": "Australia and Oceania"
+    }
+   ],
+   "total": 7,
+   "min_max_values": [
+    {
+     "value_name": "total_revenue",
+     "min": 7561858.11,
+     "max": 82401742.27
+    },
+    {
+     "value_name": "units_sold",
+     "min": 29067,
+     "max": 318876
+    },
+    {
+     "value_name": "totalRevenueBackground",
+     "min": 1986141.6,
+     "max": 23980734.849999998
+    }
+   ]
+  }
+ },
+ "pivot": {
+  "request": {
+   "class_name": "pivot_table_chart_setting",
+   "columns": [
+    {
+     "name": "sales_channel",
+     "function": {
+      "class_name": "group",
+      "field": {
+       "class_name": "table_field",
+       "db_name": "sample_v2",
+       "tbl_name": "sales",
+       "field_name": "sales_channel",
+       "field_type": "string"
+      }
+     },
+     "is_horizontal_view": false,
+     "is_collapse": false,
+     "is_calc_group_total": true,
+     "is_calc_min_max": false
+    }
+   ],
+   "rows": [
+    {
+     "name": "region",
+     "function": {
+      "class_name": "group",
+      "field": {
+       "class_name": "table_field",
+       "db_name": "sample_v2",
+       "tbl_name": "sales",
+       "field_name": "region",
+       "field_type": "string"
+      }
+     },
+     "is_horizontal_view": false,
+     "is_collapse": false,
+     "is_calc_group_total": false,
+     "is_calc_min_max": false
+    }
+   ],
+   "values": [
+    {
+     "name": "total_revenue",
+     "function": {
+      "class_name": "sum",
+      "field": {
+       "class_name": "table_field",
+       "db_name": "sample_v2",
+       "tbl_name": "sales",
+       "field_name": "total_revenue",
+       "field_type": "double"
+      }
+     },
+     "is_horizontal_view": false,
+     "is_collapse": false,
+     "is_calc_group_total": true,
+     "is_calc_min_max": true
+    }
+   ],
+   "formatters": [
+    {
+     "name": "totalRevenueBackground",
+     "function": {
+      "class_name": "sum",
+      "field": {
+       "class_name": "table_field",
+       "db_name": "sample_v2",
+       "tbl_name": "sales",
+       "field_name": "total_profit",
+       "field_type": "double"
+      }
+     },
+     "is_horizontal_view": false,
+     "is_collapse": false,
+     "is_calc_group_total": true,
+     "is_calc_min_max": true,
+     "formatter_key": "totalRevenue_background"
+    },
+    {
+     "name": "totalRevenueColor",
+     "function": {
+      "class_name": "first",
+      "field": {
+       "class_name": "table_field",
+       "db_name": "sample_v2",
+       "tbl_name": "sales",
+       "field_name": "region",
+       "field_type": "string"
+      }
+     },
+     "is_horizontal_view": false,
+     "is_collapse": false,
+     "is_calc_group_total": false,
+     "is_calc_min_max": false,
+     "formatter_key": "totalRevenue_color"
+    }
+   ],
+   "filters": [],
+   "sorts": [],
+   "options": {}
+  },
+  "response": {
+   "class_name": "json_table_response",
+   "headers": [
+    {
+     "key": "960db2",
+     "label": "region",
+     "is_group_by": true,
+     "is_text_left": true
+    },
+    {
+     "label": "Offline",
+     "children": [
+      {
+       "label": "total_revenue",
+       "total": "1.2792258188999999E8",
+       "is_text_left": false,
+       "key": "e1015b"
+      },
+      {
+       "label": "totalRevenueBackground",
+       "total": "3.9034614099999994E7",
+       "is_text_left": false,
+       "key": "7fa1f9",
+       "formatter_key": "totalRevenue_background"
+      },
+      {
+       "label": "totalRevenueColor",
+       "total": "Asia",
+       "is_text_left": false,
+       "key": "74c63e",
+       "formatter_key": "totalRevenue_color"
+      }
+     ]
+    },
+    {
+     "label": "Online",
+     "children": [
+      {
+       "label": "total_revenue",
+       "total": "1.2284877647999996E8",
+       "is_text_left": false,
+       "key": "d3cac9"
+      },
+      {
+       "label": "totalRevenueBackground",
+       "total": "3.474706551000001E7",
+       "is_text_left": false,
+       "key": "8cfa1d",
+       "formatter_key": "totalRevenue_background"
+      },
+      {
+       "label": "totalRevenueColor",
+       "total": "Asia",
+       "is_text_left": false,
+       "key": "2a8b53",
+       "formatter_key": "totalRevenue_color"
+      }
+     ]
+    }
+   ],
+   "records": [
+    {
+     "children": [],
+     "960db2": "Asia",
+     "4f5daa": "3.433024325E7",
+     "69c0b4": "9863193.35",
+     "41d52b": "Asia",
+     "e1015b": "1.7238363319999997E7",
+     "7fa1f9": "4849024.2",
+     "74c63e": "Asia",
+     "d3cac9": "1.709187993E7",
+     "8cfa1d": "5014169.149999999",
+     "2a8b53": "Asia"
+    },
+    {
+     "children": [],
+     "960db2": "Australia and Oceania",
+     "4f5daa": "1.668843469E7",
+     "69c0b4": "5009526.569999999",
+     "41d52b": "Australia and Oceania",
+     "e1015b": "8146184.309999999",
+     "7fa1f9": "2464515.6799999997",
+     "74c63e": "Australia and Oceania",
+     "d3cac9": "8542250.379999999",
+     "8cfa1d": "2545010.89",
+     "2a8b53": "Australia and Oceania"
+    }
+   ],
+   "total": 7,
+   "min_max_values": [
+    {
+     "value_name": "total_revenue",
+     "min": 852388.4099999999,
+     "max": 55403108.16999999
+    },
+    {
+     "value_name": "totalRevenueBackground",
+     "min": 554657.8099999999,
+     "max": 14701641.599999998
+    }
+   ]
+  }
+ }
+}

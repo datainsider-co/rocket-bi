@@ -9,11 +9,13 @@ import { collapseRowClassName, shownRowIndexes } from './collapseTable.utils';
 import type { DecorateColumn } from './columnDecorations';
 import { CollapseToggle } from './CollapseToggle';
 import { PageEdgeItem } from './PageEdgeItem';
+import { leafHeaders } from './pivotTable.utils';
 import { TABLE_COMPONENTS } from './tableComponents';
 import type { TableLook } from './tableStyle.utils';
 import { TableTooltipContext } from './TableTooltipContext';
 import { TableTotalRow, type TableTotals } from './TableTotalRow';
-import { hasPages, isPageListed, lastPageStart, toColumns, toRows, toTableSort, type CellNumberFormat, type SortableHeader, type TableRow } from './table.utils';
+import { columnWidthVars, hasPages, isPageListed, lastPageStart, tableScroll, toColumns, toRows, toTableSort, type CellColumnOf, type CellNumberFormat, type OnCellMenu, type SortableHeader, type TableRow } from './table.utils';
+import { useColumnWidths } from './useColumnWidths';
 import './FlattenTable.css';
 
 /** A collapse or pivot table's rows with their groups below them, and the ones expanded (`useRowExpansion`). */
@@ -42,25 +44,22 @@ export interface FlattenTableViewProps {
   collapse?: RowCollapse;
   /** The headers that sort the table; every one by default. */
   sortable?: SortableHeader;
+  /** The query column of each cell, for `onCellMenu`. */
+  cellColumnOf?: CellColumnOf;
+  /** Opens a cell's menu; without it a right click goes on to the card. */
+  onCellMenu?: OnCellMenu;
   /** A pivot table's total row. */
   totals?: TableTotals;
   /** False for a table of one row, which has no pages. */
   paged?: boolean;
   /** Columns as wide as their content, scrolling across (a pivot table's many columns), instead of fitting the card. */
   wide?: boolean;
+  /** Keeps the first of several columns in place while the others scroll, when it groups the rows (a pivot table's row groups). */
+  pinFirst?: boolean;
 }
-
-const WIDE = { x: 'max-content' } as const;
-
-/** v1 `CustomTable.DEFAULT_COLUMN_WIDTH`: columns share the card, but none gets narrower; past that the table scrolls. */
-const MIN_COLUMN_WIDTH = 150;
 
 /** v1 `PaginationComponent.PER_PAGE_LIST_ITEMS`. */
 const PAGE_SIZES = [10, 20, 30, 50, 100].map(value => ({ value, label: String(value) }));
-
-function countLeaves(headers: JsonTableResponse['headers']): number {
-  return headers.reduce((count, header) => count + (header.children.length > 0 ? countLeaves(header.children) : 1), 0);
-}
 
 const stripeOf = (_row: TableRow, index: number) => (index % 2 === 0 ? 'flatten-table__row--even' : 'flatten-table__row--odd');
 
@@ -135,13 +134,20 @@ function paginationOf(paging: Paging, total: number, onPageChange: (paging: Pagi
 /**
  * Tables (v1 `DefaultTable`, `PivotTable`): title, rows of the current page with v1's number format, the row count,
  * server-side pages and sorting on one column, styled by the table's options, each column by its own formatting, each
- * cell with its full text on hover. A collapse or pivot table's rows expand into their groups; a pivot table has a
- * total row.
+ * cell with its full text on hover, each column as wide as the viewer drags it (in this view, not saved). A collapse or
+ * pivot table's rows expand into their groups; a pivot table has a total row.
  */
 export function FlattenTableView(props: FlattenTableViewProps) {
-  const { title, subtitle, response, paging, loading, onPageChange, sort, onSortChange, numberFormat, look, decorate, collapse, sortable, totals, paged = true, wide = false } = props;
-  const columns = useMemo(() => toColumns(response.headers, sort, numberFormat, decorate, sortable), [response.headers, sort, numberFormat, decorate, sortable]);
-  const scroll = useMemo(() => (wide ? WIDE : { x: countLeaves(response.headers) * MIN_COLUMN_WIDTH }), [wide, response.headers]);
+  const { title, subtitle, response, paging, loading, onPageChange, sort, onSortChange, numberFormat, look, decorate, collapse, sortable, cellColumnOf, onCellMenu, totals, paged = true, wide = false, pinFirst = false } = props;
+  const { widths, resizing, onStart, onResize, onEnd } = useColumnWidths(response.headers);
+  const resized = widths.size > 0;
+  // Nothing scrolls under an only column, and antd half pins a table whose columns are all pinned.
+  const pinned = pinFirst && leafHeaders(response.headers).length > 1;
+  const columns = useMemo(
+    () => toColumns({ headers: response.headers, sort, format: numberFormat, decorate, sortable, cellColumnOf, onCellMenu, resized, pinFirst: pinned, resize: { onStart, onResize, onEnd } }),
+    [response.headers, sort, numberFormat, decorate, sortable, cellColumnOf, onCellMenu, resized, pinned, onStart, onResize, onEnd]
+  );
+  const scroll = useMemo(() => tableScroll(response.headers, wide, resized), [response.headers, wide, resized]);
   const flatRows = useMemo(() => toRows(response.records, paging.from), [response.records, paging.from]);
   const rows = collapse?.rows ?? flatRows;
   const expandedKeys = collapse?.expandedKeys;
@@ -151,9 +157,31 @@ export function FlattenTableView(props: FlattenTableViewProps) {
     const shown = shownRowIndexes(rows, expandedKeys);
     return (row: TableRow) => collapseRowClassName(row.key, shown, expandedKeys);
   }, [rows, expandedKeys]);
+  const style = useMemo(() => ({ ...look.vars, ...columnWidthVars(response.headers, widths) }), [look.vars, response.headers, widths]);
+  // Kept as it is while a column is dragged: only the root's variables change, and no cell renders again.
+  const table = useMemo(
+    () => (
+      <Table<TableRow>
+        size="small"
+        components={TABLE_COMPONENTS}
+        rowClassName={rowClassName}
+        columns={columns}
+        dataSource={rows}
+        loading={loading}
+        expandable={collapse && expandableOf(collapse)}
+        scroll={scroll}
+        showSorterTooltip={false}
+        summary={totals ? renderTotals : undefined}
+        pagination={paged && hasPages(response) && paginationOf(paging, response.total, onPageChange)}
+        onChange={(_pagination, _filters, sorter, { action }) => action === 'sort' && onSortChange(toTableSort(sorter))}
+      />
+    ),
+    [rowClassName, columns, rows, loading, collapse, scroll, totals, renderTotals, paged, response, paging, onPageChange, onSortChange]
+  );
+  const classNames = ['flatten-table flex h-full flex-col', totals && 'flatten-table--totals', pinned && 'flatten-table--pinned', resized && 'flatten-table--resized', resizing && 'flatten-table--resizing'];
 
   return (
-    <div className={`flatten-table flex h-full flex-col ${totals ? 'flatten-table--totals' : ''}`} style={look.vars}>
+    <div className={classNames.filter(Boolean).join(' ')} style={style}>
       {(title || subtitle) && (
         <div className="flatten-table__header">
           {title && (
@@ -169,22 +197,7 @@ export function FlattenTableView(props: FlattenTableViewProps) {
         </div>
       )}
       <div className={`flatten-table__body ${GRID_NO_DRAG_CLASS}`}>
-        <TableTooltipContext value={look.tooltip}>
-          <Table<TableRow>
-            size="small"
-            components={TABLE_COMPONENTS}
-            rowClassName={rowClassName}
-            columns={columns}
-            dataSource={rows}
-            loading={loading}
-            expandable={collapse && expandableOf(collapse)}
-            scroll={scroll}
-            showSorterTooltip={false}
-            summary={totals ? renderTotals : undefined}
-            pagination={paged && hasPages(response) && paginationOf(paging, response.total, onPageChange)}
-            onChange={(_pagination, _filters, sorter, { action }) => action === 'sort' && onSortChange(toTableSort(sorter))}
-          />
-        </TableTooltipContext>
+        <TableTooltipContext value={look.tooltip}>{table}</TableTooltipContext>
       </div>
     </div>
   );

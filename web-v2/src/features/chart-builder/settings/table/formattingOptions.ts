@@ -2,10 +2,13 @@ import type { SettingOption } from '../settingOptions';
 
 /** The choices of v1's conditional formatting dialog (`FormattingOptions`). */
 
-export const FORMAT_BY: readonly SettingOption[] = [
-  { label: 'Color scale', value: 'scale' },
-  { label: 'Rules', value: 'rules' }
-];
+const RULES: SettingOption = { label: 'Rules', value: 'rules' };
+const FIELD_VALUE: SettingOption = { label: 'Field value', value: 'fieldValue' };
+
+export const FORMAT_BY: readonly SettingOption[] = [{ label: 'Color scale', value: 'scale' }, RULES, FIELD_VALUE];
+
+/** An icon has no scale. */
+export const ICON_FORMAT_BY: readonly SettingOption[] = [RULES, FIELD_VALUE];
 
 export const APPLY_TO: readonly SettingOption[] = [
   { label: 'Values only', value: 'values_only' },

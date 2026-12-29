@@ -4,8 +4,9 @@ import { pivotColumnsOf } from '@/core/query/pivotQuery';
 import type { TableHeader } from '@/core/query/VisualizationResponse';
 import type { VizOptions } from '@/core/query/vizOptions';
 import { columnOfLabel } from './collapseTable.utils';
+import { totalValueOf } from './tableFormatting.utils';
 import type { HeaderColumn, HeaderColumnOf, SortableHeader, TableRow } from './table.utils';
-import type { TableTotals } from './TableTotalRow';
+import type { TotalLook, TableTotals } from './TableTotalRow';
 
 /**
  * Pivot tables as the server answers them (`json_table_response`): the first row group's header (`is_group_by`), then,
@@ -69,9 +70,10 @@ interface LazyRowsInput {
 export function toLazyPivotRows({ records, from, groupKey, levels, childrenOf }: LazyRowsInput): TableRow[] {
   const visit = (record: JsonObject, key: string, parent: readonly string[]): TableRow => {
     const path = [...parent, String(record[groupKey] ?? '')];
-    if (path.length >= levels) return { key, record, path };
+    const depth = parent.length;
+    if (path.length >= levels) return { key, record, path, depth };
     const children = (childrenOf(key) ?? []).map((child, index) => visit(child, `${key}-${index}`, path));
-    return { key, record, path, children };
+    return { key, record, path, depth, children };
   };
   return records.map((record, index) => visit(record, String(from + index), []));
 }
@@ -83,13 +85,14 @@ export function leafHeaders(headers: readonly TableHeader[]): TableHeader[] {
 
 /**
  * A pivot table's total row (v1 `PivotTable.isShowFooter`, `total.*`): with row groups, unless turned off, and only
- * when some column has a total. The label sits under the row group's header.
+ * when some column has a total. The label sits under the row group's header, in that column's look.
  */
 export function pivotTotals(
   setting: JsonObject,
   options: VizOptions,
   headers: readonly TableHeader[],
-  cellText: (header: TableHeader, value: string) => string
+  cellText: (header: TableHeader, value: string | null) => string,
+  lookOf?: (header: TableHeader) => TotalLook | undefined
 ): TableTotals | undefined {
   const leaves = leafHeaders(headers);
   const enabled = get(options, 'total.enabled') !== false;
@@ -100,8 +103,10 @@ export function pivotTotals(
   return {
     cells: leaves.map((header, index) => {
       const key = header.key || String(index);
-      if (header.isGroupBy) return { key, text: label, isLabel: true };
-      return { key, text: header.total === undefined ? '' : cellText(header, header.total), isLabel: false };
+      const look = lookOf?.(header);
+      if (header.isGroupBy) return { key, text: label, isLabel: true, ...look };
+      const total = totalValueOf(header);
+      return { key, text: total === undefined ? '' : cellText(header, total), isLabel: false, ...look };
     })
   };
 }

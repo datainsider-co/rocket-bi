@@ -36,7 +36,8 @@ export function InputFilterView({ title, value, placeholder, isNumber, onChange 
           defaultValue={value === '' ? undefined : value}
           placeholder={placeholder}
           onBlur={event => commit(ungroupThousands(event.target.value))}
-          onPressEnter={event => event.currentTarget.blur()}
+          // antd listens on the box around the input, so `currentTarget` is not the input.
+          onPressEnter={event => (event.target as HTMLInputElement).blur()}
         />
       ) : (
         <Input

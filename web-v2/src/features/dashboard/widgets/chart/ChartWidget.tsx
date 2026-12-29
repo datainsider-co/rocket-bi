@@ -32,7 +32,13 @@ export function ChartWidget({ widget, dashboard }: ChartWidgetProps) {
   );
   return (
     <WidgetContainer widget={widget} defaults={dashboard.setting.widgetSetting} actions={actions} onContextMenu={editing ? undefined : chart.onCardMenu}>
-      <ChartWidgetView widget={widget} dashboardId={dashboard.id} themeColors={getDashboardTheme(dashboard.setting.themeName).colors} chart={chart} />
+      <ChartWidgetView
+        widget={widget}
+        dashboardId={dashboard.id}
+        themeColors={getDashboardTheme(dashboard.setting.themeName).colors}
+        chart={chart}
+        onCellMenu={editing ? undefined : chart.onCellMenu}
+      />
     </WidgetContainer>
   );
 }

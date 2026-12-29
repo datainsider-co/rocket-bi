@@ -67,12 +67,33 @@ export function seriesTypeOf(viz: VizOptions, key: string): string {
   return typeof own === 'string' ? own : (viz.chart?.type ?? 'line');
 }
 
+/** The first type offered, for the charts that don't start with a column. v1 had none for a spline. */
+const OWN_TYPES: Readonly<Record<string, SettingOption>> = {
+  [ChartType.Bar]: { label: 'Bar', value: 'bar' },
+  [ChartType.Spline]: { label: 'Spline', value: 'spline' }
+};
+
+/** The types a series of the chart can be drawn with (v1 `DisplayTab.widgetTypeOptions`). */
+export function seriesTypeChoices(chartType: string): SettingOption[] {
+  return [
+    OWN_TYPES[chartType] ?? { label: 'Column', value: 'column' },
+    { label: 'Line', value: 'line' },
+    { label: 'Area', value: 'area' },
+    { label: 'Lollipop', value: 'lollipop' }
+  ];
+}
+
+/** v1 `DisplayTab.handleTypeChanged`: a lollipop's head is its marker, so picking the type shows it. */
+export function seriesTypeChange(key: string, type: string): VizChanges {
+  return { [seriesPath(key, 'type')]: type, ...(type === 'lollipop' && { [seriesPath(key, 'marker.enabled')]: true }) };
+}
+
 /** v1 shows markers for every type but columns and bars. */
 export function hasMarker(type: string): boolean {
   return type !== 'column' && type !== 'bar';
 }
 
-/** v1 shows the dash style for lines and areas. */
+/** v1 shows the dash style and the line width for lines and areas. */
 export function hasDash(type: string): boolean {
   return ['line', 'spline', 'area', 'areaspline'].includes(type);
 }

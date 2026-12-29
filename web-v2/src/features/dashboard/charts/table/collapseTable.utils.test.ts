@@ -38,10 +38,16 @@ describe('toTreeRows', () => {
     ]);
   });
 
+  it('gives each row its depth', () => {
+    const [asia] = toTreeRows(response.records, 0);
+    expect(asia?.depth).toBe(0);
+    expect(asia?.children?.map(row => row.depth)).toEqual([1, 1]);
+  });
+
   it('leaves the last level and records without groups without children', () => {
     const [asia] = toTreeRows(response.records, 0);
     expect(asia?.children?.[0]).not.toHaveProperty('children');
-    expect(toTreeRows([{ a: 1 }], 0)).toEqual([{ key: '0', record: { a: 1 } }]);
+    expect(toTreeRows([{ a: 1 }], 0)).toEqual([{ key: '0', record: { a: 1 }, depth: 0 }]);
     expect(toTreeRows([], 0)).toEqual([]);
   });
 });

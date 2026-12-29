@@ -4,6 +4,7 @@ import { NumberSetting } from '@/shared/settings/fields/NumberSetting';
 import { SelectSetting } from '@/shared/settings/fields/SelectSetting';
 import type { TabProps } from '../tabs/tabProps';
 import { DefaultValueField, type DefaultValueFieldProps } from './DefaultValueField';
+import { slicerStepChanges } from './filterTabs.utils';
 
 interface SlicerControlTabProps extends TabProps {
   /** Numbers and date parts step; dates don't (v1 `isNumberSlicer`). */
@@ -24,7 +25,7 @@ export function SlicerControlTab({ viz, onChange, hasStep, defaultValue }: Slice
   );
   return (
     <div className="settings-stack">
-      {hasStep && <NumberSetting className="w-32" label="Step" min={0} value={numberAt(viz, 'step', 1)} onChange={step => onChange({ step: step > 0 ? step : 1 })} />}
+      {hasStep && <NumberSetting className="w-32" label="Step" min={0} value={numberAt(viz, 'step', 1)} onChange={step => onChange(slicerStepChanges(step))} />}
       <DefaultValueField label="Default comparison" {...defaultValue} />
       <div className="settings-row">
         {comparison('from', 'From')}

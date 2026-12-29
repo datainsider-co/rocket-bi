@@ -81,11 +81,11 @@ describe('toLazyPivotRows', () => {
   it('puts the loaded rows under theirs, the last row group without a toggle', () => {
     const japan = { [groupKey]: 'Japan' };
     const rows = toLazyPivotRows({ records, from: 0, groupKey, levels: 2, childrenOf: key => (key === '0' ? [japan] : undefined) });
-    expect(rows[0]?.children).toEqual([{ key: '0-0', record: japan, path: ['Asia', 'Japan'] }]);
+    expect(rows[0]?.children).toEqual([{ key: '0-0', record: japan, path: ['Asia', 'Japan'], depth: 1 }]);
   });
 
   it('reads a missing value as empty, like v1', () => {
-    expect(toLazyPivotRows({ records: [{}], from: 0, groupKey, levels: 1, childrenOf: () => undefined })).toEqual([{ key: '0', record: {}, path: [''] }]);
+    expect(toLazyPivotRows({ records: [{}], from: 0, groupKey, levels: 1, childrenOf: () => undefined })).toEqual([{ key: '0', record: {}, path: [''], depth: 0 }]);
   });
 });
 
@@ -97,7 +97,7 @@ describe('leafHeaders', () => {
 });
 
 describe('pivotTotals', () => {
-  const text = (_header: TableHeader, value: string) => `#${value}`;
+  const text = (_header: TableHeader, value: string | null) => (value === null ? '--' : `#${value}`);
   const options = {} as VizOptions;
 
   it('puts the label under the row group and each total under its column', () => {
@@ -120,6 +120,20 @@ describe('pivotTotals', () => {
   it('leaves a column without a total empty', () => {
     const cells = pivotTotals(across, options, [header('region', { isGroupBy: true }), header('a', { total: '1' }), header('b')], text)?.cells;
     expect(cells?.map(cell => cell.text)).toEqual(['Total', '#1', '']);
+  });
+
+  it('writes a null total as an empty cell', () => {
+    const cells = pivotTotals(across, options, [header('region', { isGroupBy: true }), header('a', { total: 'null' })], text)?.cells;
+    expect(cells?.map(cell => cell.text)).toEqual(['Total', '--']);
+  });
+
+  it("gives each cell its own column's look, the label the row group's", () => {
+    const headers = [header('region', { isGroupBy: true }), header('a', { total: '1' }), header('b', { total: '2' })];
+    const icon = { icon: '✅', layout: 'left', align: 'center' };
+    const lookOf = ({ key }: TableHeader) => ({ region: { style: { color: '#111' } }, b: { style: { color: '#222' }, icon } })[key];
+    const cells = pivotTotals(across, options, headers, text, lookOf)?.cells;
+    expect(cells?.map(cell => cell.icon)).toEqual([undefined, undefined, icon]);
+    expect(cells?.map(cell => cell.style)).toEqual([{ color: '#111' }, undefined, { color: '#222' }]);
   });
 
   it('has none when turned off, without row groups or without any total', () => {

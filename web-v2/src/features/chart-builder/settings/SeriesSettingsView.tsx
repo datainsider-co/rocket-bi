@@ -30,7 +30,7 @@ export function SeriesSettingsView({ viz, onChange, chartType, series, axisTitle
   const items = [
     { key: 'title', label: 'Title & Subtitle', children: <TitleTab {...tab} toggles={false} /> },
     ...(hasStackTab(chartType) ? [{ key: 'stack', label: 'Stack', children: <StackTab {...tab} /> }] : []),
-    { key: 'display', label: 'Display', children: <DisplayTab {...tab} series={series} /> },
+    { key: 'display', label: 'Display', children: <DisplayTab {...tab} chartType={chartType} series={series} /> },
     { key: 'legend', label: 'Legend', children: <LegendTab {...tab} /> },
     { key: 'x-axis', label: axisNames.x, children: <XAxisTab {...tab} defaultTitle={axisTitles.x} /> },
     { key: 'y-axis', label: axisNames.y, children: <YAxisTab {...tab} defaultTitle={axisTitles.y} /> },

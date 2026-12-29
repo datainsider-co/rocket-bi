@@ -36,3 +36,8 @@ if (!window.ResizeObserver) {
 if (!window.DragEvent) {
   window.DragEvent = class extends MouseEvent {} as typeof DragEvent;
 }
+
+// jsdom has no pointer capture; handles that are dragged (table columns) ask for it.
+if (!Element.prototype.setPointerCapture) {
+  Element.prototype.setPointerCapture = () => {};
+}

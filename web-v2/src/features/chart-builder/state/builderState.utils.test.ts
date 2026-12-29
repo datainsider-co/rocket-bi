@@ -1,9 +1,11 @@
+import { get } from 'lodash-es';
 import { describe, expect, it } from 'vitest';
 import { asRecord, type JsonObject } from '@/core/json/json';
 import { ChartType } from '@/core/chart-builder/chartType';
 import { defaultVizOptions, vizTitleOf } from '@/core/chart-builder/defaultVizOptions';
 import type { FunctionData } from '@/core/chart-builder/FunctionData';
 import { applyVizChanges } from '@/core/chart-builder/vizChanges';
+import { toQueryRequestJson } from '@/core/query/QueryRequest';
 import stored from '@/core/chart-builder/builder.fixture.json';
 import storedDashboard from '@/core/dashboard/dashboard.fixture.json';
 import {
@@ -12,6 +14,7 @@ import {
   builderSettingOf,
   builderStateOf,
   newBuilderState,
+  tableSyncOf,
   type BuilderAction,
   type BuilderState,
   type DroppedField
@@ -78,6 +81,48 @@ describe('builderStateOf', () => {
     expect(builderSettingOf(state)).toStrictEqual({ ...setting, options: applyVizChanges(asRecord(setting['options']), { 'title.text': 'Profit' }) });
     expect(vizTitleOf(state.options)).toBe('Profit');
   });
+
+  describe("with a stored table's conditional formatting", () => {
+    const profit = field('total_profit', 'double').field;
+    const v1Formatter = { name: 'totalRevenueBackground', function: { class_name: 'sum', field: profit }, formatter_key: 'totalRevenue_background' };
+    const scale = { enabled: true, format_type: 'scale', base_on_field: profit, summarization: 'sum', scale: { min: { color: '#fff' } } };
+    const setting: JsonObject = {
+      class_name: 'table_chart_setting',
+      columns: [
+        { name: 'region', function: { class_name: 'group', field: region.field } },
+        { name: 'total_revenue', function: { class_name: 'sum', field: revenue.field } }
+      ],
+      formatters: [v1Formatter],
+      sorts: [],
+      filters: [],
+      options: { class_name: 'table_chart_setting', options: { conditional_formatting: { total_revenue: { label: 'total_revenue', background_color: scale } } } }
+    };
+    const opened = builderStateOf({ setting });
+    const change = (state: BuilderState, path: string, value: unknown) =>
+      run(state, { type: 'vizChanges', changes: { [`conditionalFormatting.totalRevenue.backgroundColor.${path}`]: value } });
+
+    it('builds the formatters again when only the formatting changes, and touches nothing else', () => {
+      const state = change(opened, 'summarization', 'max');
+      const { formatters, options: _options, ...rest } = asRecord(builderSettingOf(state));
+      expect(formatters).toMatchObject([{ name: '__formatter_0__', function: { class_name: 'max', field: profit }, formatter_key: 'totalRevenue_background' }]);
+      expect(rest).toEqual({ class_name: setting['class_name'], columns: setting['columns'], sorts: [], filters: [] });
+      expect(state.touched).toBe(false);
+    });
+
+    it("keeps v1's while anything else changes", () => {
+      expect(builderSettingOf(opened)).toStrictEqual(setting);
+      const titled = run(opened, { type: 'vizChanges', changes: { 'title.text': 'Profit' } });
+      expect(builderSettingOf(titled)?.['formatters']).toEqual([v1Formatter]);
+    });
+
+    it('asks for the same data when only a color changes', () => {
+      const requestOf = (state: BuilderState) => toQueryRequestJson({ setting: asRecord(builderSettingOf(state)) });
+      const red = change(opened, 'scale.min.color', '#f00');
+      const blue = change(red, 'scale.min.color', '#00f');
+      expect(builderSettingOf(blue)).not.toEqual(builderSettingOf(red));
+      expect(requestOf(blue)).toEqual(requestOf(red));
+    });
+  });
 });
 
 describe('drop', () => {
@@ -111,6 +156,17 @@ describe('drop', () => {
     const data = { id: 50, display_name: 'Group by', chart_info_type: 'FunctionController' };
     const control: DroppedField = { field: { class_name: 'chart_control_field', control_data: data }, columnName: 'Group by', tableName: '', dynamicFunction: data };
     expect(items(run(newBuilderState(ChartType.Column), insert('x_axis', control)), 'x_axis')).toMatchObject([{ functionFamily: 'Dynamic', dynamicFunction: data }]);
+  });
+
+  it('changes a control for another', () => {
+    const control = (id: number, title: string): DroppedField => {
+      const data = { id, display_name: title, chart_info_type: 'FunctionController' };
+      return { field: { class_name: 'chart_control_field', control_data: data }, columnName: title, tableName: '', dynamicFunction: data };
+    };
+    const added = run(newBuilderState(ChartType.Column), insert('x_axis', region), insert('sorting', control(50, 'Group by')));
+    const [before] = items(added, 'sorting');
+    const state = run(added, { type: 'changeItemField', zone: 'sorting', id: before?.id ?? 0, field: control(60, 'Split by') });
+    expect(items(state, 'sorting')).toMatchObject([{ id: before?.id, name: 'Split by', functionFamily: 'Dynamic', sorting: 'Ascending', dynamicFunction: { id: 60 } }]);
   });
 
   it('reorders inside a zone, keeping the items', () => {
@@ -194,6 +250,185 @@ describe('changeItemField', () => {
     const state = column();
     expect(run(state, { type: 'changeItemField', zone: 'y_axis', id: 9, field: region })).toBe(state);
     expect(run(state, { type: 'changeItemField', zone: 'nowhere', id: 2, field: region })).toBe(state);
+  });
+});
+
+describe("a column's conditional formatting", () => {
+  const TABLES = [
+    [ChartType.PivotTable, 'rows', 'values'],
+    [ChartType.CollapseTable, 'columns', 'columns'],
+    [ChartType.Table, 'columns', 'columns']
+  ] as const;
+  const inTable = (dropped: DroppedField, tableName: string): DroppedField => ({ ...dropped, field: { ...dropped.field, tbl_name: tableName }, tableName });
+  const scale = (base: DroppedField, summarization = 'sum') => ({ enabled: true, formatType: 'scale', baseOnField: base.field, summarization });
+  const formatted = (chartType: string, rows: string, values: string, base = revenue, summarization = 'sum') => {
+    const state = run(newBuilderState(chartType), insert(rows, region), insert(values, revenue, 1));
+    const sum = itemOf(state, values, 'total_revenue');
+    return run(
+      state,
+      { type: 'updateItem', zone: rows, item: { ...itemOf(state, rows, 'region'), functionFamily: 'Group By', functionType: '' } },
+      { type: 'updateItem', zone: values, item: { ...sum, functionFamily: 'Aggregation', functionType: 'Sum' } },
+      { type: 'vizChanges', changes: { 'conditionalFormatting.totalRevenue.backgroundColor': scale(base, summarization) } }
+    );
+  };
+  const itemOf = (state: BuilderState, zone: string, name: string): FunctionData => {
+    const found = items(state, zone).find(item => item.name === name);
+    if (!found) throw new Error(`no ${name}`);
+    return found;
+  };
+  const formattersOf = (state: BuilderState) => builderSettingOf(state)?.['formatters'];
+  const backgroundOf = (state: BuilderState) => get(state.options, 'options.conditional_formatting.total_revenue.background_color');
+
+  it.each(TABLES)("follows the column's function in a %s", (chartType, rows, values) => {
+    const state = formatted(chartType, rows, values);
+    expect(formattersOf(state)).toEqual([]);
+    const averaged = run(state, { type: 'updateItem', zone: values, item: { ...itemOf(state, values, 'total_revenue'), functionType: 'Average' } });
+    expect(backgroundOf(averaged)).toMatchObject({ enabled: true, summarization: 'avg' });
+    expect(formattersOf(averaged)).toEqual([]);
+    expect(averaged.latest?.options).toBe(averaged.options);
+  });
+
+  it('follows it through listed rows, by whichever item was changed', () => {
+    const state = formatted(ChartType.Table, 'columns', 'columns');
+    const listed = run(state, { type: 'updateItem', zone: 'columns', item: { ...itemOf(state, 'columns', 'region'), functionFamily: 'None', functionType: '' } });
+    expect(backgroundOf(listed)).toMatchObject({ summarization: 'select' });
+    const averaged = run(listed, { type: 'updateItem', zone: 'columns', item: { ...itemOf(listed, 'columns', 'total_revenue'), functionFamily: 'Aggregation', functionType: 'Average' } });
+    expect(backgroundOf(averaged)).toMatchObject({ summarization: 'avg' });
+    expect(formattersOf(averaged)).toEqual([]);
+  });
+
+  it('keeps a function that was picked', () => {
+    const state = formatted(ChartType.PivotTable, 'rows', 'values', revenue, 'max');
+    const averaged = run(state, { type: 'updateItem', zone: 'values', item: { ...itemOf(state, 'values', 'total_revenue'), functionType: 'Average' } });
+    expect(averaged.options).toBe(state.options);
+    expect(formattersOf(averaged)).toMatchObject([{ function: { class_name: 'max' } }]);
+  });
+
+  it.each(TABLES)('moves to the same column of another table in a %s, and asks for nothing of the old one', (chartType, rows, values) => {
+    const state = formatted(chartType, rows, values);
+    const next = inTable(revenue, 'sales_2024');
+    const { id } = itemOf(state, values, 'total_revenue');
+    const moved = run(state, { type: 'changeItemField', zone: values, id, field: next });
+    expect(backgroundOf(moved)).toMatchObject({ enabled: true, base_on_field: next.field, summarization: 'sum' });
+    expect(formattersOf(moved)).toEqual([]);
+    expect(moved.latest?.options).toBe(moved.options);
+
+    const profit = field('total_profit', 'double');
+    const inTwoSteps = run(state, { type: 'changeItemField', zone: values, id, field: profit }, { type: 'changeItemField', zone: values, id, field: next });
+    expect(backgroundOf(inTwoSteps)).toBeUndefined();
+    expect(formattersOf(inTwoSteps)).toEqual([]);
+  });
+
+  it.each(TABLES)('moves with a field dropped onto the item in a %s', (chartType, rows, values) => {
+    const state = formatted(chartType, rows, values);
+    const index = items(state, values).findIndex(item => item.name === 'total_revenue');
+    const replace = (dropped: DroppedField): BuilderAction => ({ type: 'drop', drop: { type: 'replace', zoneId: values, index }, field: dropped });
+    const next = inTable(revenue, 'sales_2024');
+    expect(backgroundOf(run(state, replace(next)))).toMatchObject({ base_on_field: next.field });
+    expect(backgroundOf(run(state, replace(field('total_profit', 'double'))))).toBeUndefined();
+    expect(backgroundOf(run(state, replace(inTable(field('total_revenue', 'string'), 'sales_2024'))))).toBeUndefined();
+  });
+
+  describe('shared by a second column of the same name', () => {
+    /** The formatted chart with the column dropped in again, as the same sum. */
+    const doubled = (chartType: string, rows: string, values: string) => {
+      const state = formatted(chartType, rows, values);
+      const added = run(state, insert(values, revenue, items(state, values).length));
+      const second = { ...(items(added, values).at(-1) as FunctionData), functionFamily: 'Aggregation', functionType: 'Sum' };
+      return { state: run(added, { type: 'updateItem', zone: values, item: second }), second };
+    };
+
+    it.each(TABLES)('stays with the first in a %s when the second changes function and name', (chartType, rows, values) => {
+      const { state, second } = doubled(chartType, rows, values);
+      const average = { ...second, functionType: 'Average' };
+      const renamed = run(state, { type: 'updateItem', zone: values, item: average }, { type: 'updateItem', zone: values, item: { ...average, name: 'Average revenue' } });
+      expect(backgroundOf(renamed)).toMatchObject({ enabled: true, summarization: 'sum' });
+      expect(formattersOf(renamed)).toEqual([]);
+    });
+
+    it.each(TABLES)('stays with the first in a %s when the second takes the same column of another table', (chartType, rows, values) => {
+      const { state, second } = doubled(chartType, rows, values);
+      for (const type of ['double', 'string']) {
+        const next = inTable(field('total_revenue', type), 'sales_2024');
+        const moved = run(state, { type: 'changeItemField', zone: values, id: second.id, field: next });
+        const item = items(moved, values).find(({ id }) => id === second.id) as FunctionData;
+        const renamed = run(moved, { type: 'updateItem', zone: values, item: { ...item, name: 'Revenue 2024' } });
+        expect(backgroundOf(renamed)).toMatchObject({ enabled: true, base_on_field: revenue.field, summarization: 'sum' });
+        expect(formattersOf(renamed)).toEqual([]);
+      }
+    });
+  });
+
+  it.each(TABLES)('does not come back in a %s for a column that takes the name its own had before a rename', (chartType, rows, values) => {
+    const state = formatted(chartType, rows, values);
+    const sum = itemOf(state, values, 'total_revenue');
+    const renamed = run(state, { type: 'updateItem', zone: values, item: { ...sum, name: 'Rev' } });
+    const next = inTable(revenue, 'sales_2024');
+    const moved = run(renamed, { type: 'changeItemField', zone: values, id: sum.id, field: next });
+    expect(items(moved, values).map(item => item.name)).toContain('total_revenue');
+    expect(backgroundOf(moved)).toBeUndefined();
+    expect(formattersOf(moved)).toEqual([]);
+  });
+
+  it('stays on another field when the column moves', () => {
+    const profit = field('total_profit', 'double');
+    const state = formatted(ChartType.PivotTable, 'rows', 'values', profit);
+    const moved = run(state, { type: 'changeItemField', zone: 'values', id: itemOf(state, 'values', 'total_revenue').id, field: inTable(revenue, 'sales_2024') });
+    expect(moved.options).toBe(state.options);
+  });
+
+  describe('once a table changed', () => {
+    const sales = { dbName: 'sample_v2', name: 'sales' };
+    const profit = field('total_profit', 'double');
+    const inSchema = (name: string, type: string) => ({ name, displayName: name, type });
+    const schema = { ...sales, columns: [inSchema('region', 'string'), inSchema('total_revenue', 'double')] };
+
+    it.each(TABLES)('is switched off in a %s when the field it reads is gone, and counts as removed', (chartType, rows, values) => {
+      const state = formatted(chartType, rows, values, profit);
+      expect(formattersOf(state)).toHaveLength(1);
+      const { state: synced, removed } = tableSyncOf(state, sales, schema);
+      expect(removed).toBe(1);
+      expect(backgroundOf(synced)).toMatchObject({ enabled: false, base_on_field: profit.field });
+      expect(formattersOf(synced)).toEqual([]);
+      expect(synced.data).toBe(state.data);
+      expect(run(state, { type: 'syncTable', table: sales, schema })).toEqual(synced);
+    });
+
+    const edited = formatted(ChartType.PivotTable, 'rows', 'values', profit);
+    const setting = asRecord(builderSettingOf(edited));
+    const opened = builderStateOf({ setting: { ...setting, by_hand: true }, extra_data: builderExtraDataOf(edited) });
+
+    it('leaves an unedited chart on its stored setting, with only its formatting changed', () => {
+      expect(tableSyncOf(opened, sales, { ...schema, columns: [...schema.columns, inSchema('total_profit', 'double')] })).toEqual({ state: opened, removed: 0 });
+      const { state: synced } = tableSyncOf(opened, sales, schema);
+      expect(synced.touched).toBe(false);
+      expect(builderSettingOf(synced)).toEqual({ ...setting, by_hand: true, options: synced.options, formatters: [] });
+    });
+
+    it('is also off when switching back to the chart type that has it', () => {
+      const state = run(opened, { type: 'chartType', chartType: ChartType.Pie });
+      const { state: synced, removed } = tableSyncOf(state, sales, schema);
+      expect(removed).toBe(0);
+      expect(synced.options).toBe(state.options);
+      expect(backgroundOf(run(synced, { type: 'chartType', chartType: ChartType.PivotTable }))).toMatchObject({ enabled: false });
+    });
+
+    it('counts a column that goes with the formatting on it once', () => {
+      const state = formatted(ChartType.PivotTable, 'rows', 'values');
+      expect(tableSyncOf(state, sales, { ...schema, columns: [inSchema('region', 'string')] })).toMatchObject({ removed: 1 });
+    });
+
+    it('counts them all in a chart without builder data, which keeps its stored setting', () => {
+      const made = builderStateOf({ setting, extra_data: { ...builderExtraDataOf(edited), configs: {} } });
+      const { state: synced, removed } = tableSyncOf(made, sales, schema);
+      expect(removed).toBe(1);
+      expect(builderSettingOf(synced)).toEqual({ ...setting, options: synced.options, formatters: [] });
+    });
+
+    it('gives the state back when nothing it uses changed', () => {
+      const state = formatted(ChartType.PivotTable, 'rows', 'values');
+      expect(tableSyncOf(state, sales, schema).state).toBe(state);
+    });
   });
 });
 
@@ -299,6 +534,49 @@ describe('conditions', () => {
   it('starts the condition over on another kind of column', () => {
     const changed = run(withRegion(), { type: 'changeConditionField', groupId: 1, id: 1, field: revenue });
     expect(changed.data.filters['1']).toMatchObject([{ id: 1, groupId: 1, columnName: 'total_revenue', subType: 'equal', familyType: 'number', allValues: [] }]);
+  });
+
+  const control: DroppedField = { field: { class_name: 'chart_control_field', control_data: { id: 12 } }, columnName: 'Group by', tableName: '', dynamicFunction: { id: 12 } };
+
+  it('adds a condition on a control without field, as a new group or into one', () => {
+    const state = run(withRegion(), { type: 'addCondition', field: control }, { type: 'addCondition', field: control, groupId: 1, index: 0 });
+    expect(state.data.filters['2']).toMatchObject([{ id: 2, groupId: 2, controlId: 12, field: {} }]);
+    expect(state.data.filters['1']).toMatchObject([{ id: 3, groupId: 1, controlId: 12, field: {} }, { id: 1 }]);
+  });
+
+  it('gives the setting no filter and saves an empty field until one is picked', () => {
+    const state = run(column(), { type: 'addCondition', field: control });
+    expect(builderSettingOf(state)).toStrictEqual(builderSettingOf(column()));
+    const [saved] = Object.values(asRecord(builderExtraDataOf(state)['filters'])).flat();
+    expect(asRecord(saved)['control_id']).toBe(12);
+    expect(asRecord(saved)['field']).toStrictEqual({});
+    expect(builderStateOf({ setting: {}, extra_data: builderExtraDataOf(state) }).data).toEqual(state.data);
+  });
+
+  it.each([
+    ['datetime', 'Date histogram', 'between', 'date_range'],
+    ['double', 'number', 'equal', 'text'],
+    ['string', 'string', 'in', 'multi_select']
+  ])('keeps the control when a %s field is picked', (type, familyType, subType, currentInputType) => {
+    const picked = field('picked', type);
+    const state = run(column(), { type: 'addCondition', field: control }, { type: 'changeConditionField', groupId: 1, id: 1, field: picked });
+    expect(state.data.filters['1']).toMatchObject([{ id: 1, controlId: 12, field: picked.field, columnName: 'picked', familyType, subType, currentInputType, allValues: [] }]);
+  });
+
+  it('keeps the control on another kind of column, without the values picked of it', () => {
+    const picked = run(column(), { type: 'addCondition', field: control }, { type: 'changeConditionField', groupId: 1, id: 1, field: region });
+    const condition = picked.data.filters['1']?.[0];
+    if (!condition) throw new Error('no condition');
+    const valued = run(picked, { type: 'updateCondition', condition: { ...condition, allValues: ['selected_value'], firstValue: 'selected_value' } });
+    const changed = run(valued, { type: 'changeConditionField', groupId: 1, id: 1, field: field('order_date', 'datetime') });
+    expect(changed.data.filters['1']).toMatchObject([
+      { id: 1, controlId: 12, columnName: 'order_date', familyType: 'Date histogram', subType: 'between', currentInputType: 'date_range', allValues: [], firstValue: '', secondValue: '' }
+    ]);
+  });
+
+  it('gives a condition without a control none on another kind of column', () => {
+    const changed = run(withRegion(), { type: 'changeConditionField', groupId: 1, id: 1, field: revenue });
+    expect(changed.data.filters['1']?.[0]).not.toHaveProperty('controlId');
   });
 
   it('ignores an unknown condition', () => {

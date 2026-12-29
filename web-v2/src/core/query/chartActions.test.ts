@@ -26,6 +26,13 @@ describe('zoom', () => {
     expect(zoomLevelOf({ class_name: 'table_chart_setting' })).toBeUndefined();
   });
 
+  it('zooms a scatter whose x axis groups by a date function', () => {
+    const scatter = { ...byYear, class_name: 'scatter_chart_setting' };
+    expect(canZoom(scatter)).toBe(true);
+    expect(canZoom({ ...scatter, options: { options: { is_enable_zoom: false } } })).toBe(false);
+    expect(canZoom({ ...scatter, x_axis: byRegion.x_axis })).toBe(false);
+  });
+
   it('switches the date function of the column and its sorts', () => {
     const zoomed = applyZoom(byYear, 'to_month');
     expect(zoomed['x_axis']).toEqual({ ...byYear.x_axis, function: { ...byYear.x_axis.function, scalar_function: { class_name: 'to_month' } } });

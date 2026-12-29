@@ -5,6 +5,8 @@
   justify-content: center;
   width: 100%;
   height: 100%;
+  /* The Visualization panel's color is behind the card here, not the dashboard's: a pinned table column paints it. */
+  --dashboard-background-color: var(--secondary-2, #fafafb);
 }
 
 .chart-preview__card {

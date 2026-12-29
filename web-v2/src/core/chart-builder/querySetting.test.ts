@@ -150,6 +150,24 @@ describe('buildSetting', () => {
     expect(canBuildSetting(data(ChartType.PivotTable, { sorting: [item({})] }))).toBe(false);
   });
 
+  it("queries the fields a table's formatting needs, under the formatters", () => {
+    const profit = field('total_profit', 'double');
+    const scale = { enabled: true, format_type: 'scale', base_on_field: profit, summarization: 'sum' };
+    const options = { class_name: 'table_chart_setting', options: { conditional_formatting: { revenue: { background_color: scale } } } };
+    const sum = item({ id: 2, name: 'revenue', field: field('total_revenue', 'double'), function_family: 'Aggregation', function_type: 'Sum' });
+    const formatters = [{ formatter_key: 'revenue_background', function: { class_name: 'sum', field: profit } }];
+    const tables: [string, BuilderData['configs']][] = [
+      [ChartType.Table, { columns: [item({}), sum] }],
+      [ChartType.CollapseTable, { columns: [item({}), sum] }],
+      [ChartType.PivotTable, { rows: [item({})], values: [sum] }]
+    ];
+    for (const [chartType, configs] of tables) {
+      const built = buildSetting(data(chartType, configs), { options });
+      expect(built).toMatchObject({ formatters, options });
+      expect(asArray(built?.['columns'])).toHaveLength(chartType === ChartType.PivotTable ? 0 : 2);
+    }
+  });
+
   it('turns on min and max for every pivot value, whatever its type', () => {
     const built = buildSetting(data(ChartType.PivotTable, { values: [item({ function_family: 'Aggregation', function_type: 'Count all' })] }), { options: {} });
     expect(asArray(built?.['values']).map(value => asRecord(value)['is_calc_min_max'])).toEqual([true]);

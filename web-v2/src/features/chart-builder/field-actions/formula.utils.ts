@@ -54,8 +54,3 @@ export function columnNameOf(displayName: string): string {
     .replace(/_+/g, '_')
     .replace(/^_|_$/g, '');
 }
-
-/** A column name as SQL reads it: names that are not plain words go in backticks (v1 `FormulaUtils.escape`). */
-export function escapeIdentifier(name: string): string {
-  return /^\w+$/.test(name) ? name : `\`${name}\``;
-}

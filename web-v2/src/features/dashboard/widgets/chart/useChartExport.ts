@@ -3,6 +3,7 @@ import { App } from 'antd';
 import { useDi } from '@/app/di/DiContext';
 import type { ChartWidget } from '@/core/dashboard/Widget';
 import { toQueryRequestJson } from '@/core/query/QueryRequest';
+import { exportSetting } from '@/core/query/pivotQuery';
 import { QueryService, type ExportType } from '@/core/query/QueryService';
 import { saveBlob } from '@/shared/download/saveBlob';
 import type { ChartQuery } from '../../controls/chartQuery.utils';
@@ -18,7 +19,7 @@ export function useChartExport(widget: ChartWidget, dashboardId: number, query: 
 
   return useCallback(
     async (type: ExportType) => {
-      const request = toQueryRequestJson({ ...query, paging: ALL_ROWS, dashboardId, chartId: widget.id });
+      const request = toQueryRequestJson({ ...query, setting: exportSetting(query.setting), paging: ALL_ROWS, dashboardId, chartId: widget.id });
       const done = message.loading(`Exporting ${type === 'csv' ? 'CSV' : 'Excel'} file...`, 0);
       try {
         saveBlob(await service.export(request, type), `${exportFileName(widget.name || chartTitle(widget))}.${type}`);

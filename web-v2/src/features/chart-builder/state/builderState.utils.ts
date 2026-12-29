@@ -1,17 +1,20 @@
-import { asRecord, type JsonObject } from '@/core/json/json';
+import { asNumber, asRecord, type JsonObject } from '@/core/json/json';
 import { builderDataFromJson, builderDataToJson, type BuilderData } from '@/core/chart-builder/BuilderData';
 import { chartTypeInfoOf, defaultFunctionOf, newFunctionData, SORTING_ZONE, type ZoneConfig } from '@/core/chart-builder/chartCatalogue';
-import { newConditionData, type ConditionData } from '@/core/chart-builder/ConditionData';
+import { hasConditionField, newConditionData, newControlCondition, type ConditionData } from '@/core/chart-builder/ConditionData';
 import { suggestConfigs } from '@/core/chart-builder/configSuggestion';
 import { defaultVizOptions, vizOptionsForType } from '@/core/chart-builder/defaultVizOptions';
 import { convertFunctions } from '@/core/chart-builder/functionConvertor';
+import { withOptions } from '@/core/chart-builder/formatterColumns';
 import { SortType, type FunctionData } from '@/core/chart-builder/FunctionData';
 import { isSameFieldKind } from '@/core/chart-builder/functions';
-import { optionsAfterConvert, optionsAfterRemove } from '@/core/chart-builder/optionCleanup';
+import { formattedItemsOf, optionsAfterConvert, optionsAfterRemove } from '@/core/chart-builder/optionCleanup';
 import { buildSetting } from '@/core/chart-builder/querySetting';
 import { applyVizChanges, type VizChanges } from '@/core/chart-builder/vizChanges';
+import { vizKey } from '@/core/query/vizOptions';
 import type { TableSchema } from '@/core/schema/SchemaService';
 import { applyDrop, type DropAction } from '@/shared/field-dnd/fieldDnd.utils';
+import { formattingsAfterFieldChange, formattingsAfterFunctionChange, formattingsAfterTableChange } from './formattingSync.utils';
 import { syncTableFields, type TableRef } from './tableSync.utils';
 
 type Configs = Readonly<Record<string, readonly FunctionData[]>>;
@@ -61,7 +64,10 @@ export type BuilderAction =
   | { type: 'removeItem'; zone: string; id: number }
   /** Another column picked for an item (v1 `ConfigDraggable.handleChangeField`). */
   | { type: 'changeItemField'; zone: string; id: number; field: DroppedField }
-  /** A field dropped into the Filter zone: into the and-group `groupId` at `index` (default last), or a new or-group. */
+  /**
+   * A field, or a chart control to take values from, dropped into the Filter zone: into the and-group `groupId` at
+   * `index` (default last), or a new or-group.
+   */
   | { type: 'addCondition'; field: DroppedField; groupId?: number; index?: number }
   /** A condition dragged to `index` of the and-group `groupId`, or into a new or-group. */
   | { type: 'moveCondition'; from: ConditionAt; to: { groupId?: number; index: number } }
@@ -71,7 +77,7 @@ export type BuilderAction =
   | { type: 'changeConditionField'; groupId: number; id: number; field: DroppedField }
   /** Edits from the Settings tab. */
   | { type: 'vizChanges'; changes: VizChanges }
-  /** `table` changed in the schema (`schema` is its new state, none once dropped): see `syncTableFields`. */
+  /** `table` changed in the schema (`schema` is its new state, none once dropped): see `tableSyncOf`. */
   | { type: 'syncTable'; table: TableRef; schema?: TableSchema };
 
 /** A builder for a new chart of `chartType` (v1 `ConfigBuilderStore.initDefaultState` + `setItemSelected`). */
@@ -157,7 +163,16 @@ function drop(state: BuilderState, action: DropAction, field: DroppedField | und
   });
   if (dropped === lists) return state;
   const changed = Object.fromEntries(Object.entries(dropped).filter(([key, items]) => items !== lists[key]));
-  return withConfigs(state, { ...configs, ...changed });
+  const next = { ...configs, ...changed };
+  return withConfigs(action.type === 'replace' ? withFieldChange(state, zone.key, action.index, next) : state, next);
+}
+
+/** The state with its options following the item at `index` of `zone`, now on another field; `configs` are the new zones. */
+function withFieldChange(state: BuilderState, zone: string, index: number, configs: Configs): BuilderState {
+  const previous = state.data.configs[zone]?.[index];
+  const changed = configs[zone]?.[index];
+  if (!previous || !changed) return state;
+  return { ...state, options: formattingsAfterFieldChange(state.data.chartType, zone, state.options, { previous, changed, before: state.data.configs, after: configs }) };
 }
 
 function updateItem(state: BuilderState, zone: string, item: FunctionData): BuilderState {
@@ -168,7 +183,7 @@ function updateItem(state: BuilderState, zone: string, item: FunctionData): Buil
   const updated = { ...configs, [zone]: items.map(current => (current.id === item.id ? item : current)) };
   const converted = convertFunctions(chartType, zone, updated, item, previous);
   const options = converted === updated ? state.options : optionsAfterConvert(chartType, state.options);
-  return withConfigs({ ...state, options }, converted);
+  return withConfigs({ ...state, options: formattingsAfterFunctionChange(chartType, options, configs, converted) }, converted);
 }
 
 /** The item leaves its zone, and the options what belonged to it (v1 `ConfigBuilderStore.onFunctionRemoved`). */
@@ -203,7 +218,8 @@ function changeItemField(state: BuilderState, zone: string, id: number, dropped:
     functionType: type,
     ...(dropped.dynamicFunction && { dynamicFunction: dropped.dynamicFunction })
   };
-  return withConfigs(state, { ...state.data.configs, [zone]: items.map(current => (current.id === id ? changed : current)) });
+  const configs = { ...state.data.configs, [zone]: items.map(current => (current.id === id ? changed : current)) };
+  return withConfigs(withFieldChange(state, zone, items.indexOf(item), configs), configs);
 }
 
 function withFilters(state: BuilderState, filters: BuilderData['filters']): BuilderState {
@@ -215,7 +231,8 @@ const groupIdsOf = (filters: BuilderData['filters']) => Object.values(filters).f
 function addCondition(state: BuilderState, field: DroppedField, groupId: number | undefined, index: number | undefined): BuilderState {
   const { filters } = state.data;
   const group = groupId ?? nextId(groupIdsOf(filters));
-  const condition = newConditionData({ ...field, id: nextId(idsOf(Object.values(filters).flat())), groupId: group });
+  const ids = { id: nextId(idsOf(Object.values(filters).flat())), groupId: group };
+  const condition = field.dynamicFunction ? newControlCondition({ ...ids, controlId: asNumber(field.dynamicFunction['id']) }) : newConditionData({ ...field, ...ids });
   const conditions = filters[group] ?? [];
   return withFilters(state, { ...filters, [group]: conditions.toSpliced(index ?? conditions.length, 0, condition) });
 }
@@ -247,16 +264,20 @@ function updateCondition(state: BuilderState, condition: ConditionData): Builder
 
 /**
  * The condition on another column: it keeps its condition and values while the column is the same kind, else it
- * starts over as a field just dropped (v1 `ChartUtils.setDefaultValue`).
+ * starts over as a field just dropped (v1 `ChartUtils.setDefaultValue`), still on its chart control if it has one.
  */
+function conditionOnField(condition: ConditionData, dropped: DroppedField): ConditionData {
+  // `isSameFieldKind` takes a missing field for a number.
+  if (hasConditionField(condition) && isSameFieldKind(condition.field, dropped.field)) {
+    return { ...condition, field: dropped.field, columnName: dropped.columnName, tableName: dropped.tableName, isNested: dropped.isNested ?? false };
+  }
+  const { id, groupId, controlId } = condition;
+  return { ...newConditionData({ ...dropped, id, groupId }), ...(controlId !== undefined && { controlId }) };
+}
+
 function changeConditionField(state: BuilderState, groupId: number, id: number, dropped: DroppedField): BuilderState {
-  const group = state.data.filters[groupId];
-  const condition = group?.find(current => current.id === id);
-  if (!group || !condition) return state;
-  const changed = isSameFieldKind(condition.field, dropped.field)
-    ? { ...condition, field: dropped.field, columnName: dropped.columnName, tableName: dropped.tableName, isNested: dropped.isNested ?? false }
-    : newConditionData({ ...dropped, id, groupId });
-  return updateCondition(state, changed);
+  const condition = state.data.filters[groupId]?.find(current => current.id === id);
+  return condition ? updateCondition(state, conditionOnField(condition, dropped)) : state;
 }
 
 /** v1 `ConfigBuilderStore.removeFilter`: an empty group goes too. */
@@ -268,11 +289,36 @@ function removeCondition(state: BuilderState, groupId: number, id: number): Buil
   return withFilters(state, rest.length > 0 ? { ...filters, [groupId]: rest } : withoutKey(filters, String(groupId)));
 }
 
-function syncTable(state: BuilderState, table: TableRef, schema: TableSchema | undefined): BuilderState {
-  const { data } = syncTableFields(state.data, table, schema);
-  if (data === state.data) return state;
-  const synced = data.configs === state.data.configs ? state : withConfigs(state, data.configs);
-  return data.filters === state.data.filters ? synced : withFilters(synced, data.filters);
+/** The options, and those switching back to the latest chart type gives, without formattings on a field that is gone. */
+function syncOptions(state: BuilderState, table: TableRef, schema: TableSchema | undefined) {
+  const { options, switchedOff } = formattingsAfterTableChange(state.options, table, schema);
+  const { latest } = state;
+  // The two are the same object until the chart type changes, and stay so.
+  const latestOptions = latest && (latest.options === state.options ? options : formattingsAfterTableChange(latest.options, table, schema).options);
+  const same = options === state.options && latestOptions === latest?.options;
+  return { state: same ? state : { ...state, options, ...(latest && latestOptions && { latest: { ...latest, options: latestOptions } }) }, switchedOff };
+}
+
+/** How many formattings switched off are of columns the chart still shows; of all, without zones to tell (no builder data). */
+function countShown(switchedOff: readonly string[], chartType: string, before: Configs, after: Configs): number {
+  if (formattedItemsOf(chartType, before).length === 0) return switchedOff.length;
+  const shown = new Set(formattedItemsOf(chartType, after).map(item => vizKey(item.name)));
+  return switchedOff.filter(key => shown.has(key)).length;
+}
+
+/**
+ * The builder after `table` changed in the schema (see `syncTableFields` and `formattingsAfterTableChange`), and how many
+ * items, conditions and formattings lost their field. The options alone changing leaves an unedited chart on its stored
+ * setting. Gives `state` itself when nothing changed.
+ */
+export function tableSyncOf(state: BuilderState, table: TableRef, schema: TableSchema | undefined): { state: BuilderState; removed: number } {
+  const { data, removed } = syncTableFields(state.data, table, schema);
+  const { state: formatted, switchedOff } = syncOptions(state, table, schema);
+  const zoned = data.configs === state.data.configs ? formatted : withConfigs(formatted, data.configs);
+  return {
+    state: data.filters === state.data.filters ? zoned : withFilters(zoned, data.filters),
+    removed: removed + countShown(switchedOff, state.data.chartType, state.data.configs, data.configs)
+  };
 }
 
 export function builderReducer(state: BuilderState, action: BuilderAction): BuilderState {
@@ -300,7 +346,7 @@ export function builderReducer(state: BuilderState, action: BuilderAction): Buil
     case 'vizChanges':
       return { ...state, options: applyVizChanges(state.options, action.changes) };
     case 'syncTable':
-      return syncTable(state, action.table, action.schema);
+      return tableSyncOf(state, action.table, action.schema).state;
   }
 }
 
@@ -315,10 +361,11 @@ function visibleData(data: BuilderData): BuilderData {
 
 /**
  * The chart's setting: the stored one until the user changes the zones, the filters or the type, else the one the
- * zones build (`undefined` while they are not filled). The viz options are always the builder's.
+ * zones build (`undefined` while they are not filled). The viz options are always the builder's, and so are the
+ * formatters a table queries for its conditional formatting.
  */
 export function builderSettingOf(state: BuilderState, sqlQueryOf?: (viewName: string) => string | undefined): JsonObject | undefined {
-  if (!state.touched && state.storedSetting) return { ...state.storedSetting, options: state.options };
+  if (!state.touched && state.storedSetting) return withOptions(state.storedSetting, state.options);
   return buildSetting(visibleData(state.data), { options: state.options, sqlQueryOf });
 }
 

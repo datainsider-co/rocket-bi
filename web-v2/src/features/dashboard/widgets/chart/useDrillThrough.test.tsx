@@ -68,6 +68,13 @@ describe('useDrillThrough', () => {
     ]);
   });
 
+  it('carries the value on the clicked cell\'s column', async () => {
+    const { service, wrapper } = setup(async () => ({ total: 0, dashboards: [] }));
+    const country = { name: 'Country', function: { class_name: 'select', field: { ...regionField, field_name: 'country' } } };
+    renderHook(() => useDrillThrough({ class_name: 'table_chart_setting', columns: [series.x_axis, country] }, 'Japan', 1, { column: country }), { wrapper });
+    await waitFor(() => expect(service.listDrillThrough).toHaveBeenCalledWith(expect.objectContaining({ fields: [channel.field, country.function.field] }), expect.anything()));
+  });
+
   it('asks nothing while no point is clicked, and hides the item for tab filters and when it is off', () => {
     const { service, wrapper } = setup(async () => ({ total: 0, dashboards: [] }));
     const closed = renderHook(() => useDrillThrough(series, undefined, 1), { wrapper });

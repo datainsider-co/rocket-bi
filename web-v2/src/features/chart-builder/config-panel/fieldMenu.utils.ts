@@ -1,4 +1,5 @@
 import type { MenuProps } from 'antd';
+import type { ChartControl } from '@/core/chart-builder/chartControls';
 import type { FieldNode, TableNode } from '../field-tree/fieldTree.utils';
 import type { DroppedField } from '../state/builderState.utils';
 
@@ -37,4 +38,17 @@ export function fieldOfKey(tables: readonly TableNode[], key: string): DroppedFi
     }
   }
   return undefined;
+}
+
+const controlKey = (control: ChartControl) => `control:${control.id}`;
+
+/** The chart controls as a menu, by title (v1 `SelectFieldContext.showSuggestChartControls`). */
+export function controlMenuItems(controls: readonly ChartControl[]): MenuItems {
+  if (controls.length === 0) return [{ key: 'control:none', label: 'No chart controls available', disabled: true }];
+  return [...controls].sort((a, b) => a.title.localeCompare(b.title)).map(control => ({ key: controlKey(control), label: control.title }));
+}
+
+/** The control a menu key names. */
+export function controlOfKey(controls: readonly ChartControl[], key: string): ChartControl | undefined {
+  return controls.find(control => controlKey(control) === key);
 }

@@ -72,9 +72,11 @@ Approach: port `di-core` **per feature**, into `web-v2/src/core/<module>/`, only
 - **Data warehouse** (Phase 5, [`DATA_WAREHOUSE.md`](DATA_WAREHOUSE.md)): done, DW0 to DW12 (databases, schema, query
   editor and saved analyses, global relationships). Not ported: Trash (the server has none) and the query editor's Add
   Chart To Dashboard.
-- **Next**: ChartBuilder (Phase 4, [`CHART_BUILDER.md`](CHART_BUILDER.md), CB0 to CB6, CB7a, CB7b, CB7c, CB7d and CB8 done, the rest of CB7e next) for the chart types
-  v2 already renders; the other chart types (tree map, heat map, ...) follow, each with its builder handler. ChartBuilder
-  plugs into edit mode as the `ChartBuilderHost` the dashboard route gives `DashboardPage`.
+- **ChartBuilder** (Phase 4, [`CHART_BUILDER.md`](CHART_BUILDER.md)): the builder and the three table types are done
+  (CB0 to CB6, CB7a to CB7d, CB8), and of the other chart types CB7e1 (funnel, pyramid, variable pie, parliament), CB7e2
+  (word cloud), CB7f1 (wind rose) and CB7g (the drilldown charts). **Next**: the rest of CB7e and CB7f (tree map, heat
+  map, ...), each with its renderer and builder handler. ChartBuilder plugs into edit mode as the `ChartBuilderHost` the
+  dashboard route gives `DashboardPage`. AI prompts and the assistant are left to a project of their own.
 - **Data cook** (Phase 7, [`DATA_COOK.md`](DATA_COOK.md)): the MVP is done, DC0 to DC9 (real payloads,
   `core/data-cook`, routes and layout at v1's paths, the ETL listings, ETL History, Share, the editor's canvas, its
   preview, SQL Query, Join, Manage Fields, Transform and Pivot with an embedded ChartBuilder, Save To Data Warehouse and
@@ -130,7 +132,7 @@ Size is the number of source files in v1 (`.vue`/`.ts`/`.tsx`), a rough measure 
 |---|---|---|---|
 | Building blocks: widget grid, field drag and drop | `shared/components/gridstack`, `shared/components/DropArea.vue`, `DropItem.vue`, `chart-builder/config-builder/*Draggable` | – | Done, not yet used by a page (see notes below) |
 | Dashboard viewer | `screens/dashboard-detail` (route `/dashboard/:name`) | 129* | Done (plan below): M0 to M8, share links without a login included |
-| Chart rendering | `src/shared/components/charts`; query → series response → Highcharts options | – | In progress: series (column/bar/line/area), pie, KPI (with comparison and trend line, CB7a), flat table (styled by its options and per-column formatting, CB7b1, CB7b2) with server sort (M2, M4a), collapse table (rows expanding into their groups, CB7b3), pivot table (columns across, rows expanding into the next row group, total row, CB7b4), stacked column / bar and circular bar (series in the server's stacks or the ones picked in settings, CB7c), lollipop (CB7c), funnel, pyramid, variable pie and parliament (CB7e1), area range and column range (CB7d1, from a generic response; both name their categories and show "low - high" in the tooltip, which v1 did for columns only), scatter and bubble (CB7d2; **blocked by the server** on MySQL: a bubble whose values are Sum or Average, the default for numbers, gets 400 "need 3 numeric columns"), wind rose (CB7f1, the stacked chart on a polar pane), word cloud (CB7e2; drilldown and cross filter on it are left, and a Sum or Average value hits the same server error as the bubble's), drilldown column / bar / pie (CB7g, from a drilldown response: a click on a point shows the next legend's values under it, the path back in the subtitle; the level is React state, not Highcharts' drilldown module; the dashboard's own drill down and date function don't apply to them); drilldown, date function and export work on them (M4a). Next: tree map, heat map, gauges, bullet, the rest |
+| Chart rendering | `src/shared/components/charts`; query → series response → Highcharts options | – | In progress: series (column/bar/line/area), pie, KPI (with comparison and trend line, CB7a), flat table (styled by its options and per-column formatting, by the column's own values or another field's, CB7b1, CB7b2) with server sort (M2, M4a), collapse table (rows expanding into their groups, CB7b3), pivot table (columns across, rows expanding into the next row group, pinned first column, total row, CB7b4), column widths dragged in the view and the chart menu on a cell for the three tables, stacked column / bar and circular bar (series in the server's stacks or the ones picked in settings, CB7c), lollipop (CB7c), funnel, pyramid, variable pie and parliament (CB7e1), area range and column range (CB7d1, from a generic response; both name their categories and show "low - high" in the tooltip, which v1 did for columns only), scatter and bubble (CB7d2; **blocked by the server** on MySQL: a bubble whose values are Sum or Average, the default for numbers, gets 400 "need 3 numeric columns"), wind rose (CB7f1, the stacked chart on a polar pane), word cloud (CB7e2; no cross filter, as in v1; a Sum or Average value hits the same server error as the bubble's), drilldown column / bar / pie (CB7g, from a drilldown response: a click on a point shows the next legend's values under it, the path back in the subtitle; the level is React state, not Highcharts' drilldown module; the dashboard's own drill down and date function don't apply to them); drilldown, date function and export work on them (M4a). Next: tree map, heat map, gauges, bullet, the rest |
 | Filters (tab, dropdown, slicer, date, input, tree) | `src/shared/components/filters`, `widget-container/filters` | – | Done (M3a, M3b): every filter widget, main date filter, filter panel, inner filter, tab control, query parameters, pie and series cross filter. Title style, choice colours and v1's sizes done in M7e. Left: the filter panel's vertical header, the date select's min/max dates as calendar bounds |
 | Drilldown and drill-through | `stores/widget/DrilldownDataStore.ts`, `components/drill-through` | – | Done (M4a, M4b). Left: maps |
 | Embedded dashboard | route `/embedded/dashboard/:name` | – | Done (M5b), with a session or a share token |
@@ -166,7 +168,8 @@ Decisions (2026-10-26):
   `dynamic_condition` naming the control; the server skips one without `final_condition`. The only `FilterRequest`
   a chart sends is its own inner filter's (`filter_id` = the chart's id). v1's `mainFilterRequestMap` and
   `affected_by_filter` only matter for URL / header filters (`InternalFilter`), which come with drill through.
-- Out of scope: Boost (hidden in v1), Copy to assistant / Summarize (chatbot deferred), tracking, deprecated widgets.
+- Out of scope: Boost (hidden in v1), Copy to assistant / Summarize (they go with the chat bot, see Deferred), tracking,
+  deprecated widgets.
 
 Decisions (M3b):
 
@@ -181,6 +184,8 @@ Decisions (M3b):
   overridden by the inputs listed in `parameter_widget_ids`. v1's code for the inputs was commented out, so changing
   one did nothing.
 - **Reset Filters** resets every control except the main date (v1's button only cleared the header filters, M4).
+- **Date slicers** count whole days: moving one end leaves the other where it is, the last day is included to its end,
+  and a range from the first day to the last is no filter.
 - **UI differences**: the inner filter is a small dropdown at every width (v1 switched to tabs or an icon by width);
   the main date and date select use a preset select plus a range picker (v1 `DiCalendar`); the point menu opens on a
   left click (v1: right click, which Highcharts only reports with a module) and has only the filter items until M4.
@@ -219,13 +224,16 @@ Decisions (M4a):
   dashboard's controls: it isn't shared, and Reset Filters leaves it (v1 too). It is lost when the chart unmounts (a
   tab switch), as v1 lost it on reload.
 - **Point menu** opens on a right click on any point, like v1, plus a left click on series points (M3b). Pie slices keep
-  their left click as cross filter.
+  their left click as cross filter. A right click on a table's cell opens it too, without "Use as a filter": v1 showed
+  that on collapse tables, where it filtered nothing.
 - **Drill down** offers the text and date columns of the dimension's table, without those already drilled (v1);
   charts on ad hoc SQL tables get none (v1 parsed the SQL for a schema). Map charts wait for geo areas.
-- **Export** sends every row (`from`/`size` -1). v1 sent a table's first page bounds, which the server ignored.
-- **Not ported**: v1's zoom and drilldown icons in the action bar (`enable_icon_zoom`, `is_enable_drilldown`), and
-  the widget-level "Use as a filter" / "Drill down" that ask for a value first (`DimensionPicker`): the point menu
-  covers both.
+- **Export** sends every row (`from`/`size` -1). v1 sent a table's first page bounds, which the server ignored. A pivot
+  table's file has every row group, one line per row and column (v1 too); no file has the hidden columns that
+  conditional formatting queries.
+- **Action bar**: v1's zoom and drilldown icons show when the chart's options turn them on (`enable_icon_zoom`,
+  `is_enable_drilldown`). Without a clicked point, "Use as a filter" and "Drill through" in the card's menu ask for a
+  value first (v1 `DimensionPicker`).
 
 Decisions (M4b):
 
@@ -243,8 +251,9 @@ Decisions (M4b):
   `yyyy-MM-dd HH:mm:ss`.
 - **Drill through** carries the dashboard's header filters plus the clicked value: `in` for text, `equal` for numbers,
   two bounds for a histogram bin, nothing for bubbles. Dates get no filter: the chart groups them by a date function
-  the filter can't hold. Disabled for tab filters (v1). The listing is the server's: dashboards with a filter widget
-  on one of the carried fields, the current one excluded.
+  the filter can't hold. A table's cell carries its own value on its own column, unless it is a date or an aggregate (v1
+  carried nothing from tables). Disabled for tab filters (v1). The listing is the server's: dashboards with a filter
+  widget on one of the carried fields, the current one excluded.
 
 Decisions (M5a):
 
@@ -370,8 +379,7 @@ Decisions (M7e):
   the theme's tab backgrounds, the defaults of the Config tab dialog. Choice labels follow `options.textColor` like v1,
   so a filter without one shows white labels.
 - **Left**: submenus (date function, drill down) in antd's look, column charts' y-axis steps (v1 20M, v2 25M on
-  Revenue by region), table per-field formatting, conditional colours and totals; a dashboard saved with a dark theme
-  was not checked end to end.
+  Revenue by region); a dashboard saved with a dark theme was not checked end to end.
 
 Decisions (M8, 2026-11-17, checked in headless Chromium against the local backend):
 
@@ -434,9 +442,9 @@ Suggested order: the common series charts (Column/Bar/Line/Area/Pie) and Kpi, th
 | Feature | v1 location | Size | Status |
 |---|---|---|---|
 | Dashboard edit mode (layout, add/remove/resize widgets, settings) | `screens/dashboard-detail` | (see above) | Done (M6); adding or configuring a chart and its inner filter with ChartBuilder (CB5) |
-| Chart builder | `screens/chart-builder`, `screens/dashboard-detail/components/data-builder-modal` | 53 | In progress: plan, decisions and steps (CB0 to CB8) in [`CHART_BUILDER.md`](CHART_BUILDER.md); CB0 to CB6, CB7a, CB7b1 to CB7b4, CB7c, CB7e1 (Funnel, Pyramid, Variable Pie, Parliament), CB7g (Drilldown Column, Bar, Pie) and CB8 done |
+| Chart builder | `screens/chart-builder`, `screens/dashboard-detail/components/data-builder-modal` | 53 | In progress: plan, decisions and steps (CB0 to CB8) in [`CHART_BUILDER.md`](CHART_BUILDER.md); CB0 to CB6, CB7a, CB7b1 to CB7b4, CB7c, CB7d, CB7e1 (Funnel, Pyramid, Variable Pie, Parliament), CB7e2 (Word Cloud), CB7f1 (Wind rose), CB7g (Drilldown Column, Bar, Pie) and CB8 done. Left: the other chart types |
 | Query/Viz setting resolvers and handlers | `src/shared/resolver`, `src/shared/module/ChartBuilderModule.ts`, `web/docs/CREATE_CHART_FLOW.md` | – | Done for the chart types in scope (CB1, `core/chart-builder`) |
-| Chart settings (Settings tab) | `src/shared/settings` | 140 | Done with ChartBuilder (CB6) for the chart types it builds; the table's style tabs, field and conditional formatting done (CB7b1, CB7b2), the collapse table's (CB7b3) and the pivot table's, with its Total tab (CB7b4); the stacked charts' (series names, Stack tab) and the lollipop's (series tabs) (CB7c) |
+| Chart settings (Settings tab) | `src/shared/settings` | 140 | Done with ChartBuilder (CB6) for the chart types it builds; the table's style tabs, field and conditional formatting done (CB7b1, CB7b2), the collapse table's (CB7b3) and the pivot table's, with its Total tab and formatting on the total row (CB7b4); the stacked charts' (series names, Stack tab) and the lollipop's (series tabs) (CB7c) |
 
 #### Notes for wiring the grid
 
@@ -513,7 +521,7 @@ Port only if still needed. Decide before starting.
 | Lake house | `screens/lake-house`, `di-core/lake-house` | 10 + 33 | `VUE_APP_IS_DISABLE_LAKE_HOUSE: true`. **Won't migrate** (decided 2026-10-22). It was the only v1 user of byte-level upload progress, so v2 has no XHR upload helper |
 | CDP, tracking profile | `screens/tracking-profile`, `di-core/tracking` | 17 + 14 | `VUE_APP_IS_DISABLE_CDP: true` |
 | Shopify integration | routes `/shopify`, `/shopify/redirect` | – | |
-| Chat bot (OpenAI) | `src/shared/components/chat`, `di-core/chat-bot` | – | |
+| Chat bot (OpenAI) | `src/shared/components/chat`, `di-core/chat-bot` | – | A project of its own, with what needs it: AI prompts (ChartBuilder's "Describe your chart...", the query editor's), Copy to assistant, Summarize, Forecast |
 | Mail builder | `screens/mail-builder` | 0 | Empty in v1 |
 
 ## Definition of done (per feature)

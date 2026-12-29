@@ -1,5 +1,6 @@
 import { ChartType } from '@/core/chart-builder/chartType';
 import { SettingsCollapse } from '@/shared/settings/SettingsCollapse';
+import type { TableNode } from '../field-tree/fieldTree.utils';
 import { CollapseTab } from './table/CollapseTab';
 import { ConditionalFormattingTab } from './table/ConditionalFormattingTab';
 import { FieldFormattingTab } from './table/FieldFormattingTab';
@@ -32,9 +33,13 @@ interface TableSettingsViewProps extends TabProps {
   columns: FormattingChoices;
   /** Whether rows expand, which the Collapsed And Expanded tab colors. */
   collapsible: boolean;
+  /** The builder's tables, whose fields the conditional formatting can read. */
+  tables: readonly TableNode[];
+  /** Whether the table's query groups. */
+  grouped: boolean;
 }
 
-export function TableSettingsView({ viz, onChange, chartType, columns, collapsible }: TableSettingsViewProps) {
+export function TableSettingsView({ viz, onChange, chartType, columns, collapsible, tables, grouped }: TableSettingsViewProps) {
   const tab = { viz, onChange };
   const pivot = chartType === ChartType.PivotTable;
   const items = [
@@ -45,9 +50,9 @@ export function TableSettingsView({ viz, onChange, chartType, columns, collapsib
     { key: 'values', label: 'Values', children: <TableValuesTab {...tab} /> },
     ...(collapsible ? [{ key: 'collapse', label: 'Collapsed And Expanded', children: <CollapseTab {...tab} /> }] : []),
     ...(pivot ? [{ key: 'total', label: 'Total', children: <TotalTab {...tab} /> }] : []),
-    ...(columns.field.length > 0 ? [{ key: 'field-formatting', label: 'Field formatting', children: <FieldFormattingTab {...tab} columns={columns.field} /> }] : []),
+    ...(columns.field.length > 0 ? [{ key: 'field-formatting', label: 'Field formatting', children: <FieldFormattingTab {...tab} columns={columns.field} totals={pivot} /> }] : []),
     ...(columns.conditional.length > 0
-      ? [{ key: 'conditional-formatting', label: 'Conditional formatting', children: <ConditionalFormattingTab {...tab} columns={columns.conditional} /> }]
+      ? [{ key: 'conditional-formatting', label: 'Conditional formatting', children: <ConditionalFormattingTab {...tab} columns={columns.conditional} chartType={chartType} tables={tables} grouped={grouped} /> }]
       : []),
     { key: 'background', label: 'Background', children: <BackgroundTab {...tab} /> },
     { key: 'tooltip', label: 'Tooltip', children: <TableTooltipTab {...tab} /> },

@@ -1,7 +1,8 @@
+import type { ReactNode } from 'react';
 import type { DataBar } from './tableFormatting.utils';
 
 export interface CellIcon {
-  icon: string;
+  icon: ReactNode;
   /** v1 icon layout: `left`, `right` of the text, or `only_icon`. */
   layout: string;
   /** v1 icon alignment: `top`, `center`, `bottom`. */
@@ -17,6 +18,8 @@ export function TableCellContent({ text, bar, icon }: { text: string; bar?: Data
       {icon.icon}
     </span>
   );
+  // An icon alone stands for the value, so it is named by it.
+  const onlyIcon = icon?.layout === 'only_icon';
   return (
     <>
       {bar && (
@@ -32,9 +35,9 @@ export function TableCellContent({ text, bar, icon }: { text: string; bar?: Data
         </span>
       )}
       {icon ? (
-        <span className={`table-cell__icon-bar ${icon.layout === 'right' ? 'flex-row-reverse' : ''}`}>
+        <span className={`table-cell__icon-bar ${icon.layout === 'right' ? 'flex-row-reverse' : ''}`} {...(onlyIcon && { role: 'img', 'aria-label': text })}>
           {iconView}
-          {icon.layout !== 'only_icon' && <span className="truncate">{text}</span>}
+          {!onlyIcon && <span className="truncate">{text}</span>}
         </span>
       ) : (
         <span className="table-cell__text">{text}</span>

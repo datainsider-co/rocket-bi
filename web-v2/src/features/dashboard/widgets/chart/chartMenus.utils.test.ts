@@ -74,6 +74,18 @@ describe('chartMenuItems drill through', () => {
   });
 });
 
+describe('chartMenuItems on a table cell', () => {
+  it('has no filter item, and keeps the rest', () => {
+    const drillThrough = { dashboards: [sales], loading: false, hasMore: false };
+    const items = chartMenuItems({ ...nothing, value: 'Asia', canFilter: false, drillThrough, canExport: true }, handlers());
+    expect(keys(items)).toEqual(['drill-through', 'csv', 'xlsx']);
+  });
+
+  it('asks for no value to filter by either', () => {
+    expect(keys(chartMenuItems({ ...nothing, canFilter: false, pickFor: ['filter', 'drill-through'] }, handlers()))).toEqual(['pick:drill-through']);
+  });
+});
+
 describe('chartMenuItems on the card', () => {
   it('asks for a value before filtering or drilling through, in v1 order', () => {
     const on = handlers();

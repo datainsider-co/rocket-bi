@@ -1,6 +1,6 @@
 import type { JsonObject } from '@/core/json/json';
 import { conditionBody, FilterCondition, isFilterCondition } from '@/core/query/internalFilter';
-import { ConditionFamilyType, type ConditionData } from './ConditionData';
+import { ConditionFamilyType, hasConditionField, type ConditionData } from './ConditionData';
 
 const C = FilterCondition;
 
@@ -77,11 +77,12 @@ function fieldConditionOf(data: ConditionData, values: Pick<ConditionData, 'firs
 
 /**
  * One condition of the Filter zone as a backend condition (v1 `DiConditionResolver.buildCondition`), or `undefined`
- * while it lacks its values. A condition on a chart control is a `dynamic_condition`: its base condition holds
+ * while it lacks its column or its values. A condition on a chart control is a `dynamic_condition`: its base condition holds
  * placeholder values (v1 `DynamicConditionBuilder`) until the control fills `final_condition` at query time. v1 lost
  * the nested column's `get_array_element` on those; v2 keeps it on the base condition.
  */
 export function conditionOf(data: ConditionData): JsonObject | undefined {
+  if (!hasConditionField(data)) return undefined;
   if (data.controlId === undefined) return fieldConditionOf(data, data);
   const base = fieldConditionOf(data, { firstValue: '0', secondValue: '0', allValues: ['0', '0'] });
   return (

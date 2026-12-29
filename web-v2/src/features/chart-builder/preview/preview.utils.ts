@@ -1,3 +1,4 @@
+import { omit } from 'lodash-es';
 import { chartSizeOf } from '@/core/chart-builder/chartWidget';
 import type { JsonObject } from '@/core/json/json';
 
@@ -10,4 +11,12 @@ const CARD_GAP = 16;
 export function previewCardSize(setting: JsonObject): { width: number; height: number } {
   const [columns, rows] = chartSizeOf(setting);
   return { width: columns * CELL_WIDTH - CARD_GAP, height: rows * CELL_HEIGHT - CARD_GAP };
+}
+
+/**
+ * The setting without how the chart looks: without its options and the formatters made from them. While it stays equal,
+ * the preview keeps its page and sort.
+ */
+export function settingWithoutLook(setting: JsonObject): JsonObject {
+  return omit(setting, ['options', 'formatters']);
 }

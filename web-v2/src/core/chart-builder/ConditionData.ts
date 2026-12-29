@@ -13,7 +13,8 @@ export const ConditionFamilyType = {
 /**
  * One condition of the builder's Filter zone (v1 `ConditionData`), as stored in `extra_data.filters`. `subType` is the
  * condition's v1 name (`in`, `between`, ...). A condition with `controlId` takes its values from that chart control;
- * its `allValues` are then the control's value types, not values.
+ * its `allValues` are then the control's value types, not values. Dropped from a control, it has an empty `field` until
+ * its column is picked (`hasConditionField`).
  */
 export interface ConditionData {
   readonly id: number;
@@ -34,6 +35,16 @@ export interface ConditionData {
   readonly filterModeSelected: string;
   readonly currentOptionSelected: string;
   readonly controlId?: number;
+}
+
+/** Whether the condition's column is picked; v1 and v2 also save conditions still without one. */
+export function hasConditionField(data: ConditionData): boolean {
+  return Object.keys(data.field).length > 0;
+}
+
+/** What the condition is called: its column, or what it still asks for (v1 `ChangeFieldButton`). */
+export function conditionNameOf(data: ConditionData): string {
+  return hasConditionField(data) ? (data.columnName ?? '') : 'Select field';
 }
 
 function optionalString(json: JsonObject, key: string): string | undefined {
@@ -61,6 +72,7 @@ export function conditionDataFromJson(value: unknown): ConditionData {
   });
 }
 
+/** Without its column a condition is saved with an empty `field`: v1 leaves the key out, and then can't open the chart. */
 export function conditionDataToJson(data: ConditionData): JsonObject {
   return withoutUndefined<JsonObject>({
     id: data.id,
@@ -123,5 +135,36 @@ export function newConditionData({ id, groupId, field, columnName, tableName, is
     currentInputType: inputOf(family, condition),
     filterModeSelected: 'range',
     currentOptionSelected: condition
+  };
+}
+
+export interface NewControlConditionInput {
+  readonly id: number;
+  readonly groupId: number;
+  readonly controlId: number;
+}
+
+/**
+ * A chart control just dropped into the Filter zone (v1 `FilterDraggable.createConditionNodeFrom`): it takes its values
+ * from the control, and still asks for the column to compare them with.
+ */
+export function newControlCondition({ id, groupId, controlId }: NewControlConditionInput): ConditionData {
+  const condition = defaultCondition(ConditionFamily.String);
+  return {
+    id,
+    groupId,
+    field: {},
+    tableName: '',
+    columnName: '',
+    isNested: false,
+    familyType: ConditionFamilyType.String,
+    subType: condition,
+    firstValue: '',
+    secondValue: '',
+    allValues: [],
+    currentInputType: inputOf(ConditionFamily.String, condition),
+    filterModeSelected: 'range',
+    currentOptionSelected: condition,
+    controlId
   };
 }

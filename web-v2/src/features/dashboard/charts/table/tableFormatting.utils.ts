@@ -1,7 +1,9 @@
 import type { CSSProperties } from 'react';
 import { asArray, asRecord, asString, isRecord, type JsonObject } from '@/core/json/json';
-import type { MinMaxValue } from '@/core/query/VisualizationResponse';
+import { readsOwnCell, type FormatterType } from '@/core/chart-builder/formatterColumns';
+import type { MinMaxValue, TableHeader } from '@/core/query/VisualizationResponse';
 import { vizKey, type VizOptions } from '@/core/query/vizOptions';
+import { isSameField } from '@/core/schema/fieldKeys';
 import { createNumberFormat, DisplayUnit } from '../numberFormat';
 import type { CellNumberFormat } from './table.utils';
 
@@ -29,16 +31,19 @@ export function fieldNumberFormat(options: VizOptions, label: string): CellNumbe
   });
 }
 
+/** The key that applies a column's formatting to each part of the table. */
+const APPLY_KEYS = { values: 'applyValues', header: 'applyHeader', totals: 'applyTotals' } as const;
+
 /**
- * The column's colors and alignment, on its values or its header when they apply there (v1 `TableFieldStyle`). The
- * header's background and alignment go through the table's variables, which its cells read.
+ * The column's colors and alignment, on its values, its header or its total when they apply there (v1
+ * `TableFieldStyle`). The header's background and alignment go through the table's variables, which its cells read.
  */
-export function fieldCellStyle(formatting: JsonObject | undefined, part: 'values' | 'header'): CSSProperties | undefined {
-  if (!formatting || formatting[part === 'values' ? 'applyValues' : 'applyHeader'] !== true) return undefined;
+export function fieldCellStyle(formatting: JsonObject | undefined, part: keyof typeof APPLY_KEYS): CSSProperties | undefined {
+  if (!formatting || formatting[APPLY_KEYS[part]] !== true) return undefined;
   const entries: [string, string][] = [
     ['color', asString(asRecord(formatting['style'])['color'])],
-    [part === 'values' ? 'backgroundColor' : '--ft-header-bg', asString(formatting['backgroundColor'])],
-    [part === 'values' ? 'textAlign' : '--ft-header-align', asString(formatting['align'])]
+    [part === 'header' ? '--ft-header-bg' : 'backgroundColor', asString(formatting['backgroundColor'])],
+    [part === 'header' ? '--ft-header-align' : 'textAlign', asString(formatting['align'])]
   ];
   return Object.fromEntries(entries.filter(([, value]) => value !== '')) as CSSProperties;
 }
@@ -59,29 +64,37 @@ export function conditionalFormattingOf(options: VizOptions, label: string): Jso
   return isRecord(formatting) ? formatting : undefined;
 }
 
-function sameField(first: unknown, second: unknown): boolean {
-  const key = (field: unknown) => {
-    const record = asRecord(field);
-    return ['db', 'tbl', 'field'].map(part => asString(record[`${part}Name`] ?? record[`${part}_name`])).join('.');
-  };
-  return isRecord(first) && isRecord(second) && key(first) === key(second);
+/** A formatting that is on. */
+export function enabledFormattingOf(formatting: JsonObject | undefined, type: FormatterType): JsonObject | undefined {
+  const config = formatting?.[type];
+  return isRecord(config) && config['enabled'] === true ? config : undefined;
+}
+
+/** Whether a formatting applies to the values or to the totals, by its "Apply to". */
+export function formattingAppliesTo({ applyTo }: JsonObject, part: 'values' | 'totals'): boolean {
+  return part === 'values' ? applyTo !== 'totals_only' : applyTo === 'totals_only' || applyTo === 'value_and_total';
+}
+
+/** A column's total, as text; `null` for an empty one, which the server writes as the text "null", `undefined` without one. */
+export function totalValueOf({ total }: Pick<TableHeader, 'total'>): string | null | undefined {
+  return total === 'null' ? null : total;
 }
 
 /**
- * A background, font color or icon formatting v2 can compute from the cell itself: on, on the column's own field, by a
- * scale or rules, applied to values. v1 asked the server for extra columns, which a flatten table never returns, so v1
- * drew none of them.
+ * A formatting v2 can compute from the cell itself, on the column's own field: by a scale or rules, or by field value
+ * when the cell shows the field and not a count of it. The others need a hidden column of the query
+ * (`formatterHeaders.utils.ts`).
  */
-export function ownCellFormatting(formatting: JsonObject | undefined, type: 'backgroundColor' | 'color' | 'icon', columnField: unknown): JsonObject | undefined {
-  const config = formatting?.[type];
-  if (!isRecord(config) || config['enabled'] !== true) return undefined;
-  if (config['applyTo'] === 'totals_only' || config['formatType'] === 'fieldValue') return undefined;
-  return sameField(config['baseOnField'], columnField) ? config : undefined;
+export function ownCellFormatting(formatting: JsonObject | undefined, type: FormatterType, columnFunction: JsonObject): JsonObject | undefined {
+  const config = enabledFormattingOf(formatting, type);
+  if (!config) return undefined;
+  if (config['formatType'] === 'fieldValue') return readsOwnCell(config, columnFunction) ? config : undefined;
+  return isSameField(config['baseOnField'], columnFunction['field']) ? config : undefined;
 }
 
-/** v1 `lodash.toNumber`: empty and null count as 0, text as NaN. */
+/** v1 `lodash.toNumber`: empty and null count as 0; text and a missing cell (`undefined`) as NaN. */
 function toNumber(value: unknown): number {
-  if (value === null || value === undefined || value === '') return 0;
+  if (value === null || value === '') return 0;
   return typeof value === 'number' ? value : Number(value);
 }
 
@@ -157,7 +170,8 @@ function conditionMatches(condition: JsonObject, current: number): boolean {
 
 /**
  * The first rule the cell matches (v1 `RuleResolver`), its value (a color or an icon). Percent rules compare the cell's
- * place between the column's min and max. `blank` matches what isn't a number; like v1, empty cells count as 0.
+ * place between the column's min and max. `blank` matches what isn't a number: text, and a cell
+ * missing from its record, which is how the server sends null. Like v1, an empty text counts as 0.
  */
 export function matchRule(value: unknown, rules: readonly unknown[], range: ColumnRange | undefined): string | undefined {
   const number = toNumber(value);
@@ -188,6 +202,12 @@ export function cellColor(value: unknown, config: JsonObject, range: ColumnRange
   return config['formatType'] === 'rules' ? matchRule(value, rulesOf(config, 'color'), range) : scaleColor(value, asRecord(config['scale']), range);
 }
 
+/** The color or icon a formatting gives a cell or a total from the value it reads: by its scale or rules, or the value itself. */
+export function formatterCell(config: JsonObject, type: 'color' | 'icon', value: unknown, range: ColumnRange | undefined): string | undefined {
+  if (config['formatType'] === 'fieldValue') return value === null || value === undefined || value === '' ? undefined : String(value);
+  return type === 'icon' ? matchRule(value, rulesOf(config, 'icon'), range) : cellColor(value, config, range);
+}
+
 /** Bars as percents of the cell; the axis sits on the left of the positive bar (right of the negative one when mirrored). */
 export interface DataBar {
   positive: { left: number; width: number };
@@ -199,10 +219,13 @@ export interface DataBar {
   rightToLeft: boolean;
 }
 
-/** v1 data bar: negative values grow from the axis one way, positive ones the other, scaled by min and max. */
+/**
+ * v1 data bar: negative values grow from the axis one way, positive ones the other, scaled by min and max. A missing cell
+ * has the axis only.
+ */
 export function dataBarOf(value: unknown, config: JsonObject, range: ColumnRange | undefined): DataBar | undefined {
   if (config['enabled'] !== true) return undefined;
-  const number = toNumber(value);
+  const number = toNumber(value ?? 0);
   if (Number.isNaN(number)) return undefined;
   const min = bound(asRecord(config['min']), range?.min ?? 0);
   const max = bound(asRecord(config['max']), range?.max ?? 0);

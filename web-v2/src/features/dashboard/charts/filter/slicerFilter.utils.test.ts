@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TableResponse } from '@/core/query/VisualizationResponse';
-import { slicerBounds, slicerKind, slicerRangeOf, slicerToControl } from './slicerFilter.utils';
+import { dayAt, dayIndexOf, slicerBounds, slicerKind, slicerRangeOf, slicerToControl } from './slicerFilter.utils';
 
 const column = (fieldType: string, scalar?: string) => ({
   values: [{ function: { class_name: 'min', field: { field_type: fieldType }, ...(scalar && { scalar_function: { class_name: scalar } }) } }]
@@ -31,6 +31,12 @@ describe('slicerBounds', () => {
     expect(slicerBounds(table([]), {}, 'number')).toEqual([0, 0]);
     expect(slicerBounds(table([]), { from: { value: 5 } }, 'number')).toEqual([5, 5]);
   });
+
+  it('reads the dates of a slicer without column, stored as millis', () => {
+    const from = new Date(2026, 0, 1).getTime();
+    const to = new Date(2026, 4, 10, 23, 59, 59, 999).getTime();
+    expect(slicerBounds(table([]), { from: { value: from }, to: { value: to } }, 'date')).toEqual([from, to]);
+  });
 });
 
 describe('slicerRangeOf', () => {
@@ -49,9 +55,42 @@ describe('slicerRangeOf', () => {
   });
 });
 
+describe('dayIndexOf / dayAt', () => {
+  const first = new Date(2026, 0, 1, 13, 20).getTime();
+
+  it.each([
+    ['the first day, before the first time', new Date(2026, 0, 1), 0],
+    ['the first day, at its end', new Date(2026, 0, 1, 23, 59, 59, 999), 0],
+    ['the next day', new Date(2026, 0, 2), 1],
+    ['the day before', new Date(2025, 11, 31, 23, 59), -1],
+    ['another season', new Date(2026, 6, 1, 8), 181]
+  ])('counts %s', (_, time, index) => {
+    expect(dayIndexOf(time.getTime(), first)).toBe(index);
+  });
+
+  it('finds the start of each day of a year, clock changes included', () => {
+    for (let index = 0; index <= 365; index++) {
+      const start = dayAt(index, first);
+      expect(start).toBe(new Date(2026, 0, 1 + index).getTime());
+      expect(dayIndexOf(start, first)).toBe(index);
+    }
+  });
+});
+
 describe('slicerToControl', () => {
   it('clears a range covering everything', () => {
     expect(slicerToControl([0, 100], [0, 100], 'number')).toEqual({});
+  });
+
+  it.each([
+    ['the end of the last day', new Date(2026, 4, 10, 23, 59, 59, 999)],
+    ['the afternoon', new Date(2026, 4, 10, 16, 45)]
+  ])('clears dates from the first day to the last, whose bound is in %s', (_, last) => {
+    const bounds = [new Date(2026, 0, 1, 9).getTime(), last.getTime()] as const;
+    const picked = (from: number, to: number) => [new Date(2026, 0, from).getTime(), new Date(2026, 4, to).getTime()] as const;
+    expect(slicerToControl(picked(1, 10), bounds, 'date')).toEqual({});
+    expect(slicerToControl(picked(2, 10), bounds, 'date')).toEqual({ min_value: ['2026-01-02 00:00:00'], max_value: ['2026-05-10 23:59:59'] });
+    expect(slicerToControl(picked(1, 9), bounds, 'date')).toEqual({ min_value: ['2026-01-01 00:00:00'], max_value: ['2026-05-09 23:59:59'] });
   });
 
   it('sends numbers as they are and dates as whole days', () => {

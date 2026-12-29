@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type Highcharts from 'highcharts';
-import { asArray, getPath, asString } from '@/core/json/json';
+import { asArray, getPath, asString, type JsonObject } from '@/core/json/json';
 import type { DrilldownStep } from '@/core/query/drilldown';
 import type { Paging } from '@/core/query/QueryRequest';
 import type { TableSort } from '@/core/query/tableSort';
@@ -17,9 +17,10 @@ import './drillPath.css';
 import { buildKpi } from './kpi/kpi.utils';
 import { KpiDateRange, type KpiDateRangeProps } from './kpi/KpiDateRange';
 import { KpiView } from './kpi/KpiView';
-import { headerColumnOf, tableNumberFormat } from './table/table.utils';
+import { cellColumnOf, headerColumnOf, tableNumberFormat, type OnCellMenu } from './table/table.utils';
 import { tableLookOf } from './table/tableStyle.utils';
 import { columnDecorationsOf } from './table/columnDecorations';
+import { splitFormatterHeaders } from './table/formatterHeaders.utils';
 import { isCollapseTableSetting } from './table/collapseTable.utils';
 import { CollapseTable } from './table/CollapseTable';
 import { PivotTable } from './table/PivotTable';
@@ -44,6 +45,8 @@ export interface TablePaging {
   onSortChange: (sort: TableSort | undefined) => void;
   /** How a pivot table row loads the rows under it (`useSubRowQuery`). */
   subRows?: SubRowQuery;
+  /** The setting the rows were queried with, tab controls' picks in place of the columns they control; the widget's by default. */
+  setting?: JsonObject;
 }
 
 /** The chart as a control for others (v1 cross filter). */
@@ -53,6 +56,8 @@ export interface CrossFilter {
   onSelect: (selected: string[]) => void;
   /** Opens the point menu for a value: a click on a series point, a right click on any point. */
   onPointMenu: (value: string, position: { x: number; y: number }) => void;
+  /** Opens the menu of a table's cell on a right click; without it the click goes on to the card. */
+  onCellMenu?: OnCellMenu;
 }
 
 /** The value a point stands for: a pie slice's name, a series point's category. */
@@ -104,7 +109,7 @@ function chartErrorOf(viz: ChartViz, response: VisualizationResponse): string | 
  * ported yet say so instead of failing. Filters go through `FilterRenderer`.
  */
 export function ChartRenderer({ widget, viz, response, themeColors, table, crossFilter, kpi, drillPath }: ChartRendererProps) {
-  const { selected, onSelect, onPointMenu } = crossFilter;
+  const { selected, onSelect, onPointMenu, onCellMenu } = crossFilter;
   const highchartsOptions = useMemo(() => {
     if (SERIES_CLASSES.has(viz.className) && response.kind === 'series_one') {
       const scalarFunction = asString(getPath(widget.setting, ['x_axis', 'function', 'scalar_function', 'class_name']));
@@ -133,12 +138,25 @@ export function ChartRenderer({ widget, viz, response, themeColors, table, cross
   }, [viz, response, themeColors, widget.setting, selected, onSelect, onPointMenu]);
   const tableFormat = useMemo(() => tableNumberFormat(viz.options), [viz.options]);
   const tableLook = useMemo(() => tableLookOf(viz.options), [viz.options]);
-  const minMaxValues = response.kind === 'json_table' ? response.minMaxValues : undefined;
+  const tableData = useMemo(() => {
+    if (response.kind !== 'json_table') return undefined;
+    const { headers, formatterOf } = splitFormatterHeaders(response.headers);
+    return { response: { ...response, headers }, formatterOf };
+  }, [response]);
+  const queriedSetting = table.setting ?? widget.setting;
   const decorate = useMemo(
-    () => columnDecorationsOf({ options: viz.options, columnOf: headerColumnOf(widget.setting), minMaxValues }),
-    [viz.options, widget.setting, minMaxValues]
+    () =>
+      columnDecorationsOf({
+        options: viz.options,
+        columnOf: headerColumnOf(queriedSetting),
+        minMaxValues: tableData?.response.minMaxValues,
+        formatters: asArray(queriedSetting['formatters']),
+        formatterOf: tableData?.formatterOf
+      }),
+    [viz.options, queriedSetting, tableData]
   );
   const tableColumns = useMemo(() => asArray(widget.setting['columns']), [widget.setting]);
+  const columnOfCell = useMemo(() => cellColumnOf(queriedSetting), [queriedSetting]);
 
   const steps = drillPath?.steps ?? NO_STEPS;
   const chartOptions = useMemo(() => highchartsOptions && withDrillPath(highchartsOptions, steps), [highchartsOptions, steps]);
@@ -172,18 +190,20 @@ export function ChartRenderer({ widget, viz, response, themeColors, table, cross
     const dateRange = kpi?.dateRange && <KpiDateRange {...kpi.dateRange} />;
     return <KpiView kpi={buildKpi(viz.options, response, kpi?.trend)} dateRange={dateRange} />;
   }
-  if (response.kind === 'json_table') {
+  if (tableData) {
     const tableProps = {
       title: titleText(viz.options.title),
       subtitle: titleText(viz.options.subtitle),
-      response,
+      response: tableData.response,
       paging: table.paging,
       onPageChange: table.onPageChange,
       sort: table.sort,
       onSortChange: table.onSortChange,
       numberFormat: tableFormat,
       look: tableLook,
-      decorate
+      decorate,
+      cellColumnOf: columnOfCell,
+      onCellMenu
     };
     if (isPivotTableSetting(widget.setting)) return <PivotTable {...tableProps} setting={widget.setting} options={viz.options} subRows={table.subRows} />;
     return isCollapseTableSetting(widget.setting) ? <CollapseTable {...tableProps} columns={tableColumns} /> : <FlattenTableView {...tableProps} />;

@@ -8,18 +8,23 @@ interface FieldMenuViewProps {
   tables: readonly TableNode[];
   accepts?: FieldFilter;
   onPick: (field: DroppedField) => void;
+  /** Opens the menu from outside; without it, only a click on `children` does. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   /** What opens the menu on click. */
   children: ReactElement;
 }
 
 /** Picks a field from a menu of tables (v1 `SelectFieldContext`), instead of dragging it from the tree. */
-export function FieldMenuView({ tables, accepts = anyField, onPick, children }: FieldMenuViewProps) {
+export function FieldMenuView({ tables, accepts = anyField, onPick, open, onOpenChange, children }: FieldMenuViewProps) {
   const items = fieldMenuItems(tables, accepts);
   return (
     <Dropdown
       trigger={['click']}
       classNames={{ root: 'builder-field-menu' }}
       disabled={items.length === 0}
+      open={open && items.length > 0}
+      onOpenChange={onOpenChange}
       menu={{
         items,
         onClick: ({ key }) => {

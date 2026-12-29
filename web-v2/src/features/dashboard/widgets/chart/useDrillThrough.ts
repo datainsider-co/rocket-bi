@@ -14,6 +14,8 @@ const openInNewTab = (url: string) => void window.open(url, '_blank');
 interface DrillThroughOptions {
   /** Off, the chart has no drill through and nothing is asked. */
   enabled?: boolean;
+  /** The column of a clicked table cell, which the value is on; the chart's dimension by default. */
+  column?: JsonObject;
   open?: (url: string) => void;
 }
 
@@ -25,7 +27,7 @@ export function useDrillThrough(
   setting: JsonObject,
   value: string | undefined,
   dashboardId: number,
-  { enabled: available = true, open = openInNewTab }: DrillThroughOptions = {}
+  { enabled: available = true, column, open = openInNewTab }: DrillThroughOptions = {}
 ) {
   const service = useDi(DashboardService);
   const { headerFilters } = useDashboardControls();
@@ -33,8 +35,8 @@ export function useDrillThrough(
   const enabled = available && value !== undefined && canDrillThrough(setting);
 
   const filters = useMemo(
-    () => (enabled ? carriedFilters(headerFilters, drillThroughFilters(setting, value)) : []),
-    [enabled, headerFilters, setting, value]
+    () => (enabled ? carriedFilters(headerFilters, drillThroughFilters(setting, value, column)) : []),
+    [enabled, headerFilters, setting, value, column]
   );
   const fields = useMemo(() => filterFields(filters), [filters]);
   const query = useInfiniteQuery({

@@ -59,7 +59,7 @@ function Playground({ status }: { status: DatabaseTreeModel['data']['status'] })
   };
   return (
     <div className="h-[560px] w-[340px] bg-[#f2f2f7] p-2">
-      <DatabaseTreeView model={model} selection={{ dbName: sample.name, tableName: 'sales' }} handlers={HANDLERS} />
+      <DatabaseTreeView model={model} selection={{ dbName: sample.name, tableName: 'sales' }} handlers={HANDLERS} canCreate />
     </div>
   );
 }

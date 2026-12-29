@@ -4,7 +4,7 @@ import { responseHasData } from '@/core/query/VisualizationResponse';
 import { EmptyData } from '@/shared/status/EmptyData';
 import { ErrorState } from '@/shared/status/ErrorState';
 import { Loading } from '@/shared/status/Loading';
-import { ChartRenderer } from '../../charts/ChartRenderer';
+import { ChartRenderer, type CrossFilter } from '../../charts/ChartRenderer';
 import { FilterRenderer, isFilterViz } from '../../charts/filter/FilterRenderer';
 import { Popover } from 'antd';
 import { DrillPanel } from './DrillPanel';
@@ -17,13 +17,15 @@ interface ChartWidgetViewProps {
   dashboardId: number;
   themeColors: readonly string[];
   chart: ChartWidgetState;
+  /** Opens a table cell's menu; none while the dashboard is edited, like the card's. */
+  onCellMenu?: CrossFilter['onCellMenu'];
 }
 
 /**
  * v1 `ChartHolder` body in its `StatusWidget`: loading, error with Try Again, the empty icon for a queried chart
  * without data, then the chart or the filter, under a veil while its next data loads.
  */
-export function ChartWidgetView({ widget, dashboardId, themeColors, chart }: ChartWidgetViewProps) {
+export function ChartWidgetView({ widget, dashboardId, themeColors, chart, onCellMenu }: ChartWidgetViewProps) {
   const { data } = chart;
 
   if (data.isPending) return <Loading />;
@@ -58,7 +60,16 @@ export function ChartWidgetView({ widget, dashboardId, themeColors, chart }: Cha
     }
     return (
       <>
-        <ChartRenderer widget={widget} viz={chart.viz} response={data.data} themeColors={themeColors} table={chart.table} crossFilter={chart.crossFilter} kpi={chart.kpi} drillPath={chart.drillPath} />
+        <ChartRenderer
+          widget={widget}
+          viz={chart.viz}
+          response={data.data}
+          themeColors={themeColors}
+          table={chart.table}
+          crossFilter={{ ...chart.crossFilter, onCellMenu }}
+          kpi={chart.kpi}
+          drillPath={chart.drillPath}
+        />
         <PointMenuView {...chart.pointMenu} />
         {chart.drill.panel && (
           // v1 `DrilldownSettingContextMenu`: the panel where the menu was, closed by a click outside it.

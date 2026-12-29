@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasLazyPivotRows, isPivotTableSetting, pivotColumnsOf, pivotCurrentSetting, pivotSubRowSetting } from './pivotQuery';
+import { exportSetting, FLATTEN_PIVOT_SETTING, hasLazyPivotRows, isPivotTableSetting, pivotColumnsOf, pivotCurrentSetting, pivotSubRowSetting } from './pivotQuery';
 
 const field = (name: string) => ({ class_name: 'table_field', db_name: 'sample_v2', tbl_name: 'sales', field_name: name, field_type: 'string' });
 const group = (name: string, extra: object = {}) => ({ name, function: { class_name: 'group', field: field(name), ...extra } });
@@ -44,6 +44,33 @@ describe('pivotCurrentSetting', () => {
     expect(pivotCurrentSetting(nested)).toBe(nested);
     const table = { class_name: 'table_chart_setting', rows: [group('a'), group('b')], columns: [group('c')] };
     expect(pivotCurrentSetting(table)).toBe(table);
+  });
+});
+
+describe('exportSetting', () => {
+  const formatter = { class_name: 'table_field', name: 'hidden' };
+
+  it('flattens a pivot and keeps every row group', () => {
+    const exported = exportSetting(setting);
+    expect(exported['class_name']).toBe(FLATTEN_PIVOT_SETTING);
+    expect(exported['rows']).toEqual(setting.rows);
+    expect(setting.class_name).toBe('pivot_table_chart_setting');
+  });
+
+  it('drops the hidden formatting columns of a table and of a pivot', () => {
+    const table = { class_name: 'group_table_chart_setting', formatters: [formatter] };
+    expect(exportSetting(table)).toEqual({ class_name: 'group_table_chart_setting', formatters: [] });
+    expect(table.formatters).toEqual([formatter]);
+    const pivot = { ...setting, formatters: [formatter] };
+    expect(exportSetting(pivot)).toEqual({ ...setting, class_name: FLATTEN_PIVOT_SETTING, formatters: [] });
+    expect(pivot.formatters).toEqual([formatter]);
+  });
+
+  it('returns the same object when there is nothing to change', () => {
+    const table = { class_name: 'table_chart_setting', columns: [group('a')] };
+    expect(exportSetting(table)).toBe(table);
+    const empty = { ...table, formatters: [] };
+    expect(exportSetting(empty)).toBe(empty);
   });
 });
 

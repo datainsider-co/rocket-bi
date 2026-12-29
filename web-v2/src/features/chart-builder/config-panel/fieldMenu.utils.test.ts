@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { ChartControl } from '@/core/chart-builder/chartControls';
 import { tableNodesOf } from '../field-tree/fieldTree.utils';
-import { fieldMenuItems, fieldOfKey, filterableField } from './fieldMenu.utils';
+import { controlMenuItems, controlOfKey, fieldMenuItems, fieldOfKey, filterableField } from './fieldMenu.utils';
 
 const tables = tableNodesOf([
   {
@@ -51,5 +52,28 @@ describe('fieldOfKey', () => {
   it('finds nothing for a table or an unknown key', () => {
     expect(fieldOfKey(tables, 'table:sales')).toBeUndefined();
     expect(fieldOfKey(tables, 'nope')).toBeUndefined();
+  });
+});
+
+const control = (id: number, title: string): ChartControl => ({ id, title, chartType: 'tab_filter', infoType: 'FunctionController', data: { id } });
+const controls = [control(2, 'Split by'), control(1, 'Group by')];
+
+describe('controlMenuItems', () => {
+  it('lists the controls by title', () => {
+    expect(controlMenuItems(controls)).toEqual([
+      { key: 'control:1', label: 'Group by' },
+      { key: 'control:2', label: 'Split by' }
+    ]);
+  });
+
+  it('says there are none', () => {
+    expect(controlMenuItems([])).toEqual([{ key: 'control:none', label: 'No chart controls available', disabled: true }]);
+  });
+});
+
+describe('controlOfKey', () => {
+  it('finds the control a key names, or nothing', () => {
+    expect(controlOfKey(controls, 'control:1')).toBe(controls[1]);
+    expect(controlOfKey(controls, 'control:none')).toBeUndefined();
   });
 });

@@ -39,6 +39,9 @@ export const DASH_STYLES: readonly SettingOption[] = ['Solid', 'ShortDash', 'Sho
   value: dash
 }));
 
+/** v1 `DisplayTab.widthOptions`. */
+export const LINE_WIDTHS: readonly SettingOption<number>[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(width => ({ label: String(width), value: width }));
+
 /** v1 `VerticalAlignOptions`. */
 export const VERTICAL_ALIGNS: readonly SettingOption[] = [
   { label: 'Bottom', value: 'bottom' },

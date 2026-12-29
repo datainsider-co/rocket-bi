@@ -8,7 +8,7 @@ import { isPivotPaged, leafHeaders, pivotSortable, pivotSortColumns, pivotTotals
 import { tableCellText } from './table.utils';
 import { usePivotRows } from './usePivotRows';
 
-interface PivotTableProps extends Omit<FlattenTableViewProps, 'collapse' | 'sortable' | 'totals' | 'paged' | 'wide'> {
+interface PivotTableProps extends Omit<FlattenTableViewProps, 'collapse' | 'sortable' | 'totals' | 'paged' | 'wide' | 'pinFirst'> {
   /** The chart's setting, with every row group. */
   setting: JsonObject;
   options: VizOptions;
@@ -28,9 +28,20 @@ export function PivotTable({ setting, options, subRows, sort, onSortChange, ...t
   const labels = useMemo(() => leafHeaders(response.headers).map(header => header.label), [response.headers]);
   const shownSort = useMemo(() => sortByLabel(sort, sortColumns, labels), [sort, sortColumns, labels]);
   const totals = useMemo(
-    () => pivotTotals(setting, options, response.headers, (header, value) => tableCellText(value, header, decorate?.(header).format ?? numberFormat)),
+    () =>
+      pivotTotals(
+        setting,
+        options,
+        response.headers,
+        (header, value) => tableCellText(value, header, decorate?.(header).format ?? numberFormat),
+        header => {
+          const { totalStyle: style, totalIcon: icon } = decorate?.(header) ?? {};
+          return { style, icon };
+        }
+      ),
     [setting, options, response.headers, decorate, numberFormat]
   );
+  const hasRows = isPivotPaged(setting);
   return (
     <FlattenTableView
       {...table}
@@ -40,8 +51,9 @@ export function PivotTable({ setting, options, subRows, sort, onSortChange, ...t
       collapse={collapse}
       sortable={sortable}
       totals={totals}
-      paged={isPivotPaged(setting)}
+      paged={hasRows}
       wide
+      pinFirst={hasRows}
     />
   );
 }

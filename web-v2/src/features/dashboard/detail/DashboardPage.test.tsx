@@ -197,6 +197,38 @@ describe('dashboard page', () => {
     await waitFor(() => expect(saved).toHaveBeenCalled(), SLOW);
   });
 
+  it("opens a table cell's menu on a right click, to drill through from its value", { timeout: 15_000 }, async () => {
+    stubResizeObserver();
+    const dashboards = fakeDashboardService({ get: vi.fn<DashboardService['get']>(async () => dashboardFromJson(fixture)) });
+    renderAppAt('/dashboard/v2-sample-1', fakeAuthenticationService(), [di => di.bindValue(DashboardService, dashboards)]);
+
+    await userEvent.pointer({ keys: '[MouseRight]', target: await screen.findByRole('cell', { name: 'Liberia' }, SLOW) });
+    expect(await screen.findByText('Drill through')).toBeInTheDocument();
+    expect(screen.getAllByText('Download CSV')).toHaveLength(1);
+    expect(screen.queryByText(/as a filter/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Drill down')).not.toBeInTheDocument();
+    await waitFor(() => expect(dashboards.listDrillThrough).toHaveBeenCalledWith(expect.objectContaining({ fields: [expect.objectContaining({ field_name: 'country' })] }), expect.anything()), SLOW);
+  });
+
+  it("drills through a table cell on the column a tab control put in its place", { timeout: 15_000 }, async () => {
+    stubResizeObserver();
+    const column = (name: string) => ({
+      name,
+      function: { class_name: 'select', field: { class_name: 'table_field', db_name: 'sample_v2', tbl_name: 'sales', field_name: name, field_type: 'string' } }
+    });
+    // Tab filter 8 picks the Sales table's (7) second column: country at first, in place of the stored one.
+    const settings: Record<number, object> = {
+      7: { class_name: 'table_chart_setting', columns: [column('region'), { ...column('order_priority'), dynamic_function_id: 8 }, column('item_type')] },
+      8: { class_name: 'tab_control_chart_setting', values: [column('country'), column('order_priority')] }
+    };
+    const widgets = fixture.widgets.map(widget => ({ ...widget, setting: { ...widget.setting, ...settings[widget.id] } }));
+    const dashboards = fakeDashboardService({ get: vi.fn<DashboardService['get']>(async () => dashboardFromJson({ ...fixture, widgets })) });
+    renderAppAt('/dashboard/v2-sample-1', fakeAuthenticationService(), [di => di.bindValue(DashboardService, dashboards)]);
+
+    await userEvent.pointer({ keys: '[MouseRight]', target: await screen.findByRole('cell', { name: 'Liberia' }, SLOW) });
+    await waitFor(() => expect(dashboards.listDrillThrough).toHaveBeenCalledWith(expect.objectContaining({ fields: [expect.objectContaining({ field_name: 'country' })] }), expect.anything()), SLOW);
+  });
+
   it('applies the filters of the URL to every chart, and turns one off from the header', { timeout: 15_000 }, async () => {
     const queries = fakeQueryService();
     // What v1's drill through put in `?filters=`.
@@ -390,6 +422,16 @@ describe('dashboard page', () => {
       expect(json).toMatchObject({ class_name: 'text_widget', id: -1, content: 'Quarterly notes', is_html_render: false });
       expect(position).toEqual({ row: -1, column: -1, width: 8, height: 3, zIndex: 1 });
       expect(await screen.findByText('Quarterly notes', {}, SLOW)).toBeInTheDocument();
+    });
+
+    it('opens no menu on a table cell', { timeout: 15_000 }, async () => {
+      stubResizeObserver();
+      const { dashboards } = renderEditable();
+      await startEditing();
+      await userEvent.pointer({ keys: '[MouseRight]', target: await screen.findByRole('cell', { name: 'Liberia' }, SLOW) });
+      expect(screen.queryByText('Drill through')).not.toBeInTheDocument();
+      expect(screen.queryByText('Download CSV')).not.toBeInTheDocument();
+      expect(dashboards.listDrillThrough).not.toHaveBeenCalled();
     });
 
     it('deletes a widget after asking', { timeout: 15_000 }, async () => {

@@ -1,6 +1,6 @@
 import type { TableSchema } from '@/core/schema/SchemaService';
 import type { CompletionSpec, EditorLanguage } from '@/shared/code-editor/codeEditor.utils';
-import { escapeIdentifier } from './formula.utils';
+import { escapeIdentifier } from '@/shared/schema/sqlReference.utils';
 import type { FunctionInfo } from './functionCatalog.utils';
 
 /**

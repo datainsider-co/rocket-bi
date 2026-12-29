@@ -1,4 +1,5 @@
 import { asArray, asString, isRecord, type JsonObject } from '@/core/json/json';
+import { GROUP_TABLE_SETTING } from '@/core/query/tableColumns';
 import type { TableSort } from '@/core/query/tableSort';
 import type { TableRow } from './table.utils';
 
@@ -8,8 +9,6 @@ import type { TableRow } from './table.utils';
  * other columns `<name> by <first group by column>` once there are several groups. It pages and sorts the top rows.
  */
 
-export const GROUP_TABLE_SETTING = 'group_table_chart_setting';
-
 export function isCollapseTableSetting(setting: JsonObject): boolean {
   return setting['class_name'] === GROUP_TABLE_SETTING;
 }
@@ -18,9 +17,9 @@ function childRecordsOf(record: JsonObject): JsonObject[] {
   return asArray(record['children']).filter(isRecord);
 }
 
-function treeRow(record: JsonObject, key: string): TableRow {
-  const children = childRecordsOf(record).map((child, index) => treeRow(child, `${key}-${index}`));
-  return children.length > 0 ? { key, record, children } : { key, record };
+function treeRow(record: JsonObject, key: string, depth = 0): TableRow {
+  const children = childRecordsOf(record).map((child, index) => treeRow(child, `${key}-${index}`, depth + 1));
+  return children.length > 0 ? { key, record, depth, children } : { key, record, depth };
 }
 
 /** The page's rows with their groups below them; a row without a next level has no `children`, so it can't expand. */

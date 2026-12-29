@@ -1,10 +1,15 @@
-import { cloneDeep, get, set } from 'lodash-es';
+import { cloneDeep, get, groupBy, set } from 'lodash-es';
 import type { VizChanges } from '@/core/chart-builder/vizChanges';
 import { ChartType } from '@/core/chart-builder/chartType';
 import { asArray, asRecord, asString, isRecord, type JsonObject } from '@/core/json/json';
 import { vizKey, type VizOptions } from '@/core/query/vizOptions';
 import { pivotColumnsOf } from '@/core/query/pivotQuery';
-import { isNumberType } from '@/core/schema/fieldTypes';
+import { AggregationType } from '@/core/chart-builder/FunctionData';
+import { readsOwnCell, summarizationOf, summarizationsOf } from '@/core/chart-builder/formatterColumns';
+import { databaseOf, fieldKeyOf, isSameField, tableKeyOf, tableNameOf } from '@/core/schema/fieldKeys';
+import { isNumberType, isTextType } from '@/core/schema/fieldTypes';
+import type { FieldNode, TableNode } from '../../field-tree/fieldTree.utils';
+import type { SettingOptionGroup } from '@/shared/settings/settingOption';
 import { TEXT_COLOR, type SettingOption } from '../settingOptions';
 
 /** A table's Field formatting and Conditional formatting tabs (v1 `FieldFormattingTab`, `ConditionalFormattingTab`). */
@@ -81,7 +86,7 @@ export const FIELD_DEFAULTS = { color: TEXT_COLOR, backgroundColor: '#fff', alig
 export const fieldPath = (key: string, path: string) => `fieldFormatting.${key}.${path}`;
 
 /** v1: applying the formatting to a part saves its colors and alignment as shown. */
-export function fieldApplyChanges(viz: VizOptions, key: string, part: 'applyHeader' | 'applyValues', enabled: boolean): VizChanges {
+export function fieldApplyChanges(viz: VizOptions, key: string, part: 'applyHeader' | 'applyValues' | 'applyTotals', enabled: boolean): VizChanges {
   const read = (path: string, fallback: string) => {
     const value: unknown = get(viz, fieldPath(key, path));
     return typeof value === 'string' ? value : fallback;
@@ -150,9 +155,6 @@ const ICON_STYLE_ICONS: Readonly<Record<string, readonly string[]>> = {
 
 export const ICON_STYLES: readonly SettingOption[] = Object.entries(ICON_STYLE_ICONS).map(([value, icons]) => ({ label: icons.join(' '), value }));
 
-/** The icons offered for a rule: every style's. */
-export const ICON_CHOICES: readonly SettingOption[] = [...new Set(Object.values(ICON_STYLE_ICONS).flat())].map(icon => ({ label: icon, value: icon }));
-
 /** A style's rules: equal percent bands, `>=` the lower bound and `<` the upper one, `<=` for the last. */
 export function iconStyleRules(style: string): JsonObject[] {
   const icons = ICON_STYLE_ICONS[style] ?? ICON_STYLE_ICONS['default'] ?? [];
@@ -182,6 +184,160 @@ export function defaultIconFormatting(column: ColumnChoice): JsonObject {
 export function defaultFormatting(type: FormattingType, column: ColumnChoice): JsonObject {
   if (type === 'dataBar') return defaultDataBar();
   return type === 'icon' ? defaultIconFormatting(column) : defaultColorFormatting(column);
+}
+
+// The field a formatting is based on
+
+/** A field to base a formatting on, by its `fieldKeyOf`. */
+export interface BaseFieldChoice extends SettingOption {
+  /** The title of its table. */
+  readonly table: string;
+  readonly field: JsonObject;
+}
+
+/** What the "Apply to", "Based on field" and "Summarization" of a column's formatting are picked from. */
+export interface FormattingBase {
+  readonly column: ColumnChoice;
+  /** Whether the table's query groups; one that lists rows can't summarize. */
+  readonly grouped: boolean;
+  /** The tables of the field tree, which shows one database at a time: not always the chart's. */
+  readonly tables: readonly TableNode[];
+  /** The columns whose tables the query can read; every table when left out. */
+  readonly usedBy?: readonly ColumnChoice[];
+  /** Whether the table can have a total row, for a formatting to apply to. */
+  readonly totals?: boolean;
+}
+
+/** Whether a formatting can read `field`: a field value needs a text, and a scale of listed rows a number. */
+function canBaseOn(formatType: string, field: unknown, grouped: boolean): boolean {
+  const type = asString(asRecord(field)['field_type'] ?? asRecord(field)['fieldType']);
+  if (fieldKeyOf(field) === '' || summarizationsOf(formatType, field, grouped).length === 0) return false;
+  if (formatType === 'fieldValue') return isTextType(type);
+  return formatType !== 'scale' || grouped || isNumberType(type);
+}
+
+/**
+ * The fields a formatting can be based on (v1 `databaseOptions`): of the tables of the `usedBy` columns only, when
+ * given, since a flatten table queries the field beside them; else of every table.
+ */
+export function baseFieldChoices(tables: readonly TableNode[], formatType: string, grouped: boolean, usedBy?: readonly ColumnChoice[]): BaseFieldChoice[] {
+  const used = usedBy && new Set(usedBy.map(column => tableKeyOf(column.field)));
+  const choiceOf = (table: string, path: string, { title, dropped: { field } }: FieldNode): BaseFieldChoice[] =>
+    canBaseOn(formatType, field, grouped) && (!used || used.has(tableKeyOf(field))) ? [{ label: `${path}.${title}`, value: fieldKeyOf(field), table, field }] : [];
+  return tables.flatMap(table =>
+    table.items.flatMap(item => (item.kind === 'field' ? choiceOf(table.title, table.title, item) : item.fields.flatMap(inner => choiceOf(table.title, `${table.title}.${item.title}`, inner))))
+  );
+}
+
+/**
+ * The fields the "Based on field" of `config` lists. Its own field comes first when the field tree does not have it, as
+ * for one of another database, so that it shows by its name.
+ */
+export function offeredFields(config: JsonObject, { tables, grouped, usedBy }: FormattingBase): BaseFieldChoice[] {
+  const choices = baseFieldChoices(tables, asString(config['formatType']), grouped, usedBy);
+  const field = asRecord(config['baseOnField']);
+  const key = fieldKeyOf(field);
+  if (key === '' || choices.some(choice => choice.value === key)) return choices;
+  const table = tableNameOf(field);
+  return [{ label: `${table}.${asString(field['field_name'] ?? field['fieldName'])}`, value: key, table, field }, ...choices];
+}
+
+/** The choices under their tables, as v1's dropdown listed them. */
+export function baseFieldGroups(choices: readonly BaseFieldChoice[]): SettingOptionGroup[] {
+  return Object.entries(groupBy(choices, choice => choice.table)).map(([label, fields]) => ({ label, options: fields.map(({ label: name, value }) => ({ label: name, value })) }));
+}
+
+const SUMMARIZATION_LABELS: Readonly<Record<string, string>> = {
+  sum: AggregationType.Sum,
+  avg: AggregationType.Average,
+  min: AggregationType.Minimum,
+  max: AggregationType.Maximum,
+  count: AggregationType.CountAll,
+  count_distinct: AggregationType.CountDistinct,
+  first: AggregationType.First,
+  last: AggregationType.Last,
+  select_expression: AggregationType.Expression
+};
+
+/** The functions to read the field with, none for a table that lists rows. */
+export function summarizationOptions(formatType: string, field: unknown, grouped: boolean): SettingOption[] {
+  return grouped ? summarizationsOf(formatType, field, grouped).map(value => ({ label: SUMMARIZATION_LABELS[value] ?? value, value })) : [];
+}
+
+export function defaultSummarization(formatType: string, field: unknown, grouped: boolean): string {
+  return asString(summarizationsOf(formatType, field, grouped)[0]);
+}
+
+const functionOf = (column: ColumnChoice): JsonObject => ({ class_name: column.functionClass, field: column.field });
+
+/** The Summarization of a formatting; none where it changes nothing: in listed rows, or where a plain column's cell is read as it is. */
+export function summarizationSetting(config: JsonObject, { column, grouped }: FormattingBase): { value: string; options: SettingOption[] } | undefined {
+  if (NOT_AGGREGATE.has(column.functionClass) && readsOwnCell(config, functionOf(column))) return undefined;
+  const options = summarizationOptions(asString(config['formatType']), config['baseOnField'], grouped);
+  return options.length > 0 ? { value: summarizationOf(config, grouped, functionOf(column)), options } : undefined;
+}
+
+/** v1 `selectBaseField`: another field starts from its default summarization. */
+export function withBaseField(config: JsonObject, field: JsonObject | undefined, grouped: boolean): JsonObject {
+  return { ...config, baseOnField: field, summarization: defaultSummarization(asString(config['formatType']), field, grouped) };
+}
+
+/**
+ * The field to start from: the column's own when it suits the format, else a number of the same table first. Never one
+ * of another database, which the field tree may show: that has to be picked.
+ */
+function startField(formatType: string, { column, tables, grouped, usedBy }: FormattingBase): JsonObject | undefined {
+  const byValue = formatType === 'fieldValue';
+  if ((byValue || column.numeric) && canBaseOn(formatType, column.field, grouped)) return column.field;
+  const fields = baseFieldChoices(tables, formatType, grouped, usedBy)
+    .map(choice => choice.field)
+    .filter(field => databaseOf(field) === databaseOf(column.field));
+  const inTable = (field: JsonObject) => tableKeyOf(field) === tableKeyOf(column.field);
+  const ordered = [...fields.filter(inTable), ...fields.filter(field => !inTable(field))];
+  return (byValue ? undefined : ordered.find(field => isNumberType(asString(field['field_type'])))) ?? ordered[0];
+}
+
+/** Whether the field tree shows a field's database without the field: it was removed, or renamed. */
+function isMissing(field: unknown, tables: readonly TableNode[]): boolean {
+  const fields = tables.flatMap(table => table.items.flatMap(item => (item.kind === 'field' ? [item] : item.fields))).map(node => node.dropped.field);
+  return fields.some(shown => databaseOf(shown) === databaseOf(field)) && !fields.some(shown => isSameField(shown, field));
+}
+
+/**
+ * Whether the query can read the field a formatting is based on: the column's own, or one of a table it uses. v1 let a
+ * flatten table take any table's field, which its query leaves out. The field tree can't tell for another database's.
+ */
+export function isUsableBase(config: JsonObject, { column, grouped, tables, usedBy }: FormattingBase): boolean {
+  const field = config['baseOnField'];
+  if (!canBaseOn(asString(config['formatType']), field, grouped)) return false;
+  if (isSameField(field, column.field)) return true;
+  if (usedBy && !usedBy.some(used => tableKeyOf(used.field) === tableKeyOf(field))) return false;
+  return !isMissing(field, tables);
+}
+
+/** Another "Format by": the field and its summarization stay while the format can use them. */
+export function withFormatType(config: JsonObject, formatType: string, base: FormattingBase): JsonObject {
+  const next: JsonObject = { ...config, formatType };
+  if (!isUsableBase(next, base)) return withBaseField(next, startField(formatType, base), base.grouped);
+  return { ...next, summarization: summarizationOf(next, base.grouped, functionOf(base.column)) };
+}
+
+/** The formatting a dialog opens with for a column that has none: by its own numbers, else by another field's. */
+export function initialFormatting(type: FormattingType, base: FormattingBase): JsonObject {
+  const config = defaultFormatting(type, base.column);
+  if (type === 'dataBar' || base.column.numeric) return config;
+  const field = startField(asString(config['formatType']), base);
+  return field ? withBaseField(config, field, base.grouped) : config;
+}
+
+/**
+ * What a dialog saves: the summarization it shows, where a stored one no longer suits the query; and the values to
+ * apply to, where a table without a total row holds "Totals only" from a pivot table and shows no "Apply to".
+ */
+export function savedFormatting(config: JsonObject, { column, grouped, totals }: FormattingBase): JsonObject {
+  const applied = !totals && config['applyTo'] === 'totals_only' ? { ...config, applyTo: 'values_only' } : config;
+  if (readsOwnCell(applied, functionOf(column))) return applied;
+  return { ...applied, summarization: summarizationOf(applied, grouped, functionOf(column)) };
 }
 
 export function formattingOf(viz: VizOptions, key: string, type: FormattingType): JsonObject | undefined {

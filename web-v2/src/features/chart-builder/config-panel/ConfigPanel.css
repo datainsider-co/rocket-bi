@@ -115,6 +115,14 @@
   text-overflow: ellipsis;
 }
 
+/* v1 `.select-field`: a filter that still asks for its field. */
+.zone-item__name--unpicked,
+.zone-item__name--unpicked:hover,
+.zone-item__name--unpicked:focus-visible {
+  color: var(--accent);
+  font-weight: 400;
+}
+
 button.zone-item__name {
   cursor: pointer;
 }
