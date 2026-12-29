@@ -92,7 +92,7 @@ class DirectoryPermissionFilter @Inject() (
             if (isPermitted) {
               Permitted()
             } else {
-              logger.warn(s"Token $token not authorized for $permission")
+              logger.warn(s"Token not authorized for $permission")
               UnPermitted(s"You do not have permissions to perform this action!")
             }
           }
