@@ -1,7 +1,7 @@
 import { isEqual } from 'lodash-es';
 import { asArray, asRecord, asString, isRecord, type JsonObject } from '@/core/json/json';
 import { isPivotTableSetting, pivotColumnsOf } from '@/core/query/pivotQuery';
-import { isGroupedQuery, returnedColumnsOf, TABLE_SETTING } from '@/core/query/tableColumns';
+import { GROUP_TABLE_SETTING, isGroupedQuery, returnedColumnsOf, TABLE_SETTING } from '@/core/query/tableColumns';
 import { toStoredKeys, vizKey } from '@/core/query/vizOptions';
 import { fieldKeyOf, isSameField } from '@/core/schema/fieldKeys';
 import { isNumberType } from '@/core/schema/fieldTypes';
@@ -106,7 +106,7 @@ export function formatterColumnsOf(options: JsonObject, columns: readonly JsonOb
 /** Whether a table's query groups, which decides the functions its formatters can use; `undefined` for other charts. */
 export function isGroupedTable(setting: JsonObject): boolean | undefined {
   if (isPivotTableSetting(setting)) return true;
-  if (setting['class_name'] !== TABLE_SETTING && setting['class_name'] !== 'group_table_chart_setting') return undefined;
+  if (setting['class_name'] !== TABLE_SETTING && setting['class_name'] !== GROUP_TABLE_SETTING) return undefined;
   return isGroupedQuery(asArray(setting['columns']));
 }
 

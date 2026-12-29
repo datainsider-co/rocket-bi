@@ -1,6 +1,6 @@
 import { asRecord, asString, withoutUndefined, type JsonObject } from '@/core/json/json';
 import { PIVOT_TABLE_SETTING } from '@/core/query/pivotQuery';
-import { TABLE_SETTING } from '@/core/query/tableColumns';
+import { GROUP_TABLE_SETTING, TABLE_SETTING } from '@/core/query/tableColumns';
 import { SqlView } from '@/core/relationship/QueryView';
 import { isDateType, isNumberType } from '@/core/schema/fieldTypes';
 import type { BuilderData } from './BuilderData';
@@ -121,7 +121,7 @@ const tableOf = (className: string): SettingBuilder => ({
 const table = tableOf(TABLE_SETTING);
 
 /** The collapse table: the same columns; the server nests the rows by its group by columns. */
-const groupTable = tableOf('group_table_chart_setting');
+const groupTable = tableOf(GROUP_TABLE_SETTING);
 
 /**
  * The pivot table (v1 `PivotQuerySettingHandler`): any zone filled is enough. Rows go without their group totals, values

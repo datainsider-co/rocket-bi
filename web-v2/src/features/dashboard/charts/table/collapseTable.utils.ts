@@ -1,4 +1,5 @@
 import { asArray, asString, isRecord, type JsonObject } from '@/core/json/json';
+import { GROUP_TABLE_SETTING } from '@/core/query/tableColumns';
 import type { TableSort } from '@/core/query/tableSort';
 import type { TableRow } from './table.utils';
 
@@ -7,8 +8,6 @@ import type { TableRow } from './table.utils';
  * row's next group under `children`, keeps one header for all the group by columns (the first one's), and names the
  * other columns `<name> by <first group by column>` once there are several groups. It pages and sorts the top rows.
  */
-
-export const GROUP_TABLE_SETTING = 'group_table_chart_setting';
 
 export function isCollapseTableSetting(setting: JsonObject): boolean {
   return setting['class_name'] === GROUP_TABLE_SETTING;
