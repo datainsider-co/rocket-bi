@@ -53,6 +53,8 @@ export interface FlattenTableViewProps {
   paged?: boolean;
   /** Columns as wide as their content, scrolling across (a pivot table's many columns), instead of fitting the card. */
   wide?: boolean;
+  /** Keeps the first column in place while the others scroll, when it groups the rows (a pivot table's row groups). */
+  pinFirst?: boolean;
 }
 
 /** v1 `PaginationComponent.PER_PAGE_LIST_ITEMS`. */
@@ -135,12 +137,12 @@ function paginationOf(paging: Paging, total: number, onPageChange: (paging: Pagi
  * pivot table's rows expand into their groups; a pivot table has a total row.
  */
 export function FlattenTableView(props: FlattenTableViewProps) {
-  const { title, subtitle, response, paging, loading, onPageChange, sort, onSortChange, numberFormat, look, decorate, collapse, sortable, cellColumnOf, onCellMenu, totals, paged = true, wide = false } = props;
+  const { title, subtitle, response, paging, loading, onPageChange, sort, onSortChange, numberFormat, look, decorate, collapse, sortable, cellColumnOf, onCellMenu, totals, paged = true, wide = false, pinFirst = false } = props;
   const { widths, resizing, onStart, onResize, onEnd } = useColumnWidths(response.headers);
   const resized = widths.size > 0;
   const columns = useMemo(
-    () => toColumns({ headers: response.headers, sort, format: numberFormat, decorate, sortable, cellColumnOf, onCellMenu, resized, resize: { onStart, onResize, onEnd } }),
-    [response.headers, sort, numberFormat, decorate, sortable, cellColumnOf, onCellMenu, resized, onStart, onResize, onEnd]
+    () => toColumns({ headers: response.headers, sort, format: numberFormat, decorate, sortable, cellColumnOf, onCellMenu, resized, pinFirst, resize: { onStart, onResize, onEnd } }),
+    [response.headers, sort, numberFormat, decorate, sortable, cellColumnOf, onCellMenu, resized, pinFirst, onStart, onResize, onEnd]
   );
   const scroll = useMemo(() => tableScroll(response.headers, wide, resized), [response.headers, wide, resized]);
   const flatRows = useMemo(() => toRows(response.records, paging.from), [response.records, paging.from]);

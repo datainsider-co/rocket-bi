@@ -74,6 +74,27 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
+describe('FlattenTableView pinned column', () => {
+  const groupFirst = responseOf([{ ...leaf('a', 'region'), isGroupBy: true }, group('Online', [leaf('b', 'revenue'), leaf('c', 'units')])]);
+  const pinned = () => [...document.querySelectorAll('.ant-table-cell-fix-start')].map(cell => cell.textContent);
+
+  it('pins only when asked to, and only a first column that groups the rows', () => {
+    const { update } = renderTable({ response: groupFirst });
+    expect(pinned()).toEqual([]);
+    update({ pinFirst: true });
+    expect(pinned()).toEqual(['region', 'Asia']);
+    update({ pinFirst: true, response: pivot() });
+    expect(pinned()).toEqual([]);
+  });
+
+  it('stays pinned, with its handle, once a column is resized', () => {
+    renderTable({ response: groupFirst, pinFirst: true, wide: true });
+    drag('region', 300, 340);
+    expect(columnWidths()).toEqual(['190px', '220.5px', '35px']);
+    expect(pinned()).toEqual(['region', 'Asia']);
+  });
+});
+
 describe('FlattenTableView column widths', () => {
   it('shares the card between the columns until one is resized', () => {
     renderTable();

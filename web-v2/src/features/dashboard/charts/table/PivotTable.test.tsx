@@ -1,8 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { StyleProvider } from '@ant-design/cssinjs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import responses from '@/core/query/queryResponses.fixture.json';
+import type { JsonObject } from '@/core/json/json';
 import type { Paging } from '@/core/query/QueryRequest';
 import type { TableSort } from '@/core/query/tableSort';
 import { visualizationResponseFromJson, type JsonTableResponse, type VisualizationResponse } from '@/core/query/VisualizationResponse';
@@ -104,5 +107,72 @@ describe('PivotTable', () => {
     onSortChange.mockClear();
     await userEvent.click(screen.getAllByRole('columnheader', { name: 'total_revenue' })[0]!);
     expect(onSortChange).not.toHaveBeenCalled();
+  });
+
+  describe('pinned first column', () => {
+    const PINNED = 'ant-table-cell-fix-start';
+    const cellOf = (text: string) => screen.getByText(text).closest('td, th') as HTMLElement;
+    const regionHeader = () => screen.getByRole('columnheader', { name: /region/ });
+    const pinnedCells = () => [...document.querySelectorAll<HTMLElement>(`.${PINNED}`)];
+
+    function renderPivot({ shown = setting, decorate }: { shown?: JsonObject; decorate?: DecorateColumn } = {}) {
+      return render(
+        <QueryClientProvider client={new QueryClient()}>
+          {/* As in the app: antd's styles in a layer, which the table's own win over (jsdom leaves layers out). */}
+          <StyleProvider layer>
+            <PivotTable
+              response={response}
+              setting={shown}
+              options={{} as VizOptions}
+              paging={{ from: 0, size: 20 }}
+              onPageChange={vi.fn<(paging: Paging) => void>()}
+              onSortChange={vi.fn<(sort: TableSort | undefined) => void>()}
+              numberFormat={tableNumberFormat({})}
+              look={tableLookOf({})}
+              decorate={decorate}
+            />
+          </StyleProvider>
+        </QueryClientProvider>
+      );
+    }
+
+    const css = document.createElement('style');
+    afterEach(() => css.remove());
+    function withTableCss() {
+      css.textContent = readFileSync(`${import.meta.dirname}/FlattenTable.css`, 'utf8');
+      document.head.append(css);
+    }
+
+    it('pins the row group in the header, the rows and the total row, and no other column', () => {
+      renderPivot();
+      expect(pinnedCells()).toEqual([regionHeader(), ...response.records.map(record => cellOf(String(record['960db2']))), cellOf('Total')]);
+    });
+
+    it('pins nothing without row groups', () => {
+      renderPivot({ shown: { ...setting, rows: [] } });
+      expect(pinnedCells()).toEqual([]);
+    });
+
+    it('stays in place under the header and the total row, over the other cells', () => {
+      withTableCss();
+      renderPivot();
+      const level = (element: Element | null) => Number(getComputedStyle(element as Element).zIndex);
+      for (const cell of pinnedCells()) expect(getComputedStyle(cell)).toMatchObject({ position: 'sticky', textAlign: 'left', overflow: 'hidden' });
+      expect(getComputedStyle(cellOf('17,238,363.32')).position).toBe('relative');
+      expect(level(cellOf('Asia'))).toBeGreaterThan(0);
+      expect(level(document.querySelector('thead'))).toBeGreaterThan(level(cellOf('Asia')));
+      expect(level(document.querySelector('tfoot'))).toBeGreaterThan(level(cellOf('Asia')));
+      // antd puts the header titles at 1, in the same context as the pinned header.
+      expect(level(regionHeader())).toBeGreaterThan(1);
+    });
+
+    it("lays a cell's own color over the opaque backdrop, and leaves the other columns' as they are", () => {
+      const cellStyle = () => ({ backgroundColor: 'rgba(255, 0, 0, 0.2)', color: 'rgb(1, 1, 1)' });
+      renderPivot({ decorate: () => ({ format: tableNumberFormat({}), cellStyle }) });
+      expect(cellOf('Asia').style.getPropertyValue('--ft-cell-bg')).toBe('rgba(255, 0, 0, 0.2)');
+      expect(cellOf('Asia').style.backgroundColor).toBe('');
+      expect(cellOf('Asia')).toHaveStyle({ color: 'rgb(1, 1, 1)' });
+      expect(cellOf('17,238,363.32').style.backgroundColor).toBe('rgba(255, 0, 0, 0.2)');
+    });
   });
 });

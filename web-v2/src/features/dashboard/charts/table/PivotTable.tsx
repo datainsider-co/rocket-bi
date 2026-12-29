@@ -8,7 +8,7 @@ import { isPivotPaged, leafHeaders, pivotSortable, pivotSortColumns, pivotTotals
 import { tableCellText } from './table.utils';
 import { usePivotRows } from './usePivotRows';
 
-interface PivotTableProps extends Omit<FlattenTableViewProps, 'collapse' | 'sortable' | 'totals' | 'paged' | 'wide'> {
+interface PivotTableProps extends Omit<FlattenTableViewProps, 'collapse' | 'sortable' | 'totals' | 'paged' | 'wide' | 'pinFirst'> {
   /** The chart's setting, with every row group. */
   setting: JsonObject;
   options: VizOptions;
@@ -49,6 +49,7 @@ export function PivotTable({ setting, options, subRows, sort, onSortChange, ...t
       totals={totals}
       paged={isPivotPaged(setting)}
       wide
+      pinFirst={isPivotPaged(setting)}
     />
   );
 }

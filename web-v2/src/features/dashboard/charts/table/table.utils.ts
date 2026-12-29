@@ -1,4 +1,4 @@
-import type { HTMLAttributes, MouseEvent } from 'react';
+import type { CSSProperties, HTMLAttributes, MouseEvent } from 'react';
 import type { TableColumnsType } from 'antd';
 import type { SorterResult } from 'antd/es/table/interface';
 import { asArray, asRecord, asString, getPath, isRecord, type JsonObject } from '@/core/json/json';
@@ -86,6 +86,13 @@ function cellMenuHandler(targetOf: () => TableCellTarget, onCellMenu: OnCellMenu
 const columnVar = (key: string) => `--ft-column-${key}`;
 const TABLE_WIDTH_VAR = '--ft-table-width';
 
+/** A pinned cell's color goes in a variable, which `FlattenTable.css` lays over an opaque backdrop. */
+function pinnedCellStyle(style: CSSProperties | undefined): CSSProperties | undefined {
+  if (!style?.backgroundColor) return style;
+  const { backgroundColor, ...others } = style;
+  return { ...others, '--ft-cell-bg': backgroundColor } as CSSProperties;
+}
+
 export interface ColumnsInput {
   readonly headers: readonly TableHeader[];
   readonly sort?: TableSort;
@@ -100,6 +107,8 @@ export interface ColumnsInput {
   readonly resized?: boolean;
   /** Puts a handle on each leaf header that drags its width; without it the columns can't be resized. */
   readonly resize?: ColumnResize;
+  /** Keeps the first column in place while the others scroll, when it groups the rows. */
+  readonly pinFirst?: boolean;
   /** What the keys of groups without one start with. */
   readonly groupKey?: string;
 }
@@ -111,29 +120,32 @@ export interface ColumnsInput {
  * keyed by their place.
  */
 export function toColumns(input: ColumnsInput): TableColumnsType<TableRow> {
-  const { headers, sort, format = String, decorate, sortable = ALL_SORTABLE, cellColumnOf: columnOf, onCellMenu, resized, resize, groupKey = 'group' } = input;
+  const { headers, sort, format = String, decorate, sortable = ALL_SORTABLE, cellColumnOf: columnOf, onCellMenu, resized, resize, pinFirst = false, groupKey = 'group' } = input;
   return headers.map((header, index) => {
     if (header.children.length > 0) {
       const key = header.key || `${groupKey}-${index}`;
-      return { key, title: header.label, onHeaderCell: () => titled(header.label), children: toColumns({ ...input, headers: header.children, groupKey: key }) };
+      return { key, title: header.label, onHeaderCell: () => titled(header.label), children: toColumns({ ...input, headers: header.children, pinFirst: pinFirst && index === 0, groupKey: key }) };
     }
     const decoration = decorate?.(header);
     const cellFormat = decoration?.format ?? format;
     const sorter = sortable(header);
+    const pinned = pinFirst && index === 0 && header.isGroupBy;
     return {
       key: header.key,
       title: header.label,
       dataIndex: ['record', header.key],
       align: header.isTextLeft ? 'left' : 'right',
+      fixed: pinned ? 'start' : undefined,
       ellipsis: { showTitle: false },
       width: resized ? `var(${columnVar(header.key)})` : undefined,
       onHeaderCell: () => ({ ...titled(header.label), style: decoration?.headerStyle, ...(resize && { resizer: { ...resize, columnKey: header.key } }) }),
       onCell: (row: TableRow) => {
         const value = row.record[header.key];
+        const style = decoration?.cellStyle?.(value, row.record);
         const hasMenu = onCellMenu && value !== null && value !== undefined;
         return {
           ...titled(tableCellText(value, header, cellFormat)),
-          style: decoration?.cellStyle?.(value, row.record),
+          style: pinned ? pinnedCellStyle(style) : style,
           ...(hasMenu && { onContextMenu: cellMenuHandler(() => ({ value: String(value), column: columnOf?.(header, row.depth ?? 0) ?? {} }), onCellMenu) })
         };
       },

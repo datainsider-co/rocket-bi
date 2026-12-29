@@ -3,6 +3,27 @@
  * options set the `--ft-*` variables (`tableStyleVars`); without them the theme's apply.
  */
 
+/* A pinned cell's color. Registered, so that a value from the data that is no color still leaves the cell opaque. */
+@property --ft-cell-bg {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+
+.flatten-table {
+  --ft-card: var(--ft-card-bg, var(--chart-background-color, transparent));
+  /* Under a header or a total, whose colors can be translucent. */
+  --ft-behind: var(--ft-card);
+  /*
+    What is behind the table, opaque: the widget's card on the dashboard on the page. The dark themes have translucent
+    cards on the page's gradient, for which v1 takes one color (`ThemeStore.baseDashboardTheme`).
+  */
+  --ft-backdrop:
+    linear-gradient(var(--widget-background-color, transparent), var(--widget-background-color, transparent)),
+    linear-gradient(var(--dashboard-background-color, transparent), var(--dashboard-background-color, transparent)),
+    color-mix(in srgb, var(--min-background-color, var(--secondary, #fff)) 60%, var(--max-background-color, var(--secondary, #fff)));
+}
+
 .flatten-table__header {
   display: flex;
   flex-direction: column;
@@ -87,8 +108,8 @@
   padding: 1px 12px !important;
   border-bottom: none;
   /* A translucent header color over the card's background, so rows scrolling under the sticky header stay hidden. */
-  background: linear-gradient(var(--ft-header-bg, var(--header-background-color, #f5f5f5)), var(--ft-header-bg, var(--header-background-color, #f5f5f5)))
-    var(--ft-card-bg, var(--chart-background-color, transparent));
+  background: linear-gradient(var(--ft-header-bg, var(--header-background-color, #f5f5f5)), var(--ft-header-bg, var(--header-background-color, #f5f5f5))),
+    var(--ft-behind);
   color: var(--ft-header-color, var(--table-header-color, var(--secondary-text-color)));
   font-family: var(--ft-header-font, inherit);
   font-size: var(--ft-header-size, 12px);
@@ -146,8 +167,8 @@
   height: calc(48px + 2 * var(--ft-row-padding, 0px));
   padding: var(--ft-row-padding, 0px) 12px !important;
   border-bottom: var(--ft-grid-total-horizontal, none);
-  background: linear-gradient(var(--ft-total-bg, var(--total-background-color, #f5f5f5)), var(--ft-total-bg, var(--total-background-color, #f5f5f5)))
-    var(--ft-card-bg, var(--chart-background-color, transparent));
+  background: linear-gradient(var(--ft-total-bg, var(--total-background-color, #f5f5f5)), var(--ft-total-bg, var(--total-background-color, #f5f5f5))),
+    var(--ft-behind);
   color: var(--ft-total-color, var(--text-color));
   font-family: var(--ft-total-font, inherit);
   font-size: var(--ft-total-size, 12px);
@@ -176,15 +197,60 @@
   padding: var(--ft-row-padding, 0px) 12px;
 }
 
+.flatten-table .flatten-table__row--even {
+  --ft-row-bg: var(--ft-row-even-bg, var(--row-even-background-color, transparent));
+}
+
+.flatten-table .flatten-table__row--odd {
+  --ft-row-bg: var(--ft-row-odd-bg, var(--row-odd-background-color, #00000003));
+}
+
 /* v1 has no row hover: the stripes win over antd's hover color, which is in a layer. */
 .flatten-table .flatten-table__row--even > td {
-  background: var(--ft-row-even-bg, var(--row-even-background-color, transparent));
+  background: var(--ft-row-bg);
   color: var(--ft-row-even-color, var(--row-even-color, var(--secondary-text-color)));
 }
 
 .flatten-table .flatten-table__row--odd > td {
-  background: var(--ft-row-odd-bg, var(--row-odd-background-color, #00000003));
+  background: var(--ft-row-bg);
   color: var(--ft-row-odd-color, var(--row-odd-color, var(--secondary-text-color)));
+}
+
+/*
+  A pivot table's first column stays in place while the others scroll under it (v1 `Table.scss` `.pinned`). antd's own
+  style for it is in a layer, under the rules above. The header and the total row are at 2, over the pinned cells of the
+  rows; inside the header, antd has the titles at 1.
+*/
+.flatten-table .ant-table-content .ant-table-cell-fix-start {
+  position: sticky;
+  z-index: 1;
+  overflow: hidden;
+  text-align: left !important;
+  --ft-behind: linear-gradient(var(--ft-card), var(--ft-card)), var(--ft-backdrop);
+}
+
+.flatten-table .ant-table-thead > tr > .ant-table-cell-fix-start,
+.flatten-table .flatten-table__total > .ant-table-cell-fix-start {
+  z-index: 2;
+}
+
+.flatten-table .ant-table-tbody > tr > .ant-table-cell-fix-start {
+  --ft-cell-bg: var(--ft-row-bg);
+  background: linear-gradient(var(--ft-cell-bg), var(--ft-cell-bg)), var(--ft-backdrop);
+}
+
+/* antd's box around the text would put it on a line of its own, under the row's toggle. */
+.flatten-table .ant-table-cell-fix-start > .ant-table-cell-content {
+  display: contents;
+}
+
+/* antd's scroll shadow never shows: it follows a box that does not scroll here. */
+.flatten-table .ant-table-cell-fix-start::after {
+  content: none;
+}
+
+.flatten-table .ant-table-cell-fix-start > .flatten-table__total-fill {
+  text-align: left !important;
 }
 
 /*
@@ -193,8 +259,8 @@
 */
 .flatten-table .ant-table-thead th.ant-table-column-has-sorters:hover,
 .flatten-table .ant-table-thead th.ant-table-column-sort {
-  background: linear-gradient(var(--ft-header-bg, var(--header-background-color, #f5f5f5)), var(--ft-header-bg, var(--header-background-color, #f5f5f5)))
-    var(--ft-card-bg, var(--chart-background-color, transparent));
+  background: linear-gradient(var(--ft-header-bg, var(--header-background-color, #f5f5f5)), var(--ft-header-bg, var(--header-background-color, #f5f5f5))),
+    var(--ft-behind);
 }
 
 .flatten-table .ant-table-column-sorters {

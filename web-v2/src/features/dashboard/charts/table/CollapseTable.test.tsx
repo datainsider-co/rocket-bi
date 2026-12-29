@@ -41,6 +41,11 @@ describe('CollapseTable', () => {
     expect(screen.queryByText('Bangladesh')).not.toBeInTheDocument();
   });
 
+  it('pins no column, as v1', () => {
+    renderTable();
+    expect(document.querySelector('.ant-table-cell-fix')).toBeNull();
+  });
+
   describe('right click', () => {
     const [region, country, revenue] = [
       { name: 'region', function: { class_name: 'group' } },
