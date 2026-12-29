@@ -134,7 +134,8 @@ describe('shared folder link', () => {
       await userEvent.click(await screen.findByText('Top customers'));
 
       expect(url()).toBe('/shared/sales-8?token=abc');
-      expect(screen.getByText('Top customers')).toBeInTheDocument();
+      expect(screen.getByText('Top customers').closest('tr')).not.toHaveClass('cursor-pointer');
+      expect(screen.getByText('KPI').closest('tr')).toHaveClass('cursor-pointer');
     });
 
     it('sorts by name', async () => {
@@ -174,6 +175,43 @@ describe('shared folder link', () => {
 
       expect(await screen.findByText(INVALID_SHARE_LINK_MESSAGE)).toBeInTheDocument();
       expect(screen.queryByText('This folder is empty')).not.toBeInTheDocument();
+    });
+
+    it('shows the items when only the name of the folder could not be loaded', async () => {
+      const failed = new ApiError('internal error', 500, 'internal_error');
+      const { directories } = renderShared('/shared/sales-8?token=abc', { get: async () => Promise.reject(failed) });
+
+      expect(await screen.findByText('KPI')).toBeInTheDocument();
+      await waitFor(() => expect(directories.get).toHaveBeenCalled());
+      expect(screen.queryByText('internal error')).not.toBeInTheDocument();
+    });
+
+    it('says the link does not work when the folder is refused, whatever else failed', async () => {
+      renderShared('/shared/sales-8?token=abc', {
+        get: async () => Promise.reject(new ApiError('directory not found', 404, 'not_found')),
+        list: async () => Promise.reject(new ApiError('internal error', 500, 'internal_error'))
+      });
+
+      expect(await screen.findByText(INVALID_SHARE_LINK_MESSAGE)).toBeInTheDocument();
+      expect(screen.queryByText('internal error')).not.toBeInTheDocument();
+    });
+
+    it('loads the folder and its items again on Refresh, showing that it does', async () => {
+      const { directories } = renderShared('/shared/sales-8?token=abc');
+      await screen.findByText('KPI');
+      let answer: (items: Directory[]) => void = () => {};
+      vi.mocked(directories.list).mockImplementationOnce(async () => new Promise<Directory[]>(resolve => (answer = resolve)));
+      const refresh = screen.getByRole('button', { name: 'Refresh' });
+      expect(refresh).not.toHaveClass('ant-btn-loading');
+
+      await userEvent.click(refresh);
+
+      await waitFor(() => expect(refresh).toHaveClass('ant-btn-loading'));
+      expect(directories.get).toHaveBeenCalledTimes(2);
+      expect(directories.list).toHaveBeenCalledTimes(2);
+      answer([EUROPE, KPI, QUERY, new Directory({ id: 5, name: 'Asia', parent_id: 8, directory_type: 'directory', owner: OWNER })]);
+      expect(await screen.findByText('Asia')).toBeInTheDocument();
+      await waitFor(() => expect(refresh).not.toHaveClass('ant-btn-loading'));
     });
 
     it('says so, asking the server nothing, when the URL has no id', async () => {

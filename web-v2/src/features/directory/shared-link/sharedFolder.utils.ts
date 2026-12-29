@@ -19,6 +19,15 @@ export function sharedItemPath(item: Directory, tokenId: string): string | undef
   }
 }
 
+/**
+ * What to show in place of the items: a refusal first, as it says the link does not work, then why the items did not
+ * load. The folder's own failure costs only its name once there are items.
+ */
+export function sharedFolderError(listing: { error: Error | null; data: unknown }, folderError: Error | null): Error | undefined {
+  const refusal = [listing.error, folderError].find(isRefusedLinkError);
+  return refusal ?? listing.error ?? (listing.data === undefined ? folderError : undefined) ?? undefined;
+}
+
 /** The link's own message when the server refuses it, any other error as it is. */
 export function sharedFolderErrorMessage(error: Error): string {
   return isRefusedLinkError(error) ? INVALID_SHARE_LINK_MESSAGE : error.message;

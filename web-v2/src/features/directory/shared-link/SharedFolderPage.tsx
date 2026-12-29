@@ -27,7 +27,7 @@ export function SharedFolderPage({ tokenId }: { tokenId: string }) {
           icon="di-icon-share-with-me"
           title={folder.folderName}
           actions={
-            <Button type="text" icon={<i className="di-icon-reset" />} onClick={folder.refresh}>
+            <Button type="text" icon={<i className="di-icon-reset" />} loading={folder.isRefreshing} onClick={folder.refresh}>
               Refresh
             </Button>
           }
