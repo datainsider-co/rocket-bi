@@ -86,9 +86,9 @@ export function ownCellFormatting(formatting: JsonObject | undefined, type: Cell
   return sameField(config['baseOnField'], columnField) ? config : undefined;
 }
 
-/** v1 `lodash.toNumber`: empty and null count as 0, text as NaN. */
+/** v1 `lodash.toNumber`: empty and null count as 0; text and a missing cell (`undefined`) as NaN. */
 function toNumber(value: unknown): number {
-  if (value === null || value === undefined || value === '') return 0;
+  if (value === null || value === '') return 0;
   return typeof value === 'number' ? value : Number(value);
 }
 
@@ -164,7 +164,8 @@ function conditionMatches(condition: JsonObject, current: number): boolean {
 
 /**
  * The first rule the cell matches (v1 `RuleResolver`), its value (a color or an icon). Percent rules compare the cell's
- * place between the column's min and max. `blank` matches what isn't a number; like v1, empty cells count as 0.
+ * place between the column's min and max. `blank` matches what isn't a number: text, and a cell
+ * missing from its record, which is how the server sends null. Like v1, an empty text counts as 0.
  */
 export function matchRule(value: unknown, rules: readonly unknown[], range: ColumnRange | undefined): string | undefined {
   const number = toNumber(value);
@@ -212,10 +213,13 @@ export interface DataBar {
   rightToLeft: boolean;
 }
 
-/** v1 data bar: negative values grow from the axis one way, positive ones the other, scaled by min and max. */
+/**
+ * v1 data bar: negative values grow from the axis one way, positive ones the other, scaled by min and max. A missing cell
+ * has the axis only.
+ */
 export function dataBarOf(value: unknown, config: JsonObject, range: ColumnRange | undefined): DataBar | undefined {
   if (config['enabled'] !== true) return undefined;
-  const number = toNumber(value);
+  const number = toNumber(value ?? 0);
   if (Number.isNaN(number)) return undefined;
   const min = bound(asRecord(config['min']), range?.min ?? 0);
   const max = bound(asRecord(config['max']), range?.max ?? 0);

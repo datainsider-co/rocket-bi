@@ -164,6 +164,15 @@ describe('matchRule', () => {
     expect(matchRule(null, [rule({ conditionType: 'blank' }, 'blank')], range)).toBeUndefined();
     expect(matchRule(5, [rule({ conditionType: 'greater_than', value: '1' }, 'x')], range)).toBeUndefined();
   });
+
+  it('takes a cell missing from the record as blank, an empty one as 0', () => {
+    const isZero = rule({ conditionType: 'is', value: '0' }, 'zero');
+    const lowestBand = rule({ conditionType: 'greater_than_or_equal', value: '0', valueType: 'percentage' }, 'low', { conditionType: 'less_than', value: '33', valueType: 'percentage' });
+    expect(matchRule(undefined, [isZero, lowestBand, rule({ conditionType: 'blank' }, 'blank')], range)).toBe('blank');
+    expect(matchRule(undefined, [isZero, lowestBand], range)).toBeUndefined();
+    expect(matchRule(null, [isZero], range)).toBe('zero');
+    expect(matchRule('', [isZero], range)).toBe('zero');
+  });
 });
 
 describe('cellColor', () => {
@@ -203,5 +212,10 @@ describe('dataBarOf', () => {
   it('draws nothing when off or on text', () => {
     expect(dataBarOf(50, { ...bar, enabled: false }, range)).toBeUndefined();
     expect(dataBarOf('abc', bar, range)).toBeUndefined();
+  });
+
+  it('draws an empty bar, with its axis, for a missing cell', () => {
+    const empty = { positive: { left: 50, width: 0 }, negative: { left: 50, width: 0 }, axisColor: '#000000' };
+    expect(dataBarOf(undefined, { ...bar, axisColor: '#000000' }, { min: -50, max: 50 })).toMatchObject(empty);
   });
 });

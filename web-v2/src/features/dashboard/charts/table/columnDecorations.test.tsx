@@ -66,6 +66,13 @@ describe('columnDecorationsOf', () => {
     });
   });
 
+  it("takes a formatter cell missing from the record as blank, not as 0", () => {
+    const colorBy = (conditionType: string) => ({ ...byProfit, formatType: 'rules', rules: { colorRules: [{ firstCondition: { conditionType, value: '0' }, value: '#ff0000' }] } });
+    const { cellStyle } = decorationOf({ backgroundColor: colorBy('is'), color: colorBy('blank') });
+    expect(cellStyle?.(undefined, {})).toEqual({ color: '#ff0000' });
+    expect(cellStyle?.('1', { hidden: '0' })).toEqual({ backgroundColor: '#ff0000' });
+  });
+
   it('takes a field value as the color', () => {
     const byValue = { ...byProfit, formatType: 'fieldValue', summarization: 'first' };
     const { cellStyle } = decorationOf({ backgroundColor: byValue, color: byValue });
