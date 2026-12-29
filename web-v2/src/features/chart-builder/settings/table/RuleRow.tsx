@@ -5,7 +5,7 @@ import { ColorSetting } from '@/shared/settings/fields/ColorSetting';
 import { SelectSetting } from '@/shared/settings/fields/SelectSetting';
 import { TextSetting } from '@/shared/settings/fields/TextSetting';
 import { FIRST_CONDITIONS, SECOND_CONDITIONS, VALUE_TYPES } from './formattingOptions';
-import { ICON_CHOICES } from './formattingTabs.utils';
+import { RuleIconSetting } from './RuleIconSetting';
 
 interface RuleRowProps {
   rule: unknown;
@@ -40,7 +40,7 @@ export function RuleRow({ rule, kind, invalid, onChange, onRemove }: RuleRowProp
       {kind === 'color' ? (
         <ColorSetting className="w-28" label="Then" value={asString(value['value'], '#d2f4ff')} onChange={color => onChange({ ...value, value: color })} />
       ) : (
-        <SelectSetting className="settings-size" label="Then" options={ICON_CHOICES} value={asString(value['value'], '🔴')} onChange={icon => onChange({ ...value, value: icon })} />
+        <RuleIconSetting className="settings-size" label="Then" value={asString(value['value'], '🔴')} onChange={icon => onChange({ ...value, value: icon })} />
       )}
       <Button type="text" size="small" icon={<CloseOutlined />} aria-label="Remove rule" onClick={onRemove} />
     </div>
