@@ -4,8 +4,9 @@ import { AuthenticationService } from '@/core/auth/AuthenticationService';
 import { useShareVisitor } from '@/shared/session/ShareVisitorContext';
 import { currentUserQueryOptions } from './currentUserQuery';
 
-/** The logged-in user; not asked for on a share link opened without a login. */
+/** The logged-in user; none on a share link opened without a login, even when one is still cached. */
 export function useCurrentUser() {
   const visitor = useShareVisitor();
-  return useQuery({ ...currentUserQueryOptions(useDi(AuthenticationService)), enabled: !visitor });
+  const query = useQuery({ ...currentUserQueryOptions(useDi(AuthenticationService)), enabled: !visitor });
+  return visitor ? { ...query, data: undefined } : query;
 }
