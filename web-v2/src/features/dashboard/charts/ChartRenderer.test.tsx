@@ -124,4 +124,44 @@ describe('ChartRenderer on a flatten table with its aggregate before the group b
     expect(screen.getByText('100.00').closest('td')).toHaveStyle({ backgroundColor: 'rgb(255, 255, 255)' });
     expect(screen.getByText('Asia').closest('td')?.style.backgroundColor).toBe('');
   });
+
+  it('colors by the columns that were queried, where a tab control turned an aggregate into a group by', () => {
+    const [region, revenue, units] = responses.group_table.request.columns;
+    const request = { class_name: 'table_chart_setting', columns: [revenue, units], formatters: [] };
+    const scale = VIZ.options.conditional_formatting.total_revenue.background_color;
+    const setting = {
+      ...request,
+      options: { ...VIZ, options: { conditional_formatting: { total_revenue: { background_color: { ...scale, base_on_field: revenue!.function.field } } } } }
+    };
+    const header = (key: string, label: string, isGroupBy: boolean) => ({ key, label, is_group_by: isGroupBy, is_text_left: isGroupBy, formatter_key: '' });
+    const response = {
+      class_name: 'json_table_response',
+      headers: [header('0', 'region', true), header('1', 'total_revenue', false)],
+      records: [{ '0': 'Asia', '1': '100' }],
+      total: 1,
+      min_max_values: [{ value_name: 'total_revenue', min: 0, max: 100 }]
+    };
+    renderTable({ request, response }, undefined, undefined, { ...request, columns: [revenue, region] }, setting);
+    expect(screen.getByText('100.00').closest('td')).toHaveStyle({ backgroundColor: 'rgb(255, 255, 255)' });
+  });
+
+  it('hides the formatters queried as its last columns, and colors by them', () => {
+    const [region, revenue] = responses.group_table.request.columns;
+    const [formatter] = responses.group_table.request.formatters;
+    const request = { class_name: 'table_chart_setting', columns: [region, revenue], formatters: [{ ...formatter, name: '__formatter_0__' }] };
+    const response = {
+      class_name: 'json_table_response',
+      headers: [
+        { key: '0', label: 'region', is_group_by: true, is_text_left: true, formatter_key: '' },
+        { key: '1', label: 'total_revenue', is_group_by: false, is_text_left: false, formatter_key: '' },
+        { key: '2', label: '__formatter_0__', is_group_by: false, is_text_left: false, formatter_key: 'totalRevenue_background' }
+      ],
+      records: [{ '0': 'Asia', '1': '100', '2': '5' }],
+      total: 1,
+      min_max_values: [{ value_name: '__formatter_0__', min: 0, max: 5 }]
+    };
+    renderTable({ request, response });
+    expect(headerNames()).toEqual(['region', 'total_revenue']);
+    expect(screen.getByText('100.00').closest('td')).toHaveStyle({ backgroundColor: 'rgb(255, 255, 255)' });
+  });
 });

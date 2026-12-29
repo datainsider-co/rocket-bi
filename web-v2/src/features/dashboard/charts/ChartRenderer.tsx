@@ -143,19 +143,19 @@ export function ChartRenderer({ widget, viz, response, themeColors, table, cross
     const { headers, formatterOf } = splitFormatterHeaders(response.headers);
     return { response: { ...response, headers }, formatterOf };
   }, [response]);
+  const queriedSetting = table.setting ?? widget.setting;
   const decorate = useMemo(
     () =>
       columnDecorationsOf({
         options: viz.options,
-        columnOf: headerColumnOf(widget.setting),
+        columnOf: headerColumnOf(queriedSetting),
         minMaxValues: tableData?.response.minMaxValues,
-        formatters: asArray(widget.setting['formatters']),
+        formatters: asArray(queriedSetting['formatters']),
         formatterOf: tableData?.formatterOf
       }),
-    [viz.options, widget.setting, tableData]
+    [viz.options, queriedSetting, tableData]
   );
   const tableColumns = useMemo(() => asArray(widget.setting['columns']), [widget.setting]);
-  const queriedSetting = table.setting ?? widget.setting;
   const columnOfCell = useMemo(() => cellColumnOf(queriedSetting), [queriedSetting]);
 
   const steps = drillPath?.steps ?? NO_STEPS;

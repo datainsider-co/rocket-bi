@@ -84,7 +84,8 @@ export function usePreview(json: JsonObject | undefined, dashboardId: number) {
       onPageChange: (next: Paging) => setTableView({ setting: shown, paging: next, sort }),
       sort,
       onSortChange: (next: TableSort | undefined) => setTableView({ setting: shown, paging: FIRST_PAGE, sort: next }),
-      subRows
+      subRows,
+      setting: query.setting
     },
     filter: { entry: pick && pick.kind === kind ? pick.entry : defaultEntry, onChange: (entry: ControlEntry) => setPick({ kind, entry }) },
     /** v1 kept Add disabled while the preview failed. */

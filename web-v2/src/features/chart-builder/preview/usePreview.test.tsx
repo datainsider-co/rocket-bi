@@ -145,6 +145,12 @@ describe('usePreview', () => {
     expect(result.current.query.setting).toMatchObject({ options: titled('Revenue'), formatters: [{ name: 'total_profit' }], sorts: [{ order: 'DESC' }] });
   });
 
+  it('gives the renderer the setting it queried', async () => {
+    const { result } = await renderPreview();
+    act(() => result.current.table.onSortChange(byRevenue));
+    expect(result.current.table.setting).toBe(result.current.query.setting);
+  });
+
   it('does not change the chart that is saved', async () => {
     const { result } = await renderPreview();
     act(() => result.current.table.onSortChange(byRevenue));
